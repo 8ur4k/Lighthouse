@@ -1,0 +1,27 @@
+# Build output
+.build/
+dist/
+*.app
+*.zip
+.swiftpm/
+DerivedData/
+xcuserdata/
+
+# macOS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets — never commit
+*.p12
+*.pem
+*.key
+*.keychain
+*.keychain-db
+keychain.pass
+deepseek-api-key.txt
+.env
+.env.*
+
+# Local Claude settings
+.claude/settings.local.json

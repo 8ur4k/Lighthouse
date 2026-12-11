@@ -1,0 +1,227 @@
+import Foundation
+import Darwin
+import CPcap
+import WatchtowerKit
+
+/// `WatchtowerHelper --selftest`: checks parsers, filters and rule syntax without root.
+enum SelfTest {
+    static func run() -> Bool {
+        var allOK = true
+        func check(_ name: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+            print((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  — " + detail()))
+            if !ok { allOK = false }
+        }
+
+        // Protected paths
+        check("korunan: /System", Paths.isProtected("/System/Library/Kernels"))
+        check("korunan: ev klasörü", Paths.isProtected("/Users/someone"))
+        check("korunan: .. hilesi", Paths.isProtected("/Users/someone/../../etc"))
+        check("korunan: Data birimi takma adı", Paths.isProtected("/System/Volumes/Data/private/etc/hosts"))
+        check("silinebilir: kullanıcı önbelleği", !Paths.isProtected("/Users/someone/Library/Caches/com.example"))
+        check("silinebilir: sistem önbelleği", !Paths.isProtected("/Library/Caches/com.example.app"))
+
+        // pktap + Ethernet + IPv4 + UDP + DNS query (delegated by mDNSResponder for Discord)
+        let query = dnsQuery("api.example.com", type: 1)
+        let p1 = pktap(dlt: 1, outbound: true, pid: 321, comm: "mDNSResponder", epid: 777, ecomm: "Discord")
+            + ethernet(0x0800) + ipv4(proto: 17, src: [192, 168, 1, 10], dst: [1, 1, 1, 1], payload: 8 + query.count)
+            + udp(53_000, 53, payload: query.count) + query
+        p1.withUnsafeBufferPointer { buf in
+            let b = PacketBytes(p: buf.baseAddress!, count: buf.count)
+            let pk = PacketParser.parse(b)
+            check("pktap/IPv4/UDP çözümleme", pk?.pid == 321 && pk?.appPid == 777 && pk?.appName == "Discord" && pk?.dport == 53 && pk?.outbound == true,
+                  String(describing: pk))
+            if let pk {
+                let m = DNS.parse(b, start: pk.payloadStart, end: pk.payloadEnd)
+                check("DNS sorgusu", m?.name == "api.example.com" && m?.response == false && m?.qtype == 1, String(describing: m))
+            }
+        }
+
+        // DNS response with CNAME + compression, inbound over a utun (VPN) interface
+        let response = dnsResponse()
+        let p2 = pktap(dlt: 0, outbound: false, pid: 321, comm: "mDNSResponder", epid: 0, ecomm: "")
+            + le32(2) + ipv4(proto: 17, src: [10, 8, 0, 1], dst: [10, 8, 0, 2], payload: 8 + response.count)
+            + udp(53, 53_000, payload: response.count) + response
+        p2.withUnsafeBufferPointer { buf in
+            let b = PacketBytes(p: buf.baseAddress!, count: buf.count)
+            let pk = PacketParser.parse(b)
+            let m = pk.flatMap { DNS.parse(b, start: $0.payloadStart, end: $0.payloadEnd) }
+            let values = m?.answers.map(\.value) ?? []
+            check("DNS yanıtı (VPN tüneli, CNAME)", m?.response == true && m?.name == "www.example.com"
+                  && values.contains("edge.example.net") && values.contains("93.184.216.34"), String(describing: m))
+        }
+
+        // TLS ClientHello over IPv6 inside a utun frame
+        let hello = clientHello(sni: "cdn.discordapp.com")
+        let p3 = pktap(dlt: 0, outbound: true, pid: 777, comm: "Discord Helper", epid: 0, ecomm: "")
+            + le32(30) + ipv6(next: 6, payload: 20 + hello.count) + tcp(51_000, 443, flags: 0x18) + hello
+        p3.withUnsafeBufferPointer { buf in
+            let b = PacketBytes(p: buf.baseAddress!, count: buf.count)
+            let pk = PacketParser.parse(b)
+            let sni = pk.flatMap { TLSSniffer.serverName(b, start: $0.payloadStart, end: $0.payloadEnd) }
+            check("TLS SNI (IPv6, VPN)", sni == "cdn.discordapp.com" && pk?.dst == "2001:db8::2" && pk?.sport == 51_000, "sni=\(sni ?? "nil") pk=\(String(describing: pk))")
+        }
+
+        // Plain HTTP request over Ethernet/IPv4
+        let http = Array("GET /files/update.zip HTTP/1.1\r\nHost: Downloads.Example.COM:8080\r\nUser-Agent: test\r\n\r\n".utf8)
+        let p4 = pktap(dlt: 1, outbound: true, pid: 999, comm: "curl", epid: 0, ecomm: "")
+            + ethernet(0x0800) + ipv4(proto: 6, src: [192, 168, 1, 10], dst: [93, 184, 216, 34], payload: 20 + http.count)
+            + tcp(52_000, 80, flags: 0x18) + http
+        p4.withUnsafeBufferPointer { buf in
+            let b = PacketBytes(p: buf.baseAddress!, count: buf.count)
+            let pk = PacketParser.parse(b)
+            let req = pk.flatMap { HTTPSniffer.request(b, start: $0.payloadStart, end: $0.payloadEnd) }
+            check("HTTP Host", req?.host == "downloads.example.com" && req?.method == "GET" && req?.path == "/files/update.zip", String(describing: req))
+        }
+
+        // Hand-assembled kernel filter: valid, keeps DNS / ClientHello / HTTP, drops bulk traffic
+        let program = BPFProgram.normal(snaplen: 2048)
+        check("BPF programı geçerli (\(program.count) komut)", program.count > 10 && BPFProgram.isValid(program))
+        check("BPF: DNS sorgusu geçer", BPFProgram.matches(program, p1))
+        check("BPF: DNS yanıtı (VPN) geçer", BPFProgram.matches(program, p2))
+        check("BPF: TLS ClientHello (IPv6) geçer", BPFProgram.matches(program, p3))
+        check("BPF: HTTP isteği geçer", BPFProgram.matches(program, p4))
+        let appData: [UInt8] = [0x17, 3, 3, 0, 32] + [UInt8](repeating: 0xAB, count: 32)
+        let bulk = pktap(dlt: 1, outbound: false, pid: 777, comm: "Discord", epid: 0, ecomm: "")
+            + ethernet(0x0800) + ipv4(proto: 6, src: [162, 159, 128, 233], dst: [192, 168, 1, 10], payload: 20 + appData.count)
+            + tcp(443, 51_000, flags: 0x18) + appData
+        check("BPF: şifreli veri paketi çekirdekte kalır", !BPFProgram.matches(program, bulk))
+        let ack = pktap(dlt: 0, outbound: true, pid: 777, comm: "Discord", epid: 0, ecomm: "")
+            + le32(30) + ipv6(next: 6, payload: 20) + tcp(51_000, 443, flags: 0x10)
+        check("BPF: boş ACK çekirdekte kalır", !BPFProgram.matches(program, ack))
+
+        // pf rule syntax (pfctl -n parses without loading)
+        let rules = Enforcer.render([
+            RuleSockets(action: .block, tcp: [50_001, 50_002], udp: [50_003], upPipe: nil, downPipe: nil),
+            RuleSockets(action: .limit, tcp: [50_010], udp: [50_011, 50_012], upPipe: 61_001, downPipe: 61_002),
+        ])
+        let r = WatchtowerHelper_run("/sbin/pfctl", ["-n", "-f", "-"], input: rules)
+        check("pf kural sözdizimi (pfctl -n)", r.status == 0, Enforcer.pfMessages(r.err))
+
+        // fs_usage lines
+        let l1 = "12:34:56.789012  WrData[A]       D=0x0123abcd  B=0x4000   /dev/disk3s1  /Users/someone/Library/Caches/foo.db                  0.000214 W kernel_task.1234"
+        let e1 = FSUsageParser.parse(l1)
+        check("fs_usage WrData", e1?.op == "WrData[A]" && e1?.path == "/Users/someone/Library/Caches/foo.db" && e1?.bytes == 0x4000 && e1?.process == "kernel_task",
+              String(describing: e1))
+        let l2 = "12:34:56.800000  open              F=24       (R_____)  /Applications/Google Chrome.app/Contents/Info.plist         0.000031   Google Chrome H.98765"
+        let e2 = FSUsageParser.parse(l2)
+        check("fs_usage boşluklu yol/süreç", e2?.path == "/Applications/Google Chrome.app/Contents/Info.plist" && e2?.process == "Google Chrome H",
+              String(describing: e2))
+        check("fs_usage hatalı çağrı atlanır", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
+
+        check("alan adı doğrulama", validHostname("cdn.discordapp.com") && !validHostname("1.2.3.4") && !validHostname("bad host.com"))
+
+        // Root deletion rules (checked without deleting anything)
+        func refused(_ p: String) -> Bool { DeletionCheck.resolve(p).path == nil }
+        check("silme: korunan sistem klasörü reddedilir", refused("/System/Library/CoreServices/Finder.app"))
+        check("silme: /etc reddedilir", refused("/private/etc/sudoers") && refused("/etc/hosts"))
+        check("silme: macOS bileşeni reddedilir", refused("/Library/LaunchDaemons/com.apple.example.plist"))
+        check("silme: listede olmayan konum reddedilir", refused("/Library/Keychains/System.keychain"))
+        check("silme: uygulama artığı kabul edilir", DeletionCheck.resolve("/Library/Application Support/Örnek Uygulama").path == "/Library/Application Support/Örnek Uygulama",
+              DeletionCheck.resolve("/Library/Application Support/Örnek Uygulama").reason ?? "")
+        check("silme: /Applications içindeki uygulama kabul edilir", DeletionCheck.resolve("/Applications/Örnek.app").path != nil,
+              DeletionCheck.resolve("/Applications/Örnek.app").reason ?? "")
+        let trap = "/private/tmp/wt-selftest-\(getpid())"
+        try? FileManager.default.removeItem(atPath: trap)
+        try? FileManager.default.createDirectory(atPath: trap, withIntermediateDirectories: false)
+        symlink("/private/etc", trap + "/etc")
+        check("silme: sembolik bağlantı hilesi reddedilir", refused(trap + "/etc/hosts"), DeletionCheck.resolve(trap + "/etc/hosts").reason ?? "kabul edildi!")
+        check("silme: kullanıcıya ait klasör reddedilir", refused(trap + "/dosya"))
+        try? FileManager.default.removeItem(atPath: trap)
+        check("kritik süreçler korunur", CriticalProcesses.contains(path: "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow")
+              && CriticalProcesses.contains(path: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer")
+              && !CriticalProcesses.contains(path: "/Applications/Safari.app/Contents/MacOS/Safari")
+              && !CriticalProcesses.contains(path: "/usr/local/bin/logd"))
+
+        print(allOK ? "\nTüm testler geçti." : "\nBazı testler BAŞARISIZ.")
+        return allOK
+    }
+
+    // MARK: Packet builders
+
+    static func le32(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xff), UInt8((v >> 8) & 0xff), UInt8((v >> 16) & 0xff), UInt8((v >> 24) & 0xff)] }
+    static func be16(_ v: Int) -> [UInt8] { [UInt8((v >> 8) & 0xff), UInt8(v & 0xff)] }
+
+    static func pktap(dlt: UInt32, outbound: Bool, pid: Int32, comm: String, epid: Int32, ecomm: String) -> [UInt8] {
+        var h = [UInt8](repeating: 0, count: 156)
+        func put(_ off: Int, _ bytes: [UInt8]) { for (i, b) in bytes.enumerated() { h[off + i] = b } }
+        put(0, le32(156))
+        put(4, le32(1))
+        put(8, le32(dlt))
+        put(12, Array("en0".utf8))
+        put(36, le32(outbound ? 2 : 1))
+        put(52, le32(UInt32(bitPattern: pid)))
+        put(56, Array(comm.utf8.prefix(16)))
+        put(84, le32(UInt32(bitPattern: epid)))
+        put(88, Array(ecomm.utf8.prefix(16)))
+        return h
+    }
+
+    static func ethernet(_ type: Int) -> [UInt8] { [UInt8](repeating: 0x11, count: 12) + be16(type) }
+
+    static func ipv4(proto: UInt8, src: [UInt8], dst: [UInt8], payload: Int) -> [UInt8] {
+        var h: [UInt8] = [0x45, 0]
+        h += be16(20 + payload)
+        h += [0, 0, 0, 0, 64, proto, 0, 0]
+        return h + src + dst
+    }
+
+    static func ipv6(next: UInt8, payload: Int) -> [UInt8] {
+        var h: [UInt8] = [0x60, 0, 0, 0]
+        h += be16(payload)
+        h += [next, 64]
+        let src: [UInt8] = [0x20, 0x01, 0x0d, 0xb8] + [UInt8](repeating: 0, count: 11) + [1]
+        let dst: [UInt8] = [0x20, 0x01, 0x0d, 0xb8] + [UInt8](repeating: 0, count: 11) + [2]
+        return h + src + dst
+    }
+
+    static func udp(_ sport: Int, _ dport: Int, payload: Int) -> [UInt8] { be16(sport) + be16(dport) + be16(8 + payload) + [0, 0] }
+
+    static func tcp(_ sport: Int, _ dport: Int, flags: UInt8) -> [UInt8] {
+        var h = be16(sport) + be16(dport)
+        h += [0, 0, 0, 1, 0, 0, 0, 0, 0x50, flags]
+        h += be16(65_535)
+        return h + [0, 0, 0, 0]
+    }
+
+    static func labels(_ name: String) -> [UInt8] {
+        var out: [UInt8] = []
+        for part in name.split(separator: ".") {
+            out.append(UInt8(part.utf8.count))
+            out += Array(part.utf8)
+        }
+        return out + [0]
+    }
+
+    static func dnsQuery(_ name: String, type: Int) -> [UInt8] {
+        var m: [UInt8] = [0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]
+        m += labels(name)
+        return m + be16(type) + be16(1)
+    }
+
+    static func dnsResponse() -> [UInt8] {
+        var m: [UInt8] = [0x12, 0x34, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0]
+        m += labels("www.example.com") + be16(1) + be16(1)
+        let cname = labels("edge.example.net")
+        m += [0xC0, 0x0C] + be16(5) + be16(1) + [0, 0, 0, 60] + be16(cname.count) + cname
+        m += [0xC0, 0x0C] + be16(1) + be16(1) + [0, 0, 0, 60] + be16(4) + [93, 184, 216, 34]
+        return m
+    }
+
+    static func clientHello(sni: String) -> [UInt8] {
+        let name = Array(sni.utf8)
+        var sniExt: [UInt8] = be16(0) + be16(name.count + 5)
+        sniExt += be16(name.count + 3) + [0] + be16(name.count) + name
+        let versions: [UInt8] = be16(0x002b) + be16(3) + [2, 3, 4]
+        let exts = versions + sniExt
+        var body: [UInt8] = [3, 3] + [UInt8](repeating: 7, count: 32)
+        body += [0] + be16(2) + [0x13, 0x01] + [1, 0]
+        body += be16(exts.count) + exts
+        let handshake: [UInt8] = [1, 0] + be16(body.count) + body
+        return [0x16, 3, 1] + be16(handshake.count) + handshake
+    }
+}
+
+/// Module-qualified alias so the self-test can call the global `run` despite the `run()` method above.
+func WatchtowerHelper_run(_ path: String, _ args: [String], input: String? = nil) -> RunResult {
+    run(path, args, input: input, timeout: 15)
+}

@@ -1,0 +1,183 @@
+import Foundation
+import SwiftUI
+import AppKit
+import CryptoKit
+
+/// In-app updates. The feed (`appcast.json`) lives next to the release zips; for local releases it is a file URL that
+/// is watched, so a new build published by `scripts/release.sh` appears in the app within a second or two.
+@MainActor
+@Observable
+final class UpdateManager {
+    struct Release: Codable, Hashable, Identifiable {
+        var id: Int { build }
+        var version: String
+        var build: Int
+        var date: String?
+        var notes: [String]
+        var url: String
+        var sha256: String?
+        var size: Int64?
+    }
+    struct Feed: Codable {
+        var latest: Release
+        var history: [Release]?
+    }
+    enum State: Equatable {
+        case idle, checking, upToDate, available, downloading(Double), verifying, installing, failed(String)
+    }
+
+    static var currentVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0" }
+    static var currentBuild: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1") ?? 1 }
+
+    var state: State = .idle
+    var available: Release?
+    var history: [Release] = []
+    var lastCheck: Date?
+    var justUpdated: Release?
+    @ObservationIgnored var onEvent: ((String, String?) -> Void)?
+    @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var debounce: DispatchWorkItem?
+
+    var feedURL: URL? {
+        guard let s = Bundle.main.infoDictionary?["WTUpdateFeed"] as? String, !s.isEmpty, !s.hasPrefix("__") else { return nil }
+        return URL(string: s)
+    }
+
+    func start(auto: Bool) {
+        let d = UserDefaults.standard
+        let last = d.integer(forKey: "lastRunBuild")
+        if last > 0 && last < UpdateManager.currentBuild { pendingJustUpdated = true }
+        d.set(UpdateManager.currentBuild, forKey: "lastRunBuild")
+        guard auto else { return }
+        check()
+        watch()
+        timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+    }
+    @ObservationIgnored private var pendingJustUpdated = false
+
+    func check() {
+        guard let url = feedURL else { return }
+        if case .downloading = state { return }
+        if state == .installing || state == .verifying { return }
+        state = .checking
+        Task {
+            do {
+                let data: Data
+                if url.isFileURL { data = try Data(contentsOf: url) }
+                else { data = try await URLSession.shared.data(from: url).0 }
+                let feed = try JSONDecoder().decode(Feed.self, from: data)
+                history = (feed.history ?? [feed.latest]).sorted { $0.build > $1.build }
+                lastCheck = Date()
+                if pendingJustUpdated {
+                    pendingJustUpdated = false
+                    justUpdated = history.first { $0.build == UpdateManager.currentBuild }
+                    if let j = justUpdated { onEvent?("Watchtower \(j.version) sürümüne güncellendi", j.notes.joined(separator: " · ")) }
+                }
+                if feed.latest.build > UpdateManager.currentBuild {
+                    if available?.build != feed.latest.build {
+                        onEvent?("Watchtower \(feed.latest.version) (\(feed.latest.build)) güncellemesi hazır", feed.latest.notes.joined(separator: " · "))
+                        Notifier.shared.send(id: "update-\(feed.latest.build)", title: "Watchtower güncellemesi hazır", body: "Sürüm \(feed.latest.version): " + feed.latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
+                    }
+                    available = feed.latest
+                    state = .available
+                } else {
+                    available = nil
+                    state = .upToDate
+                }
+            } catch {
+                state = url.isFileURL && !FileManager.default.fileExists(atPath: url.path) ? .upToDate : .failed("Güncelleme bilgisi okunamadı")
+            }
+        }
+    }
+
+    private func watch() {
+        guard let url = feedURL, url.isFileURL else { return }
+        let dir = url.deletingLastPathComponent().path
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let fd = open(dir, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .extend, .attrib], queue: .main)
+        src.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.debounce?.cancel()
+                let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.check() } }
+                self.debounce = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: w)
+            }
+        }
+        src.setCancelHandler { close(fd) }
+        src.resume()
+        watcher = src
+    }
+
+    var stagingDir: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("io.watchtower.app/Updates", isDirectory: true)
+    }
+
+    func install() {
+        guard let rel = available, let feed = feedURL else { return }
+        Task { await performInstall(rel, feed: feed) }
+    }
+
+    private func performInstall(_ rel: Release, feed: URL) async {
+        let fm = FileManager.default
+        let stage = stagingDir.appendingPathComponent(String(rel.build), isDirectory: true)
+        try? fm.removeItem(at: stage)
+        do { try fm.createDirectory(at: stage, withIntermediateDirectories: true) } catch { state = .failed("Geçici klasör oluşturulamadı"); return }
+        let src: URL = rel.url.contains("://") ? URL(string: rel.url)! : feed.deletingLastPathComponent().appendingPathComponent(rel.url)
+        let zip = stage.appendingPathComponent("update.zip")
+        state = .downloading(0)
+        do {
+            if src.isFileURL {
+                try fm.copyItem(at: src, to: zip)
+            } else {
+                let (tmp, _) = try await URLSession.shared.download(from: src)
+                try fm.moveItem(at: tmp, to: zip)
+            }
+        } catch { state = .failed("İndirilemedi: \(error.localizedDescription)"); return }
+        state = .verifying
+        let ok: Bool = await Task.detached {
+            guard let expected = rel.sha256 else { return true }
+            return FileHash.sha256(zip.path) == expected.lowercased()
+        }.value
+        guard ok else { state = .failed("Dosya doğrulaması başarısız (SHA-256 uyuşmuyor)"); return }
+        let unzip = await Task.detached { Shell.runFull("/usr/bin/ditto", ["-x", "-k", zip.path, stage.appendingPathComponent("x").path], timeout: 120) }.value
+        guard unzip.status == 0 else { state = .failed("Arşiv açılamadı"); return }
+        guard let appName = (try? fm.contentsOfDirectory(atPath: stage.appendingPathComponent("x").path))?.first(where: { $0.hasSuffix(".app") }) else { state = .failed("Arşivde uygulama yok"); return }
+        let newApp = stage.appendingPathComponent("x").appendingPathComponent(appName)
+        guard let info = NSDictionary(contentsOf: newApp.appendingPathComponent("Contents/Info.plist")),
+              info["CFBundleIdentifier"] as? String == WT.appBundleID else { state = .failed("Paket kimliği uyuşmuyor"); return }
+        if let leaf = CodeSign.ownLeafCertificateHash() {
+            let valid = await Task.detached { CodeSign.validate(path: newApp.path, leafHash: leaf) }.value
+            guard valid else { state = .failed("Yeni sürümün imzası doğrulanamadı; kurulum durduruldu"); return }
+        }
+        state = .installing
+        let target = Bundle.main.bundlePath
+        let script = """
+        #!/bin/sh
+        PID=\(getpid())
+        for i in $(seq 1 150); do kill -0 $PID 2>/dev/null || break; sleep 0.2; done
+        TARGET="\(target)"
+        NEW="\(newApp.path)"
+        BACKUP="\(stage.path)/previous.app"
+        rm -rf "$BACKUP"
+        if mv "$TARGET" "$BACKUP"; then
+          if ! /usr/bin/ditto "$NEW" "$TARGET"; then rm -rf "$TARGET"; mv "$BACKUP" "$TARGET"; fi
+        fi
+        /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null
+        /usr/bin/open "$TARGET"
+        """
+        let scriptURL = stage.appendingPathComponent("install.sh")
+        do { try script.write(to: scriptURL, atomically: true, encoding: .utf8) } catch { state = .failed("Kurulum betiği yazılamadı"); return }
+        onEvent?("Güncelleme kuruluyor: \(rel.version)", rel.notes.joined(separator: " · "))
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "nohup /bin/sh '\(scriptURL.path)' >/dev/null 2>&1 &"]
+        do { try p.run() } catch { state = .failed("Kurulum başlatılamadı"); return }
+        p.waitUntilExit()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        AppModel.shared.quitNow()
+    }
+}

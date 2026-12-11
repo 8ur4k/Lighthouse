@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>tr</string>
+	<key>CFBundleExecutable</key>
+	<string>Watchtower</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.watchtower.app</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Watchtower</string>
+	<key>CFBundleDisplayName</key>
+	<string>Watchtower</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Watchtower — Mac'inizin gözlem kulesi.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Watchtower, Bluetooth aygıtlarınızı, pil seviyelerini ve yakındaki cihazları (ör. takip cihazları) göstermek için Bluetooth'u kullanır.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
+	<key>WTUpdateFeed</key>
+	<string>__FEED__</string>
+</dict>
+</plist>

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "watchtower": {
+      "command": "/Applications/Watchtower.app/Contents/Helpers/watchtower-mcp",
+      "args": []
+    }
+  }
+}
