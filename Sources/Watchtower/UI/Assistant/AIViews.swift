@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// "Yapay zekaya sor" button. Invisible when no DeepSeek key is configured.
+struct AIExplainButton: View {
+    private var app: AppModel { AppModel.shared }
+    var kind: String
+    var subject: String
+    var facts: () -> [String: String]
+    var compact = false
+    @ViewState private var show = false
+
+    var body: some View {
+        if app.ai.isAvailable {
+            Button {
+                show.toggle()
+            } label: {
+                if compact { Image(systemName: "sparkles") } else { Label("Yapay zekaya sor", systemImage: "sparkles") }
+            }
+            .help("Yapay zeka bu öğeyi açıklasın (yalnızca meta veri gönderilir)")
+            .accessibilityLabel("Yapay zekaya sor")
+            .popover(isPresented: $show, arrowEdge: .bottom) {
+                AIExplainPopover(kind: kind, subject: subject, facts: facts())
+            }
+        }
+    }
+}
+
+struct AIExplainPopover: View {
+    private var app: AppModel { AppModel.shared }
+    var kind: String
+    var subject: String
+    var facts: [String: String]
+    @ViewState private var note = ""
+    @ViewState private var result: AIExplanation?
+    @ViewState private var error: String?
+    @ViewState private var loading = false
+    @ViewState private var showPayload = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "sparkles").foregroundStyle(LinearGradient(colors: [.pink, .purple, .wtAccent], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Text(subject).font(.headline).lineLimit(1)
+                Spacer()
+            }
+            if let r = result {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(r.title).font(.title3.weight(.semibold))
+                            Spacer()
+                            if let risk = r.risk { Pill(text: "Risk: \(risk)", color: risk.contains("yüksek") ? .red : (risk.contains("orta") ? .orange : .green)) }
+                        }
+                        Text(r.summary).font(.callout)
+                        if let v = r.verdict { Label(v, systemImage: "hand.point.right.fill").font(.callout.weight(.medium)).foregroundStyle(Color.wtAccent) }
+                        if let p = r.points, !p.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) { ForEach(p, id: \.self) { Text("• " + $0).font(.callout).foregroundStyle(.secondary) } }
+                        }
+                        if let a = r.actions, !a.isEmpty {
+                            Text("Yapabilecekleriniz").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 4) { ForEach(a, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.callout) } }
+                        }
+                        Text("Yapay zeka yalnızca öneri verir; hiçbir işlemi kendisi yapmaz.").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+            if let error { Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+            TextField("Analiz notu (isteğe bağlı) — ör. \"bunu ben kurmadım\"", text: $note, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(1...3)
+            DisclosureGroup("Gönderilecek veri", isExpanded: $showPayload) {
+                ScrollView { Text(app.ai.previewExplainPayload(kind: kind, facts: facts, note: note)).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 140)
+            }
+            .font(.caption)
+            HStack {
+                Text("Dosya içerikleri asla gönderilmez.").font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    run()
+                } label: {
+                    if loading { ProgressView().controlSize(.small) } else { Text(result == nil ? "Analiz et" : "Yeniden analiz et") }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(loading)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 420)
+    }
+
+    private func run() {
+        loading = true
+        error = nil
+        Task {
+            do { result = try await app.ai.explain(kind: kind, facts: facts, note: note) }
+            catch { self.error = error.localizedDescription }
+            loading = false
+        }
+    }
+}
+
+/// Inline AI verdict chip used in storage lists.
+struct AIVerdictChip: View {
+    var verdict: AIVerdict
+    var body: some View {
+        let color: Color = verdict.verdict == "sil" ? .green : (verdict.verdict == "koru" ? .red : .orange)
+        HStack(spacing: 3) {
+            Image(systemName: "sparkles").font(.system(size: 8, weight: .bold))
+            Text(verdict.verdict.capitalized(with: Locale(identifier: "tr_TR"))).font(.caption2.weight(.bold))
+            Text("\(verdict.deletable)").font(.caption2.monospacedDigit()).opacity(0.8)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .foregroundStyle(color)
+        .background(Capsule().fill(color.opacity(0.15)))
+        .help(verdict.reason)
+    }
+}

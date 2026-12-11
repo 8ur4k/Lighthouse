@@ -1,0 +1,106 @@
+import SwiftUI
+import AppKit
+
+@main
+struct WatchtowerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private let app = AppModel.shared
+
+    var body: some Scene {
+        Window("Watchtower", id: "main") {
+            MainView()
+                .preferredColorScheme(.dark)
+                .tint(.wtAccent)
+        }
+        .defaultSize(width: 1360, height: 880)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commands { WatchtowerCommands(app: app) }
+
+        Settings {
+            SettingsView()
+                .preferredColorScheme(.dark)
+                .tint(.wtAccent)
+        }
+
+        MenuBarExtra(isInserted: Binding(get: { app.prefs.showMenuBar }, set: { app.prefs.showMenuBar = $0 })) {
+            MenuBarView()
+                .preferredColorScheme(.dark)
+        } label: {
+            MenuBarLabel()
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var termSignal: DispatchSourceSignal?
+
+    /// One Watchtower at a time: a second copy (say, one opened from another folder) would count every byte twice and
+    /// fight over the AI socket. A copy that is still quitting (update, install script) gets a few seconds first.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        let me = getpid()
+        let id = Bundle.main.bundleIdentifier ?? "io.watchtower.app"
+        guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != me }) else { return }
+        let pid = other.processIdentifier
+        var waited = 0
+        while kill(pid, 0) == 0 && waited < 25 {
+            usleep(200_000)
+            waited += 1
+        }
+        guard kill(pid, 0) == 0 else { return }
+        other.activate()
+        exit(0)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        // `kill`/`pkill` (install script, launchd) quit cleanly so the last usage data is written to disk.
+        signal(SIGTERM, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        src.setEventHandler { MainActor.assumeIsolated { AppModel.shared.quitNow() } }
+        src.resume()
+        termSignal = src
+        MainActor.assumeIsolated { AppModel.shared.start() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { AppModel.shared.prepareForExit() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        MainActor.assumeIsolated { !AppModel.shared.prefs.showMenuBar }
+    }
+}
+
+struct WatchtowerCommands: Commands {
+    let app: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Watchtower Penceresini Aç") { openWindow(id: "main") }.keyboardShortcut("n")
+        }
+        CommandGroup(after: .appInfo) {
+            Button("Güncellemeleri Denetle…") { app.updater.check() }
+        }
+        CommandMenu("Git") {
+            ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { i, s in
+                if s != .assistant || app.ai.isAvailable {
+                    // ⌘1…⌘9: a tenth section gets no shortcut ("10" is not one key).
+                    if i < 9 {
+                        Button(s.title) { app.section = s }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
+                    } else {
+                        Button(s.title) { app.section = s }
+                    }
+                }
+            }
+        }
+        CommandGroup(replacing: .help) {
+            Button("Watchtower Veri Klasörünü Göster") {
+                try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
+                NSWorkspace.shared.activateFileViewerSelecting([WT.deepSeekKeyFile])
+            }
+            Button("İzinler ve Kurulum…") { app.showOnboarding = true }
+        }
+    }
+}

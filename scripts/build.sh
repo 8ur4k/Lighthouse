@@ -1,0 +1,43 @@
+#!/bin/bash
+# Builds and signs dist/Watchtower.app (app + root helper + DPI bypass service + MCP bridge). Usage: scripts/build.sh [release|debug]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CONFIG="${1:-release}"
+VERSION="$(tr -d '[:space:]' < VERSION)"
+BUILD="$(tr -d '[:space:]' < BUILD_NUMBER)"
+ROOT="$(pwd)"
+
+echo "▸ Derleniyor ($CONFIG) — sürüm $VERSION ($BUILD)"
+for P in Watchtower WatchtowerHelper WatchtowerDPI watchtower-mcp; do
+  swift build --build-system native -c "$CONFIG" --product "$P" 2>&1 | grep -E "error:|warning: unre|Compiling|Build of" | grep -v "Swift 6 language mode" || true
+done
+BIN="$(swift build --build-system native -c "$CONFIG" --show-bin-path 2>/dev/null)"
+for f in Watchtower WatchtowerHelper WatchtowerDPI watchtower-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f derlenemedi"; exit 1; }; done
+
+APP="$ROOT/dist/Watchtower.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
+cp "$BIN/Watchtower" "$APP/Contents/MacOS/Watchtower"
+cp "$BIN/WatchtowerHelper" "$APP/Contents/Helpers/WatchtowerHelper"
+cp "$BIN/WatchtowerDPI" "$APP/Contents/Helpers/WatchtowerDPI"
+cp "$BIN/watchtower-mcp" "$APP/Contents/Helpers/watchtower-mcp"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+FEED="file://$ROOT/dist/updates/appcast.json"
+sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" -e "s|__FEED__|$FEED|g" Resources/Info.plist > "$APP/Contents/Info.plist"
+printf "APPL????" > "$APP/Contents/PkgInfo"
+
+KC="$HOME/.watchtower-signing/watchtower-signing.keychain-db"
+ID="Watchtower Local Code Signing"
+if [ -f "$KC" ]; then
+  security unlock-keychain -p "$(cat "$HOME/.watchtower-signing/keychain.pass")" "$KC"
+  SIGN=(codesign --force --keychain "$KC" -s "$ID" -o runtime --timestamp=none)
+else
+  echo "! İmza anahtarı yok, geçici imza kullanılıyor (scripts/setup-signing.sh çalıştırın)"
+  SIGN=(codesign --force -s - -o runtime)
+fi
+"${SIGN[@]}" -i io.watchtower.helper "$APP/Contents/Helpers/WatchtowerHelper"
+"${SIGN[@]}" -i io.watchtower.dpi "$APP/Contents/Helpers/WatchtowerDPI"
+"${SIGN[@]}" -i io.watchtower.mcp "$APP/Contents/Helpers/watchtower-mcp"
+"${SIGN[@]}" --entitlements Resources/Watchtower.entitlements "$APP"
+codesign --verify --deep --strict "$APP"
+echo "✓ $APP hazır"

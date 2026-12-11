@@ -1,0 +1,329 @@
+import Foundation
+import Observation
+import AppKit
+
+struct DNSQueryEvent: Identifiable, Sendable {
+    let id = UUID()
+    var time: Date
+    var pid: Int32
+    var process: String
+    var name: String
+    var type: String
+}
+
+struct PacketEvent: Identifiable, Sendable {
+    let id = UUID()
+    var time: Date
+    var pid: Int32
+    var process: String
+    var direction: String
+    var proto: String
+    var src: String
+    var dst: String
+    var length: Int
+    var info: String
+}
+
+struct FSActivityEvent: Identifiable, Sendable {
+    let id = UUID()
+    var time: Date
+    var pid: Int32
+    var process: String
+    var op: String
+    var path: String
+    var bytes: Int64
+}
+
+/// Connection to the privileged helper daemon (root): firewall, packet attribution, privileged actions.
+@MainActor
+@Observable
+final class HelperClient {
+    enum Status: Equatable {
+        case notInstalled, installing, connecting, connected, outdated, failed(String)
+        var title: String {
+            switch self {
+            case .notInstalled: return "Kurulu değil"
+            case .installing: return "Kuruluyor…"
+            case .connecting: return "Bağlanıyor…"
+            case .connected: return "Çalışıyor"
+            case .outdated: return "Güncelleme gerekiyor"
+            case .failed(let m): return "Hata: \(m)"
+            }
+        }
+    }
+
+    var status: Status = .connecting
+    var helperVersion: Int?
+    var helperInfo: JSONValue = .null
+    var blockedFlows = 0
+    var limitedFlows = 0
+    var enforcementError: String?
+    var captureActive = false
+    var captureError: String?
+    var dnsLog: [DNSQueryEvent] = []
+    var packetLog: [PacketEvent] = []
+    var watchingPid: Int32?
+    var fsEvents: [FSActivityEvent] = []
+    var fsWatching = false
+
+    var isConnected: Bool { status == .connected }
+    var isInstalled: Bool { FileManager.default.fileExists(atPath: WT.helperInstallPath) }
+
+    @ObservationIgnored private var conn: LineConnection?
+    @ObservationIgnored private var nextID = 1
+    @ObservationIgnored private var waiters: [Int: CheckedContinuation<JSONValue, Error>] = [:]
+    @ObservationIgnored private var retryTimer: Timer?
+    @ObservationIgnored var onConnected: (() -> Void)?
+
+    struct HelperError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    func start() {
+        connect()
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.conn == nil || self.conn?.isClosed == true { self.connect() }
+            }
+        }
+    }
+
+    func connect() {
+        guard conn == nil || conn?.isClosed == true else { return }
+        guard let fd = UnixSocket.connect(path: WT.helperSocketPath) else {
+            let next: Status = isInstalled ? .failed("servise ulaşılamadı") : .notInstalled
+            if status != .installing && status != next { status = next }
+            return
+        }
+        let c = LineConnection(fd: fd, queue: DispatchQueue(label: "wt.helper-client"))
+        c.onLine = { [weak self] data in
+            guard let msg = JSONValue.parse(data) else { return }
+            DispatchQueue.main.async { self?.handle(msg) }
+        }
+        c.onClose = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.conn = nil
+                for (_, w) in self.waiters { w.resume(throwing: HelperError(message: "Yardımcı bağlantısı kapandı")) }
+                self.waiters.removeAll()
+                if self.status == .connected { self.status = .connecting }
+            }
+        }
+        conn = c
+        c.start()
+        status = .connecting
+        Task {
+            do {
+                let hello = try await request(HelperCmd.hello, timeout: 6)
+                helperInfo = hello
+                helperVersion = hello["version"]?.intValue
+                if (helperVersion ?? 0) < WT.helperVersion {
+                    // Updating a root service always goes through the administrator prompt (Settings › Reinstall).
+                    status = .outdated
+                } else {
+                    status = .connected
+                }
+                captureActive = hello["capture"]?["running"]?.boolValue ?? false
+                captureError = hello["capture"]?["error"]?.stringValue
+                _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "packets", "fs"]])
+                onConnected?()
+            } catch {
+                status = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func handle(_ msg: JSONValue) {
+        if let id = msg["id"]?.intValue, let w = waiters.removeValue(forKey: id) {
+            if msg["ok"]?.boolValue == true {
+                w.resume(returning: msg["result"] ?? .null)
+            } else {
+                w.resume(throwing: HelperError(message: msg["error"]?.stringValue ?? "Bilinmeyen hata"))
+            }
+            return
+        }
+        guard let event = msg["event"]?.stringValue, let data = msg["data"] else { return }
+        switch event {
+        case HelperEvent.hosts:
+            for item in data["map"]?.arrayValue ?? [] {
+                guard let a = item.arrayValue, a.count >= 3, let ip = a[0].stringValue, let host = a[1].stringValue else { continue }
+                let src = HostResolver.Source(rawValue: a[2].stringValue ?? "dns") ?? .dns
+                let lp = a.count > 3 ? (a[3].intValue ?? 0) : 0
+                let rp = a.count > 4 ? (a[4].intValue ?? 0) : 0
+                HostResolver.shared.ingest(ip: ip, host: host, source: src, localPort: lp, remotePort: rp)
+            }
+        case HelperEvent.dns:
+            for item in data["q"]?.arrayValue ?? [] {
+                guard let a = item.arrayValue, a.count >= 6 else { continue }
+                dnsLog.append(DNSQueryEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[2].intValue ?? a[1].intValue ?? 0),
+                                            process: a[3].stringValue ?? "", name: a[4].stringValue ?? "", type: a[5].stringValue ?? ""))
+            }
+            if dnsLog.count > 2000 { dnsLog.removeFirst(dnsLog.count - 2000) }
+        case HelperEvent.packets:
+            for item in data["p"]?.arrayValue ?? [] {
+                guard let a = item.arrayValue, a.count >= 9 else { continue }
+                packetLog.append(PacketEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[1].intValue ?? 0),
+                                             process: a[2].stringValue ?? "", direction: a[3].stringValue ?? "", proto: a[4].stringValue ?? "",
+                                             src: a[5].stringValue ?? "", dst: a[6].stringValue ?? "", length: a[7].intValue ?? 0, info: a[8].stringValue ?? ""))
+            }
+            if packetLog.count > 3000 { packetLog.removeFirst(packetLog.count - 3000) }
+        case HelperEvent.fs:
+            for item in data["e"]?.arrayValue ?? [] {
+                guard let a = item.arrayValue, a.count >= 6 else { continue }
+                fsEvents.append(FSActivityEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[1].intValue ?? 0),
+                                                process: a[2].stringValue ?? "", op: a[3].stringValue ?? "", path: a[4].stringValue ?? "", bytes: a[5].int64Value ?? 0))
+            }
+            if fsEvents.count > 4000 { fsEvents.removeFirst(fsEvents.count - 4000) }
+        case HelperEvent.enforcement:
+            blockedFlows = data["blocked"]?.intValue ?? 0
+            limitedFlows = data["limited"]?.intValue ?? 0
+            enforcementError = data["lastError"]?.stringValue
+            if let cap = data["capture"]?.boolValue { captureActive = cap }
+            if let ce = data["captureError"]?.stringValue { captureError = ce }
+        default: break
+        }
+    }
+
+    func request(_ cmd: String, _ args: JSONValue = [:], timeout: Double = 20) async throws -> JSONValue {
+        guard let conn, !conn.isClosed else { throw HelperError(message: "Yardımcı servis bağlı değil") }
+        let id = nextID
+        nextID += 1
+        let msg: JSONValue = ["id": .num(id), "cmd": .string(cmd), "args": args]
+        return try await withCheckedThrowingContinuation { cont in
+            waiters[id] = cont
+            conn.send(json: msg)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: HelperError(message: "Zaman aşımı (\(cmd))")) }
+            }
+        }
+    }
+
+    func procCounters(pids: [Int32]) async -> [Int32: ProcCounters]? {
+        guard let r = try? await request(HelperCmd.procStats, ["pids": .array(pids.map { .num($0) })], timeout: 4),
+              let arr = r.arrayValue else { return nil }
+        var out: [Int32: ProcCounters] = [:]
+        for item in arr { if let a = item.arrayValue, let c = ProcCounters(array: a) { out[c.pid] = c } }
+        return out
+    }
+
+    // MARK: Install / uninstall
+    var bundledHelperPath: String { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/WatchtowerHelper").path }
+
+    func install() async -> Bool {
+        guard FileManager.default.fileExists(atPath: bundledHelperPath) else {
+            status = .failed("Uygulama paketinde yardımcı bulunamadı")
+            return false
+        }
+        // Never install a helper build that does not report a compatible protocol version.
+        let helperPath = bundledHelperPath
+        let probe = await Task.detached { Shell.runFull(helperPath, ["--version"], timeout: 5) }.value
+        guard (Int(probe.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) >= WT.helperVersion else {
+            status = .failed("Yönetici servisi bu sürümde henüz hazır değil")
+            return false
+        }
+        // Root re-checks its own copy against our certificate before installing it, so a binary swapped inside the
+        // (user-writable) app bundle in the meantime is never run as root.
+        guard let leaf = CodeSign.ownLeafCertificateHash() else {
+            status = .failed("Watchtower'ın imzası okunamadı; servis kurulamaz")
+            return false
+        }
+        let requirement = "identifier \"\(WT.helperLabel)\" and certificate leaf = H\"\(leaf)\""
+        status = .installing
+        let uid = getuid()
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+          <key>Label</key><string>\(WT.helperLabel)</string>
+          <key>ProgramArguments</key><array><string>\(WT.helperInstallPath)</string><string>--uid</string><string>\(uid)</string></array>
+          <key>RunAtLoad</key><true/>
+          <key>KeepAlive</key><true/>
+          <key>ProcessType</key><string>Adaptive</string>
+          <key>StandardErrorPath</key><string>/Library/Logs/Watchtower/helper.err</string>
+        </dict></plist>
+        """
+        let script = """
+        #!/bin/sh
+        set -e
+        mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Watchtower
+        launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
+        cp -f '\(bundledHelperPath)' '\(WT.helperInstallPath).new'
+        chown root:wheel '\(WT.helperInstallPath).new'
+        chmod 755 '\(WT.helperInstallPath).new'
+        if ! /usr/bin/codesign --verify --strict -R='\(requirement)' '\(WT.helperInstallPath).new'; then
+          rm -f '\(WT.helperInstallPath).new'
+          echo "Watchtower: servis imzası doğrulanamadı" >&2
+          exit 3
+        fi
+        mv -f '\(WT.helperInstallPath).new' '\(WT.helperInstallPath)'
+        cat > '\(WT.helperPlistPath)' <<'WTPLIST'
+        \(plist)
+        WTPLIST
+        chown root:wheel '\(WT.helperPlistPath)'
+        chmod 644 '\(WT.helperPlistPath)'
+        launchctl bootstrap system '\(WT.helperPlistPath)'
+        launchctl enable system/\(WT.helperLabel) 2>/dev/null || true
+        """
+        let ok = await runPrivileged(script: script, prompt: "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor.")
+        if ok {
+            status = .connecting
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                connect()
+                if conn != nil { break }
+            }
+        } else {
+            status = isInstalled ? .failed("Kurulum iptal edildi") : .notInstalled
+        }
+        return ok
+    }
+
+    func uninstall() async -> Bool {
+        _ = try? await request(HelperCmd.setPolicy, ["policy": .from(NetPolicy())], timeout: 5)
+        let script = """
+        #!/bin/sh
+        launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
+        /sbin/pfctl -a '\(WT.pfAnchor)' -F all 2>/dev/null || true
+        rm -f '\(WT.helperPlistPath)' '\(WT.helperInstallPath)'
+        rm -rf '\(WT.helperSocketDir)'
+        """
+        let ok = await runPrivileged(script: script, prompt: "Watchtower yardımcı servisini kaldırmak istiyor.")
+        if ok { conn?.close(); conn = nil; status = .notInstalled }
+        return ok
+    }
+
+    /// Runs a shell script as root through the standard macOS administrator prompt. The script travels inside
+    /// osascript's own arguments (base64), never through a file another process could rewrite before root runs it.
+    func runPrivileged(script: String, prompt: String) async -> Bool {
+        let encoded = Data(script.utf8).base64EncodedString()
+        let safePrompt = prompt.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "'")
+        let apple = "do shell script \"/bin/echo \(encoded) | /usr/bin/base64 -D | /bin/sh\" with administrator privileges with prompt \"\(safePrompt)\""
+        let result = await Task.detached { Shell.runFull("/usr/bin/osascript", ["-e", apple], timeout: 300) }.value
+        return result.status == 0
+    }
+
+    // MARK: Convenience
+    func setPolicy(_ policy: NetPolicy) async throws {
+        _ = try await request(HelperCmd.setPolicy, ["policy": .from(policy)])
+    }
+
+    func signal(pid: Int32, signal: Int32) async throws {
+        _ = try await request(HelperCmd.signal, ["pid": .num(pid), "signal": .num(signal)])
+    }
+
+    func watchPackets(pid: Int32?) async {
+        watchingPid = pid
+        packetLog.removeAll()
+        _ = try? await request(HelperCmd.watchPackets, ["pid": pid.map { .num($0) } ?? .null])
+    }
+
+    func setFSWatch(_ on: Bool) async {
+        fsWatching = on
+        if on { fsEvents.removeAll() }
+        _ = try? await request(HelperCmd.fsUsage, ["enabled": .bool(on)])
+        if on { _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "fs", "packets"]]) }
+    }
+}
