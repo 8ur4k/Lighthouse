@@ -728,19 +728,14 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     private func presentHUD(_ notice: ClipNotice, job: ClipJob?) {
         hud?.close()
         hudTimer?.invalidate()
-        let view = ClipHUDView(notice: notice,
-                               choices: { [weak job] in ReplayQuickCut.choices(forSeconds: job.map { $0.seconds > 0 ? $0.seconds : Double($0.config.bufferSeconds) } ?? 0) },
-                               edit: { [weak self, weak job] in
-                                   guard let self, let job else { return }
-                                   self.hud?.close(); self.hud = nil
-                                   ReplayEditorLauncher.open(helper: Bundle.main.executableURL, job.url)
-                               },
-                               quickCut: { [weak self, weak job] m in
-                                   guard let self, let job else { return }
-                                   self.quickCut(job, minutes: m)
-                               },
-                               relayout: { [weak self] in self?.relayoutHUD() },
-                               close: { [weak self] in self?.hud?.close(); self?.hud = nil })
+        let view = Self.hudView(notice, job: job,
+                                edit: { [weak self] url in
+                                    self?.hud?.close(); self?.hud = nil
+                                    ReplayEditorLauncher.open(helper: Bundle.main.executableURL, url)
+                                },
+                                quickCut: { [weak self] job, m in self?.quickCut(job, minutes: m) },
+                                relayout: { [weak self] in self?.relayoutHUD() },
+                                close: { [weak self] in self?.hud?.close(); self?.hud = nil })
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let panel = NSPanel(contentRect: host.frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -755,6 +750,17 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         hudHost = host
         relayoutHUD()
         panel.orderFrontRegardless()
+    }
+
+    /// The notice's view. It holds its clip strongly: once saved, nothing else does (1.4.3 held it weakly, so QuickCut
+    /// vanished and Düzenle did nothing as soon as the clip was ready).
+    static func hudView(_ notice: ClipNotice, job: ClipJob?, edit: @escaping (URL) -> Void, quickCut: @escaping (ClipJob, Int) -> Void,
+                        relayout: @escaping () -> Void, close: @escaping () -> Void) -> ClipHUDView {
+        ClipHUDView(notice: notice,
+                    choices: { job.map { ReplayQuickCut.choices(forSeconds: $0.seconds > 0 ? $0.seconds : Double($0.config.bufferSeconds)) } ?? [] },
+                    edit: { if let job { edit(job.url) } },
+                    quickCut: { m in if let job { quickCut(job, m) } },
+                    relayout: relayout, close: close)
     }
 
     /// Fits the panel to its content, keeping its top right corner where it is.

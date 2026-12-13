@@ -117,6 +117,26 @@ enum SelfTest {
                   String(format: "son parçalar %.1f sn, geçici: %@", tailSeconds, leftovers.joined(separator: ",")))
         }
 
+        // 2c. The notice keeps working once the clip is saved and nothing else holds it (1.4.3: QuickCut vanished and
+        // Düzenle did nothing).
+        MainActor.assumeIsolated {
+            let url = tmp.appendingPathComponent("held.mp4")
+            var job: ClipJob? = ClipJob(url: url, config: ReplayConfig())
+            job?.seconds = 900
+            job?.done = true
+            weak var weakJob = job
+            var opened: URL?
+            var cutWith: Int?
+            let view = ReplayAgent.hudView(job!.notice, job: job, edit: { opened = $0 }, quickCut: { _, m in cutWith = m },
+                                           relayout: {}, close: {})
+            job = nil
+            let choices = view.choices()
+            view.edit()
+            view.quickCut(3)
+            check("Hazır bildirimde QuickCut ve Düzenle", weakJob != nil && choices == [1, 3, 5, 10] && opened == url && cutWith == 3,
+                  choices.map(String.init).joined(separator: ","))
+        }
+
         // 3. Edit: two parts, a muted span, smaller picture
         let edited = tmp.appendingPathComponent("edited.mp4")
         func range(_ a: Double, _ b: Double) -> CMTimeRange {
