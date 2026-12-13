@@ -16,6 +16,8 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(BackdropView())
             }
+            // While a recording plays over the window, its toolbar (the sidebar button) is hidden.
+            .toolbar(app.replay.playing == nil ? .automatic : .hidden, for: .windowToolbar)
             .overlay(alignment: .bottomTrailing) { AgentOverlay().padding(18) }
             .overlay(alignment: .top) { ToastView().padding(.top, 10) }
             .overlay { AIGlowOverlay(active: app.agent.glowing) }
