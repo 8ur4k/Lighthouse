@@ -49,6 +49,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Root daemons are subject to TCC: the helper never writes into user folders; e.g. captures go to its own folder and
   the app copies them.
 
+- Helper 7: `fsUsage` takes an optional `focus` {exclude, drop, prefixes, cap} (install detective). Excluded process names
+  come only from `FSWatcher.excludable`; focused paths are sent first with a higher cap. Without it, a recording lost the
+  installer's writes: unfocused fs_usage gives thousands of kernel/Spotlight writes a second and only 400/s are sent.
+  The reader keeps one bounded inbox (4 MB, older text dropped) and one drain at a time; `stop()` never waits for the
+  parser. Helper 6 queued a parse per chunk: under a flood it fell minutes behind (600 MB, 90 % CPU) and a stop queued
+  behind it, so fs_usage ran on after the app turned it off. `--selftest` floods it with a stand-in command.
+
 ## DPI Bypass service notes
 - `Sources/WatchtowerDPI` is a second, independent root launchd daemon `io.watchtower.dpi` (binary
   `/Library/PrivilegedHelperTools/io.watchtower.dpi`, plist `/Library/LaunchDaemons/io.watchtower.dpi.plist`, settings
@@ -232,10 +239,37 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   properties only when the value changed (an equal write still redraws its readers), and don't animate values that
   change every second (a width/trim animation redraws the window every frame).
 
+## Ses Mikseri (1.5) notes
+- `Audio/AppAudioRoute`: per app a Core Audio process tap (`CATapDescription`, `mutedWhenTapped`) + private aggregate device
+  (chosen output as main sub-device, tap with drift compensation) + IOProc copying tap → output with gain 0–3 (soft limit
+  above 0.8). Muted = tap with `.muted`, no IO. The IOProc runs only while the app plays (stopped 3 s after it goes quiet).
+  `Audio/AudioMixer` (`MixerEngine` on its own queue: Core Audio can stall) groups audio processes by `IdentityCache` group,
+  listens to process/device changes; apps at 100 % on the system output are never tapped. Settings: `mixer.json`.
+- Needs the "system audio recording" TCC permission (`NSAudioCaptureUsageDescription`; private TCCAccessPreflight/Request,
+  `AudioCapturePermission`). `Watchtower --mixer-selftest <report>` (run the bundle with `open -n … --args`) plays a quiet
+  tone with afplay and measures it through routes at 50 %/200 % (measured 2026-12-14: 0.0250 / 0.1000).
+- UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
+  at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
+  not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
+
+## Kurulum Dedektifi (1.5) notes
+- `Installs/InstallDetective`: auto triggers cost nothing (NSWorkspace mount / launch notifications, a vnode watch on
+  /Applications and ~/Applications; disk images checked with DiskArbitration, model "Disk Image"). A recording turns on the
+  helper's focused fs_usage (`HelperClient.setDetectiveFS`; shared with the Storage live list), lists the known places
+  before/after (`InstallPaths.snapshot`), keeps shell start-up files and the BTM dump (`sfltool dumpbtm`) to diff. fs_usage
+  itself is heavy while it runs (~90 % of a core unfocused), so it only runs during a recording.
+- Items are folded to the first entry under a known place (`InstallPaths.classify`); status from the before listing and
+  birth times (`finalize`, background). Auto recordings end 25 s after the trigger is gone and nothing relevant happened
+  (3 min while a disk image stays mounted); empty auto recordings leave no report. A recorded app's first launch (within a
+  week, or during the recording) is added as a phase. Reports: `installs/<id>.json`, kept `installRetention` days (pinned kept).
+- Clean uninstall: launch items via the helper's `disableLaunchItem` (user agents: launchctl bootout), user files to the
+  Trash, root-owned ones via `deletePaths` (its allowed roots). Pre-existing files are never touched; shell files can be
+  restored from the kept copy. `Watchtower --install-selftest` checks classification, BTM parsing and a made-up install.
+
 ## Sidebar update buttons
 - `SectionUpdate.for(section)` (UI/MainView): when a service behind a section is outdated or has a newer bundled build,
   the sidebar row shows a round orange button (spinner while installing) that opens the section and installs it:
-  Ağ + Kurallar → privileged helper (`helper.status == .outdated`), DPI Bypass → `dpi.updateAvailable/.outdated`,
+  Ağ + Kurallar + Kurulum Dedektifi → privileged helper (`helper.status == .outdated`), DPI Bypass → `dpi.updateAvailable/.outdated`,
   Replay Buffer → `replay.updateAvailable/.outdated`. A new service tied to a section should be added there.
 
 ## Layout

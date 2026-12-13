@@ -38,6 +38,8 @@
 	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Watchtower, Ses Mikseri'nde her uygulamanın sesini ayrı ayrı kısmak, yükseltmek veya başka bir çıkışa göndermek için uygulamaların sesini alır. Ses kaydedilmez, yalnızca yeniden çalınır.</string>
 	<key>WTUpdateFeed</key>
 	<string>__FEED__</string>
 </dict>

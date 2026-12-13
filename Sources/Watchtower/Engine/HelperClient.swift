@@ -97,7 +97,12 @@ final class HelperClient {
         didSet { UserDefaults.standard.set(readablePackets, forKey: "readablePackets") }
     }
     var fsEvents: [FSActivityEvent] = []
+    /// The Storage screen's live file activity list is on.
     var fsWatching = false
+    /// The install detective is recording (it needs the same fs_usage stream).
+    @ObservationIgnored private var fsDetective = false
+    /// Every fs batch also goes here (install detective).
+    @ObservationIgnored var fsSink: (([FSActivityEvent]) -> Void)?
 
     var isConnected: Bool { status == .connected }
     var isInstalled: Bool { FileManager.default.fileExists(atPath: WT.helperInstallPath) }
@@ -208,12 +213,17 @@ final class HelperClient {
             }
             if packetLog.count > 3000 { packetLog.removeFirst(packetLog.count - 3000) }
         case HelperEvent.fs:
+            var batch: [FSActivityEvent] = []
             for item in data["e"]?.arrayValue ?? [] {
                 guard let a = item.arrayValue, a.count >= 6 else { continue }
-                fsEvents.append(FSActivityEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[1].intValue ?? 0),
-                                                process: a[2].stringValue ?? "", op: a[3].stringValue ?? "", path: a[4].stringValue ?? "", bytes: a[5].int64Value ?? 0))
+                batch.append(FSActivityEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[1].intValue ?? 0),
+                                             process: a[2].stringValue ?? "", op: a[3].stringValue ?? "", path: a[4].stringValue ?? "", bytes: a[5].int64Value ?? 0))
             }
-            if fsEvents.count > 4000 { fsEvents.removeFirst(fsEvents.count - 4000) }
+            if fsWatching {
+                fsEvents.append(contentsOf: batch)
+                if fsEvents.count > 4000 { fsEvents.removeFirst(fsEvents.count - 4000) }
+            }
+            if !batch.isEmpty { fsSink?(batch) }
         case HelperEvent.enforcement:
             blockedFlows = data["blocked"]?.intValue ?? 0
             limitedFlows = data["limited"]?.intValue ?? 0
@@ -369,7 +379,30 @@ final class HelperClient {
     func setFSWatch(_ on: Bool) async {
         fsWatching = on
         if on { fsEvents.removeAll() }
-        _ = try? await request(HelperCmd.fsUsage, ["enabled": .bool(on)])
+        await syncFS()
+    }
+
+    /// The install detective's own switch for the same stream (either user keeps it running).
+    func setDetectiveFS(_ on: Bool) async {
+        fsDetective = on
+        await syncFS()
+    }
+
+    /// Sends the current fs_usage state again (after the helper restarted, it is off).
+    func syncFS() async {
+        let on = fsWatching || fsDetective
+        var args: JSONValue = ["enabled": .bool(on)]
+        if on && fsDetective, case .object(var o) = args {
+            // Helper 7: trace without the noisy system processes, drop noise paths, send install places first.
+            o["focus"] = [
+                "exclude": .array(InstallPaths.excludedProcesses.map { .string($0) }),
+                "drop": .array(InstallPaths.noisePrefixes.map { .string($0) }),
+                "prefixes": .array(InstallPaths.focusPrefixes.map { .string($0) }),
+                "cap": .num(2500),
+            ]
+            args = .object(o)
+        }
+        _ = try? await request(HelperCmd.fsUsage, args)
         if on { _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "fs", "packets"]]) }
     }
 }

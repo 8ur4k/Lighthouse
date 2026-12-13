@@ -31,6 +31,15 @@ struct WatchtowerApp: App {
             MenuBarLabel()
         }
         .menuBarExtraStyle(.window)
+
+        // Per-app sound mixer, drawn like a Control Center module.
+        MenuBarExtra(isInserted: Binding(get: { app.mixer.showsMenuBarItem }, set: { app.mixer.showsMenuBarItem = $0 })) {
+            MixerPanel()
+                .preferredColorScheme(.dark)
+        } label: {
+            MixerMenuBarLabel()
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -47,6 +56,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
             let ok = MainActor.assumeIsolated { PacketDecoderSelfTest.run() }
+            exit(ok ? 0 : 1)
+        }
+        if let i = args.firstIndex(of: "--mixer-selftest") {   // needs the audio recording permission (run the bundle)
+            let out = i + 1 < args.count ? args[i + 1] : nil
+            let ok = MainActor.assumeIsolated { FeatureSelfTests.mixer(reportPath: out) }
+            exit(ok ? 0 : 1)
+        }
+        if let i = args.firstIndex(of: "--install-selftest") {
+            let out = i + 1 < args.count ? args[i + 1] : nil
+            let ok = MainActor.assumeIsolated { FeatureSelfTests.installs(reportPath: out) }
             exit(ok ? 0 : 1)
         }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started

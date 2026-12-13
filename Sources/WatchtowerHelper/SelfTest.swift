@@ -121,6 +121,35 @@ enum SelfTest {
               String(describing: e2))
         check("fs_usage hatalı çağrı atlanır", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
 
+        // A flood of output (like unfocused fs_usage): memory stays bounded, focused writes get through, stop is instant.
+        do {
+            let sample = FileManager.default.temporaryDirectory.appendingPathComponent("wt-fs-flood.txt")
+            var text = ""
+            for i in 0..<2000 {
+                text += "12:34:56.789012  WrData[A]       D=0x0123abcd  B=0x4000   /dev/disk3s1  /Users/someone/Library/Caches/com.apple.x/\(i).db   0.000214 W kernel_task.1234\n"
+            }
+            text += "12:34:56.790000  mkdir             /Users/someone/Library/Application Support/NewApp   0.000040   installer.5678\n"
+            try? text.write(to: sample, atomically: true, encoding: .utf8)
+            let w = FSWatcher()
+            let got = Counter()
+            w.onEvents = { evs in
+                got.add(evs.count, focused: evs.contains { $0[4]?.stringValue == "/Users/someone/Library/Application Support/NewApp" })
+            }
+            w.configure(FSWatcher.Focus(exclude: [], drop: ["/Users/someone/Library/Caches/com.apple."],
+                                        focus: ["/Users/someone/Library/Application Support/"], cap: 2500))
+            w.testCommand = ("/bin/sh", ["-c", "while :; do cat '\(sample.path)'; done"])
+            w.start()
+            Thread.sleep(forTimeInterval: 3)
+            let rss = Int(ProcCounters.read(pid: getpid())?.footprint ?? 0)
+            let t0 = Date()
+            w.stop()
+            let stopTime = Date().timeIntervalSince(t0)
+            check("fs akışı: odaklanan yazma iletilir, gürültü atılır", got.focused && got.total > 0, "\(got.total) olay")
+            check("fs akışı: durdurma beklemez", stopTime < 0.5 && !w.isRunning, String(format: "%.3f sn", stopTime))
+            check("fs akışı: bellek sınırlı", rss < 300_000_000, "\(rss / 1_000_000) MB")
+            try? FileManager.default.removeItem(at: sample)
+        }
+
         check("alan adı doğrulama", validHostname("cdn.discordapp.com") && !validHostname("1.2.3.4") && !validHostname("bad host.com"))
 
         // Root deletion rules (checked without deleting anything)
@@ -237,4 +266,12 @@ enum SelfTest {
 /// Module-qualified alias so the self-test can call the global `run` despite the `run()` method above.
 func WatchtowerHelper_run(_ path: String, _ args: [String], input: String? = nil) -> RunResult {
     run(path, args, input: input, timeout: 15)
+}
+
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var total = 0
+    private(set) var focused = false
+    func add(_ n: Int, focused f: Bool) { lock.lock(); total += n; if f { focused = true }; lock.unlock() }
 }

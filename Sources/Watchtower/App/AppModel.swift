@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, security, rules, activity, dpi, replay, assistant
+    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, dpi, replay, assistant
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -12,6 +12,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .performance: return "Performans"
         case .storage: return "Depolama"
         case .devices: return "Cihazlar"
+        case .sound: return "Ses Mikseri"
+        case .installs: return "Kurulum Dedektifi"
         case .security: return "Güvenlik"
         case .rules: return "Kurallar"
         case .activity: return "Etkinlik"
@@ -27,6 +29,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .performance: return "gauge.with.dots.needle.67percent"
         case .storage: return "internaldrive.fill"
         case .devices: return "cable.connector"
+        case .sound: return "slider.vertical.3"
+        case .installs: return "shippingbox.and.arrow.backward.fill"
         case .security: return "lock.shield.fill"
         case .rules: return "slider.horizontal.3"
         case .activity: return "clock.arrow.circlepath"
@@ -42,6 +46,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .performance: return .orange
         case .storage: return .purple
         case .devices: return .cyan
+        case .sound: return .pink
+        case .installs: return .brown
         case .security: return .red
         case .rules: return .indigo
         case .activity: return .gray
@@ -142,6 +148,8 @@ final class AppModel {
     let assistant = AssistantModel()
     let dpi = DPIClient()
     let replay = ReplayClient()
+    let mixer = AudioMixer()
+    let installs = InstallDetective()
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps
@@ -190,7 +198,10 @@ final class AppModel {
 
         helper.onConnected = { [weak self] in
             guard let self else { return }
-            Task { try? await self.helper.setPolicy(self.rules.policy) }
+            Task {
+                try? await self.helper.setPolicy(self.rules.policy)
+                if self.helper.fsWatching || self.installs.isRecording { await self.helper.syncFS() }
+            }
             self.log(.system, "Yardımcı servis bağlandı", detail: "Gelişmiş izleme ve kontrol özellikleri etkin.", dedupe: "helper-up")
         }
         helper.start()
@@ -198,6 +209,8 @@ final class AppModel {
         dpi.start()
         replay.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
         replay.start()
+        mixer.start()
+        installs.start()
         rules.onPolicyChange = { [weak self] p in
             guard let self else { return }
             Task {
@@ -262,6 +275,8 @@ final class AppModel {
         guard !exitPrepared else { return }
         exitPrepared = true
         network.stop()
+        mixer.stop()
+        installs.prepareForExit()
         agentServer?.stop()
     }
     @ObservationIgnored private var exitPrepared = false

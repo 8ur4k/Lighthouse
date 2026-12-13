@@ -1,0 +1,790 @@
+import Foundation
+import AppKit
+import DiskArbitration
+import WatchtowerKit
+
+/// "Bu uygulama Mac'ime ne yaptı?" — records what an installation (and the app's first launch) adds, changes and
+/// removes, and keeps a report for each one.
+///
+/// Cost: watching for installs is free (workspace notifications for mounted disk images, the Installer and app
+/// launches, plus a kernel vnode watch on /Applications). The detailed file log (`fs_usage` in the privileged helper)
+/// only runs while a recording is on. Every recording also lists the well-known places before and after, so the report
+/// is complete even when the helper is missing or a file event was dropped.
+@MainActor
+@Observable
+final class InstallDetective {
+    var reports: [InstallReport] = []
+    var live: InstallReport?
+    var isRecording: Bool { live != nil }
+    /// Seconds since the last relevant change during a recording (the "it looks finished" hint).
+    var quietFor: TimeInterval = 0
+    var finalizing = false
+    var lastMessage: String?
+
+    var autoDetect: Bool = UserDefaults.standard.object(forKey: "installAutoDetect") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoDetect, forKey: "installAutoDetect"); configureWatchers() }
+    }
+    /// Days a report is kept (0 = until deleted).
+    var retentionDays: Int = UserDefaults.standard.object(forKey: "installRetention") as? Int ?? 30 {
+        didSet { UserDefaults.standard.set(retentionDays, forKey: "installRetention"); prune() }
+    }
+
+    // Session state
+    @ObservationIgnored private var before: [String: Date] = [:]
+    @ObservationIgnored private var shellBefore: [String: String] = [:]
+    @ObservationIgnored private var btmBefore: [String: InstallLoginItem]?
+    @ObservationIgnored private var relevantNames: Set<String> = []
+    @ObservationIgnored private var subjectIDs: Set<String> = []
+    @ObservationIgnored private var lastRelevant = Date()
+    @ObservationIgnored private var sessionAlive: (() -> Bool)?
+    @ObservationIgnored private var autoEnds = true
+    @ObservationIgnored private var maxDuration: TimeInterval = 1800
+    @ObservationIgnored private var minDuration: TimeInterval = 0
+    @ObservationIgnored private var resumedReport = false
+    @ObservationIgnored private var tickTimer: Timer?
+    @ObservationIgnored private var dirty = false
+
+    // Watchers
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var dirSources: [DispatchSourceFileSystemObject] = []
+    @ObservationIgnored private var knownApps: Set<String> = []
+    @ObservationIgnored private var appScanPending = false
+
+    private var app: AppModel { AppModel.shared }
+    private var folder: URL { WT.userDataDir.appendingPathComponent("installs", isDirectory: true) }
+
+    /// Processes that install things: their writes always count during a recording.
+    static let installerNames: Set<String> = [
+        "Installer", "installer", "installd", "system_installd", "package_script_service", "package_script_s", "shove",
+        "Installer Progress", "PackageKit", "pkgutil", "ditto", "cp", "mv", "rsync", "Finder", "hdiutil", "diskimages-helper",
+        "diskimagesiod", "DiskImageMounter", "launchctl", "sh", "bash", "zsh", "dash", "python", "python3", "perl", "ruby", "osascript",
+        "chmod", "chown", "ln", "mkdir", "rm", "unzip", "Archive Utility", "bsdtar", "tar", "xattr", "dscl", "sysadminctl",
+        "smd", "sfltool", "touch", "plutil", "defaults", "install", "kmutil", "systemextensionsctl", "sysextd", "curl",
+        "open", "App Store", "appstoreagent", "storedownloadd", "com.apple.StreamingUnzipService", "StreamingUnzipService",
+        "com.apple.Streami", "Setapp", "brew", "ruby", "git",
+    ]
+
+    // MARK: Start / watchers
+
+    func start() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        load()
+        prune()
+        app.helper.fsSink = { [weak self] batch in self?.ingest(batch) }
+        configureWatchers()
+    }
+
+    func prepareForExit() {
+        if live != nil { finish(reason: "Watchtower kapanırken kayıt durduruldu") }
+        if dirty, let r = live { save(r) }
+    }
+
+    private func configureWatchers() {
+        for o in observers { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        observers.removeAll()
+        for s in dirSources { s.cancel() }
+        dirSources.removeAll()
+        // First launches of recorded apps are always followed (cheap: a launch notification).
+        let nc = NSWorkspace.shared.notificationCenter
+        observers.append(nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let running = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let info = (running?.bundleIdentifier, running?.bundleURL?.path, running?.localizedName)
+            MainActor.assumeIsolated { self?.appLaunched(bundleID: info.0, path: info.1, name: info.2) }
+        })
+        guard autoDetect else { return }
+        observers.append(nc.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { [weak self] n in
+            let url = n.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { if let url { self?.volumeMounted(url) } }
+        })
+        knownApps = Set(listApps())
+        for dir in ["/Applications", NSHomeDirectory() + "/Applications"] {
+            let fd = open(dir, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .link], queue: .main)
+            src.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.applicationsChanged() } }
+            src.setCancelHandler { close(fd) }
+            src.resume()
+            dirSources.append(src)
+        }
+    }
+
+    private func listApps() -> [String] {
+        var out: [String] = []
+        for dir in ["/Applications", NSHomeDirectory() + "/Applications"] {
+            for n in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where n.hasSuffix(".app") { out.append(dir + "/" + n) }
+        }
+        return out
+    }
+
+    private func applicationsChanged() {
+        guard !appScanPending else { return }
+        appScanPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.appScanPending = false
+                let now = Set(self.listApps())
+                let fresh = now.subtracting(self.knownApps)
+                // Known names stay known: an update that swaps a bundle is not an install.
+                self.knownApps.formUnion(now)
+                guard let first = fresh.sorted().first, self.live == nil else { return }
+                let name = (first as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
+                self.startRecording(trigger: .newApp, title: name, detail: InstallPaths.display(first), auto: true) {
+                    false
+                }
+            }
+        }
+    }
+
+    private func volumeMounted(_ url: URL) {
+        guard live == nil, isDiskImage(url) else { return }
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
+        let installable = names.filter { $0.hasSuffix(".app") || $0.hasSuffix(".pkg") || $0.hasSuffix(".mpkg") }
+        guard !installable.isEmpty else { return }
+        let title = installable.first { $0.hasSuffix(".app") }.map { ($0 as NSString).deletingPathExtension } ?? url.lastPathComponent
+        let path = url.path
+        startRecording(trigger: .diskImage, title: title, detail: url.lastPathComponent, auto: true) {
+            FileManager.default.fileExists(atPath: path)
+        }
+    }
+
+    private func isDiskImage(_ url: URL) -> Bool {
+        guard let session = DASessionCreate(kCFAllocatorDefault),
+              let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+              let desc = DADiskCopyDescription(disk) as? [String: Any] else { return false }
+        let model = (desc[kDADiskDescriptionDeviceModelKey as String] as? String) ?? ""
+        return model.localizedCaseInsensitiveContains("disk image")
+    }
+
+    private func appLaunched(bundleID: String?, path: String?, name: String?) {
+        if bundleID == "com.apple.installer" {
+            guard autoDetect, live == nil else { return }
+            startRecording(trigger: .package, title: "Paket kurulumu", detail: nil, auto: true) {
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.installer").contains { !$0.isTerminated }
+            }
+            return
+        }
+        // The new app opened while its install is still being recorded: the first launch joins this recording.
+        if var r = live, let path, r.subjects.contains(where: { $0.path == path }), !r.firstLaunchRecorded {
+            let now = Date()
+            if !r.phases.isEmpty { r.phases[r.phases.count - 1].end = now }
+            r.phases.append(InstallPhase(title: "İlk açılış: \(name ?? "uygulama")", start: now))
+            r.firstLaunchRecorded = true
+            live = r
+            minDuration = 30
+            lastRelevant = now
+            return
+        }
+        // First launch of an app a report installed (within a week): follow it and add to that report.
+        guard live == nil, let path, let idx = reports.firstIndex(where: { r in
+            !r.firstLaunchRecorded && r.uninstalledAt == nil && Date().timeIntervalSince(r.ended ?? r.started) < 7 * 86_400
+                && r.subjects.contains { $0.path == path }
+        }) else { return }
+        var r = reports[idx]
+        r.firstLaunchRecorded = true
+        reports[idx] = r
+        resume(r, title: "İlk açılış: \(name ?? "uygulama")", pid: nil)
+    }
+
+    // MARK: Recording
+
+    /// Starts a recording. `alive` says whether the thing that triggered it is still going (the disk image is mounted,
+    /// the Installer runs…); an automatic recording ends once it is not and nothing relevant happened for a while.
+    func startRecording(trigger: InstallTrigger, title: String, detail: String?, auto: Bool, alive: (() -> Bool)? = nil) {
+        guard live == nil else { return }
+        var r = InstallReport(title: title, trigger: trigger, triggerDetail: detail, started: Date())
+        r.phases = [InstallPhase(title: trigger == .firstLaunch ? "İlk açılış" : "Kurulum", start: r.started)]
+        r.fileWatchMissing = !app.helper.isConnected
+        beginSession(r, auto: auto, alive: alive)
+        app.log(.security, "Kurulum dedektifi kayda başladı", detail: "\(trigger.title): \(title)", severity: 0)
+        if auto {
+            Notifier.shared.send(id: "install-\(r.id)", title: "Kurulum izleniyor", body: "\(title) — Watchtower kurulumun Mac'e neler eklediğini kaydediyor.", cooldown: 0)
+        }
+    }
+
+    /// Opens a file (disk image, package, app, archive) and records what it does.
+    func openAndRecord(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        startRecording(trigger: .openedFile, title: name, detail: url.lastPathComponent, auto: false)
+        NSWorkspace.shared.open(url)
+    }
+
+    private func resume(_ report: InstallReport, title: String, pid: Int32?) {
+        var r = report
+        r.ended = nil
+        r.phases.append(InstallPhase(title: title, start: Date()))
+        resumedReport = true
+        beginSession(r, auto: true, alive: nil)
+        minDuration = 30
+        maxDuration = 600
+        for s in r.subjects { addSubjectNames(s.path) }
+        lastMessage = "\(title) izleniyor"
+    }
+
+    private func beginSession(_ r: InstallReport, auto: Bool, alive: (() -> Bool)?) {
+        live = r
+        autoEnds = auto
+        sessionAlive = alive
+        minDuration = 0
+        maxDuration = auto ? 1800 : 6 * 3600
+        relevantNames = Self.installerNames
+        subjectIDs = []
+        lastRelevant = Date()
+        quietFor = 0
+        before = InstallPaths.snapshot()
+        shellBefore = [:]
+        for f in InstallPaths.shellFiles {
+            if let d = FileManager.default.contents(atPath: f), d.count < 200_000, let s = String(data: d, encoding: .utf8) { shellBefore[f] = s }
+        }
+        btmBefore = nil
+        Task { [weak self] in
+            await self?.app.helper.setDetectiveFS(true)
+            if let items = await self?.loginItems() { self?.btmBefore = items }
+        }
+        tickTimer?.invalidate()
+        let t = Timer(timeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { AppModel.shared.installs.tick() } }
+        RunLoop.main.add(t, forMode: .common)
+        tickTimer = t
+    }
+
+    /// Ends the recording and writes the report.
+    func finish(reason: String? = nil) {
+        guard var r = live, !finalizing else { return }
+        finalizing = true
+        tickTimer?.invalidate()
+        tickTimer = nil
+        let end = Date()
+        r.ended = end
+        if !r.phases.isEmpty { r.phases[r.phases.count - 1].end = end }
+        let beforeSnap = before
+        let shell = shellBefore
+        let btm = btmBefore
+        let wasResumed = resumedReport
+        resumedReport = false
+        Task {
+            await app.helper.setDetectiveFS(false)
+            let after = await loginItems()
+            let done = await Task.detached(priority: .utility) {
+                InstallDetective.finalize(r, before: beforeSnap, shellBefore: shell)
+            }.value
+            var report = done
+            if let btm, let after {
+                let added = after.filter { btm[$0.key] == nil }.map(\.value)
+                for a in added where !report.loginItems.contains(a) { report.loginItems.append(a) }
+            }
+            self.finalizing = false
+            self.live = nil
+            self.sessionAlive = nil
+            // An automatic recording in which nothing worth reporting happened leaves no report.
+            if report.meaningfulItems.isEmpty && report.loginItems.isEmpty && report.shellChanges.isEmpty && !wasResumed
+                && report.trigger != .manual && report.trigger != .openedFile {
+                self.lastMessage = "\(report.title): kalıcı bir değişiklik olmadı, rapor tutulmadı."
+                return
+            }
+            if let i = self.reports.firstIndex(where: { $0.id == report.id }) { self.reports[i] = report } else { self.reports.insert(report, at: 0) }
+            self.save(report)
+            self.lastMessage = reason
+            let risky = report.riskyItems.count + report.loginItems.count
+            self.app.log(.security, "Kurulum raporu hazır: \(report.title)",
+                         detail: "\(report.created.count) öğe eklendi\(risky > 0 ? ", \(risky) dikkat gerektiren değişiklik" : "")", severity: risky > 0 ? 1 : 0)
+            if report.trigger != .manual {
+                Notifier.shared.send(id: "install-done-\(report.id)", title: "Kurulum raporu hazır",
+                                     body: "\(report.title): \(report.created.count) öğe eklendi" + (risky > 0 ? ", \(risky) tanesi açılışta çalışıyor ya da sistemi değiştiriyor." : "."),
+                                     cooldown: 0)
+            }
+        }
+    }
+
+    /// Stops without keeping anything.
+    func discard() {
+        guard live != nil else { return }
+        tickTimer?.invalidate()
+        tickTimer = nil
+        live = nil
+        sessionAlive = nil
+        resumedReport = false
+        Task { await app.helper.setDetectiveFS(false) }
+    }
+
+    private func tick() {
+        guard var r = live, !finalizing else { return }
+        let now = Date()
+        quietFor = now.timeIntervalSince(lastRelevant)
+        // Network: what the installer and the new app talk to.
+        let subjectPaths = Set(r.subjects.map(\.path))
+        var changed = false
+        for f in app.network.flows where subjectPaths.contains(f.appKey) || Self.installerNames.contains(f.procName) && f.procName != "Finder" {
+            guard !f.remoteAddr.isEmpty, f.remoteAddr != "*" else { continue }
+            let host = f.host ?? f.remoteAddr
+            let bytes = f.bytesIn + f.bytesOut
+            if let i = r.hosts.firstIndex(where: { $0.host == host && $0.process == f.appName }) {
+                if bytes > r.hosts[i].bytes { r.hosts[i].bytes = bytes; changed = true }
+            } else if r.hosts.count < 300 {
+                r.hosts.append(InstallHost(host: host, process: f.appName, bytes: bytes))
+                changed = true
+            }
+        }
+        if changed { live = r }
+        if dirty { save(r); dirty = false }
+
+        guard autoEnds else { return }
+        let elapsed = now.timeIntervalSince(r.phases.last?.start ?? r.started)
+        guard elapsed >= minDuration else { return }
+        let alive = sessionAlive?() ?? false
+        let quietLimit: TimeInterval = alive ? 180 : 25
+        if quietFor > quietLimit || elapsed > maxDuration {
+            finish(reason: alive ? "Bir süredir değişiklik olmadığı için kayıt bitirildi." : "Kurulum bitti; rapor hazır.")
+        }
+    }
+
+    // MARK: File events
+
+    private func ingest(_ batch: [FSActivityEvent]) {
+        guard var r = live, !finalizing else { return }
+        var any = false
+        for e in batch {
+            guard FSUsageOp.isChange(e.op) else { continue }
+            let path = InstallPaths.normalize(e.path)
+            guard path.hasPrefix("/"), !InstallPaths.isNoise(path) else { continue }
+            if e.process == "Watchtower" || e.process.hasPrefix("WatchtowerHelp") || e.process == "watchtower-mcp" { continue }
+            guard isRelevant(process: e.process, path: path) else {
+                r.otherEventCount += 1
+                continue
+            }
+            any = true
+            let (key, category, _) = InstallPaths.classify(path)
+            r.eventCount += 1
+            r.processes[e.process, default: 0] += 1
+            if r.events.count < InstallReport.maxEvents {
+                r.events.append(InstallEvent(t: e.time, process: e.process, op: e.op, path: path, item: key))
+            }
+            if let i = r.items.firstIndex(where: { $0.path == key }) {
+                r.items[i].touches += 1
+                r.items[i].lastSeen = e.time
+                if !r.items[i].processes.contains(e.process) && r.items[i].processes.count < 8 { r.items[i].processes.append(e.process) }
+                if FSUsageOp.isDelete(e.op) && path == key { r.items[i].status = .deleted }
+                else if r.items[i].status == .deleted && !FSUsageOp.isDelete(e.op) { r.items[i].status = before[key] == nil ? .created : .modified }
+            } else {
+                let existed = before[key] != nil || (!InstallPaths.isUnderSnapshotRoot(key) && InstallPaths.birth(key) < r.started.addingTimeInterval(-2)
+                                                     && InstallPaths.exists(key))
+                let status: InstallItemStatus = category == .temp ? .temporary
+                    : (FSUsageOp.isDelete(e.op) && path == key ? .deleted : (existed ? .modified : .created))
+                r.items.append(InstallItem(path: key, category: category, status: status, touches: 1, processes: [e.process],
+                                           firstSeen: e.time, lastSeen: e.time))
+                if category == .app && key.hasSuffix(".app") && status == .created { addSubject(key, to: &r) }
+            }
+        }
+        if any {
+            lastRelevant = Date()
+            quietFor = 0
+            dirty = true
+        }
+        live = r
+    }
+
+    private func isRelevant(process: String, path: String) -> Bool {
+        if InstallPaths.isSensitive(path) { return true }
+        if relevantNames.contains(process) { return true }
+        let short = String(process.prefix(15))
+        if relevantNames.contains(short) { return true }
+        // Preferences written on an app's behalf.
+        if process == "cfprefsd", path.contains("/Preferences/"), subjectIDs.contains(where: { path.contains($0) }) { return true }
+        return false
+    }
+
+    private func addSubject(_ path: String, to r: inout InstallReport) {
+        guard !r.subjects.contains(where: { $0.path == path }) else { return }
+        let b = Bundle(path: path)
+        let info = b?.infoDictionary ?? [:]
+        let name = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String)
+            ?? (path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
+        r.subjects.append(InstallSubject(path: path, name: name, bundleID: b?.bundleIdentifier, version: info["CFBundleShortVersionString"] as? String))
+        if r.trigger == .package || r.trigger == .manual, r.subjects.count == 1 { r.title = name }
+        addSubjectNames(path)
+    }
+
+    /// The executables of an app (main, helpers, login items, XPC services) count as "the app" in the file log.
+    private func addSubjectNames(_ path: String) {
+        if let id = Bundle(path: path)?.bundleIdentifier { subjectIDs.insert(id) }
+        let fm = FileManager.default
+        var dirs = [path + "/Contents/MacOS", path + "/Contents/Library/LaunchServices", path + "/Contents/Helpers", path + "/Contents/Resources"]
+        for sub in ["/Contents/Library/LoginItems", "/Contents/Frameworks", "/Contents/XPCServices", "/Contents/Helpers", "/Contents/Library/SystemExtensions"] {
+            for n in (try? fm.contentsOfDirectory(atPath: path + sub)) ?? [] where n.hasSuffix(".app") || n.hasSuffix(".xpc") || n.hasSuffix(".systemextension") {
+                dirs.append(path + sub + "/" + n + "/Contents/MacOS")
+                if let id = Bundle(path: path + sub + "/" + n)?.bundleIdentifier { subjectIDs.insert(id) }
+            }
+        }
+        for d in dirs {
+            for n in (try? fm.contentsOfDirectory(atPath: d)) ?? [] {
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: d + "/" + n, isDirectory: &isDir), !isDir.boolValue, fm.isExecutableFile(atPath: d + "/" + n) else { continue }
+                relevantNames.insert(n)
+                relevantNames.insert(String(n.prefix(15)))
+            }
+        }
+    }
+
+    // MARK: Background task management (login items)
+
+    private func loginItems() async -> [String: InstallLoginItem]? {
+        guard app.helper.isConnected, let res = try? await app.helper.request(HelperCmd.btm, [:], timeout: 60),
+              let out = res["output"]?.stringValue else { return nil }
+        return Self.parseBTM(out)
+    }
+
+    nonisolated static func parseBTM(_ text: String) -> [String: InstallLoginItem] {
+        var out: [String: InstallLoginItem] = [:]
+        var name = "", ident = "", url = "", type = ""
+        func flush() {
+            guard !ident.isEmpty || !url.isEmpty else { return }
+            let key = ident + "|" + url
+            let display = name.isEmpty || name == "(null)" ? (ident.isEmpty ? url : ident) : name
+            var detail = type
+            if !url.isEmpty && url != "(null)" { detail += (detail.isEmpty ? "" : " · ") + (URL(string: url)?.path ?? url) }
+            out[key] = InstallLoginItem(name: display, detail: detail)
+        }
+        for raw in text.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#") && line.hasSuffix(":") {
+                flush()
+                name = ""; ident = ""; url = ""; type = ""
+                continue
+            }
+            func value(_ k: String) -> String? { line.hasPrefix(k) ? String(line.dropFirst(k.count)).trimmingCharacters(in: .whitespaces) : nil }
+            if let v = value("Name:") { name = v }
+            else if let v = value("Identifier:") { ident = v }
+            else if let v = value("URL:") { url = v }
+            else if let v = value("Type:") { type = v.components(separatedBy: " (").first ?? v }
+        }
+        flush()
+        return out
+    }
+
+    // MARK: Finalize (background)
+
+    nonisolated static func finalize(_ report: InstallReport, before: [String: Date], shellBefore: [String: String]) -> InstallReport {
+        var r = report
+        let start = r.started.addingTimeInterval(-2)
+        let fm = FileManager.default
+
+        // 1. The before/after listing: anything new in the known places the file log missed.
+        let after = InstallPaths.snapshot()
+        for (key, birth) in after where before[key] == nil && !r.items.contains(where: { $0.path == key }) {
+            let (_, category, _) = InstallPaths.classify(key)
+            r.items.append(InstallItem(path: key, category: category, status: .created, touches: 0, processes: [],
+                                       firstSeen: max(birth, r.started), lastSeen: max(birth, r.started)))
+        }
+        for key in before.keys where after[key] == nil && !r.items.contains(where: { $0.path == key }) {
+            // Only report deletions in places the recording could have caused (not the whole Library churn).
+            let (_, category, _) = InstallPaths.classify(key)
+            guard category != .cache && category != .logs else { continue }
+            r.items.append(InstallItem(path: key, category: category, status: .deleted, firstSeen: r.started, lastSeen: r.ended ?? Date()))
+        }
+
+        // 2. Final state of every item.
+        for i in r.items.indices {
+            let key = r.items[i].path
+            guard r.items[i].category != .temp else { continue }
+            let exists = InstallPaths.exists(key)
+            let known = InstallPaths.isUnderSnapshotRoot(key)
+            let existedBefore = known ? before[key] != nil : (InstallPaths.birth(key) < start && exists) || r.items[i].status == .modified
+            if exists {
+                let born = InstallPaths.birth(key)
+                r.items[i].status = (!existedBefore || born >= start) ? .created : .modified
+                r.items[i].size = InstallPaths.size(of: key)
+            } else {
+                r.items[i].status = existedBefore ? .deleted : .temporary
+            }
+            if r.items[i].category == .launchAgent || r.items[i].category == .launchDaemon, exists {
+                r.items[i].detail = launchSummary(key)
+            }
+        }
+        // Items of the "other" kind that were only temporary are noise.
+        r.items.removeAll { $0.category == .other && $0.status == .temporary }
+
+        // 3. Apps: names, versions, signer.
+        for it in r.items where it.category == .app && it.status == .created && it.path.hasSuffix(".app") && !r.subjects.contains(where: { $0.path == it.path }) {
+            let b = Bundle(path: it.path)
+            let info = b?.infoDictionary ?? [:]
+            r.subjects.append(InstallSubject(path: it.path, name: (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String)
+                                             ?? (it.path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: ""),
+                                             bundleID: b?.bundleIdentifier, version: info["CFBundleShortVersionString"] as? String))
+        }
+        for i in r.subjects.indices {
+            let p = r.subjects[i].path
+            if let b = Bundle(path: p) {
+                r.subjects[i].version = r.subjects[i].version ?? (b.infoDictionary?["CFBundleShortVersionString"] as? String)
+                r.subjects[i].bundleID = r.subjects[i].bundleID ?? b.bundleIdentifier
+            }
+            r.subjects[i].size = r.items.first { $0.path == p }?.size ?? InstallPaths.size(of: p)
+            let sig = SignatureCache.shared.lookupSync(p)
+            r.subjects[i].signer = sig.label + (sig.authority.map { " · \($0)" } ?? "")
+        }
+        if r.title == "Paket kurulumu" || r.title.isEmpty, let s = r.subjects.first { r.title = s.name }
+
+        // 4. Package receipts: exact file lists from the system.
+        for it in r.items where it.category == .receipt && it.status == .created {
+            let id = (it.path as NSString).lastPathComponent
+            guard !r.receipts.contains(where: { $0.id == id }) else { continue }
+            let info = run("/usr/sbin/pkgutil", ["--pkg-info-plist", id])
+            var version: String?, location: String?
+            if let d = info.data(using: .utf8), let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] {
+                version = pl["pkg-version"] as? String
+                location = (pl["install-location"] as? String) ?? (pl["volume"] as? String)
+            }
+            let files = run("/usr/sbin/pkgutil", ["--only-files", "--files", id]).split(separator: "\n").count
+            r.receipts.append(InstallReceipt(id: id, version: version, location: location, files: files))
+            if r.title == "Paket kurulumu" { r.title = id }
+        }
+        for i in r.items.indices where r.items[i].category == .receipt {
+            let id = (r.items[i].path as NSString).lastPathComponent
+            if let rc = r.receipts.first(where: { $0.id == id }) {
+                r.items[i].detail = "Paket \(rc.id)" + (rc.version.map { " · sürüm \($0)" } ?? "") + " · \(rc.files) dosya"
+            }
+        }
+
+        // 5. Terminal start-up files: which lines came and went.
+        for f in InstallPaths.shellFiles {
+            let now = fm.contents(atPath: f).flatMap { String(data: $0, encoding: .utf8) }
+            let old = shellBefore[f]
+            guard now != old else { continue }
+            let oldLines = (old ?? "").components(separatedBy: "\n"), newLines = (now ?? "").components(separatedBy: "\n")
+            let diff = newLines.difference(from: oldLines)
+            var added: [String] = [], removed: [String] = []
+            for c in diff {
+                switch c {
+                case .insert(_, let l, _): if !l.trimmingCharacters(in: .whitespaces).isEmpty { added.append(l) }
+                case .remove(_, let l, _): if !l.trimmingCharacters(in: .whitespaces).isEmpty { removed.append(l) }
+                }
+            }
+            guard !added.isEmpty || !removed.isEmpty else { continue }
+            if let i = r.shellChanges.firstIndex(where: { $0.path == f }) {
+                r.shellChanges[i].added += added
+                r.shellChanges[i].removed += removed
+            } else {
+                r.shellChanges.append(InstallShellChange(path: f, added: added, removed: removed, before: old))
+            }
+            if !r.items.contains(where: { $0.path == f }) {
+                r.items.append(InstallItem(path: f, category: .shell, status: old == nil ? .created : .modified, firstSeen: r.started, lastSeen: r.ended ?? Date()))
+            }
+        }
+
+        r.items.sort { a, b in
+            if a.category.risk != b.category.risk { return a.category.risk > b.category.risk }
+            if a.status != b.status { return a.status == .created }
+            return a.size > b.size
+        }
+        r.events.sort { $0.t < $1.t }
+        return r
+    }
+
+    nonisolated static func launchSummary(_ path: String) -> String? {
+        guard let d = FileManager.default.contents(atPath: path),
+              let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
+        var parts: [String] = []
+        let prog = (pl["Program"] as? String) ?? (pl["ProgramArguments"] as? [String])?.first ?? (pl["BundleProgram"] as? String)
+        if let prog { parts.append("Çalıştırır: \(InstallPaths.display(prog))") }
+        if (pl["RunAtLoad"] as? Bool) == true { parts.append("açılışta başlar") }
+        if pl["KeepAlive"] != nil, (pl["KeepAlive"] as? Bool) != false { parts.append("kapanırsa yeniden başlar") }
+        if let i = pl["StartInterval"] as? Int { parts.append("her \(i) sn'de bir") }
+        if pl["StartCalendarInterval"] != nil { parts.append("zamanlanmış") }
+        if pl["WatchPaths"] != nil { parts.append("dosya değişince") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    nonisolated private static func run(_ tool: String, _ args: [String]) -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: tool)
+        p.arguments = args
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return "" }
+        OwnChildren.add(p.processIdentifier)
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    // MARK: Clean uninstall
+
+    struct UninstallResult {
+        var removed: [String] = []
+        var failed: [(String, String)] = []
+    }
+
+    /// Removes what the install added: quits the app, unloads its launch items, moves user files to the Trash and asks
+    /// the helper for the root-owned ones (permanent; those places are on the helper's allowed list).
+    func uninstall(_ reportID: UUID, items: [InstallItem]) async -> UninstallResult {
+        var result = UninstallResult()
+        guard let idx = reports.firstIndex(where: { $0.id == reportID }) else { return result }
+        let report = reports[idx]
+        // 1. Quit the app(s).
+        for s in report.subjects {
+            for ra in NSWorkspace.shared.runningApplications where ra.bundleURL?.path == s.path { ra.terminate() }
+        }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        let uid = getuid()
+        var needRoot: [String] = []
+        for it in items {
+            // 2. Launch items: stop them first.
+            if it.category == .launchAgent || it.category == .launchDaemon {
+                let label = (FileManager.default.contents(atPath: it.path).flatMap {
+                    try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+                })?["Label"] as? String
+                if it.path.hasPrefix(InstallPaths.home) {
+                    if let label { _ = Self.run("/bin/launchctl", ["bootout", "gui/\(uid)/\(label)"]) }
+                } else if app.helper.isConnected {
+                    do {
+                        _ = try await app.helper.request(HelperCmd.disableLaunchItem, ["path": .string(it.path), "label": .string(label ?? "")], timeout: 30)
+                        result.removed.append(it.path)
+                        continue
+                    } catch {
+                        result.failed.append((it.path, error.localizedDescription))
+                        continue
+                    }
+                }
+            }
+            // 3. To the Trash when we can.
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: it.path), resultingItemURL: nil)
+                result.removed.append(it.path)
+            } catch {
+                needRoot.append(it.path)
+            }
+        }
+        // 4. Root-owned leftovers via the helper.
+        if !needRoot.isEmpty {
+            if app.helper.isConnected, let res = try? await app.helper.request(HelperCmd.deletePaths, ["paths": .array(needRoot.map { .string($0) })], timeout: 120) {
+                let deleted = Set((res["deleted"]?.arrayValue ?? []).compactMap(\.stringValue))
+                let errs = res["errors"]?.objectValue ?? [:]
+                for p in needRoot {
+                    if deleted.contains(p) { result.removed.append(p) } else { result.failed.append((p, errs[p]?.stringValue ?? "Silinemedi")) }
+                }
+            } else {
+                for p in needRoot { result.failed.append((p, "Yönetici izni gerekiyor (yardımcı servis kurulu değil)")) }
+            }
+        }
+        // 5. Mark the report.
+        let now = Date()
+        var r = reports[idx]
+        for i in r.items.indices where result.removed.contains(r.items[i].path) { r.items[i].removedAt = now }
+        if r.removableItems.isEmpty { r.uninstalledAt = now }
+        reports[idx] = r
+        save(r)
+        app.log(.storage, "\(r.title) kalıntısız kaldırıldı", detail: "\(result.removed.count) öğe kaldırıldı" + (result.failed.isEmpty ? "" : ", \(result.failed.count) öğe kaldırılamadı"), severity: 1)
+        return result
+    }
+
+    /// Puts a terminal start-up file back the way it was before the install (the current one is kept in the data folder).
+    func restoreShell(_ reportID: UUID, path: String) -> String? {
+        guard let idx = reports.firstIndex(where: { $0.id == reportID }),
+              let ci = reports[idx].shellChanges.firstIndex(where: { $0.path == path }) else { return "Bulunamadı" }
+        let change = reports[idx].shellChanges[ci]
+        let fm = FileManager.default
+        let backupDir = WT.userDataDir.appendingPathComponent("shell-backups", isDirectory: true)
+        try? fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        if fm.fileExists(atPath: path) {
+            try? fm.copyItem(atPath: path, toPath: backupDir.appendingPathComponent((path as NSString).lastPathComponent + "-" + stamp).path)
+        }
+        do {
+            if let before = change.before {
+                try before.write(toFile: path, atomically: true, encoding: .utf8)
+            } else {
+                try fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+            }
+        } catch {
+            return error.localizedDescription
+        }
+        reports[idx].shellChanges[ci].restoredAt = Date()
+        save(reports[idx])
+        return nil
+    }
+
+    // MARK: Storage
+
+    private func load() {
+        let fm = FileManager.default
+        let dec = JSONDecoder()
+        var out: [InstallReport] = []
+        for u in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "json" {
+            if let d = try? Data(contentsOf: u), let r = try? dec.decode(InstallReport.self, from: d) {
+                // A recording cut by a crash: keep what it has, closed.
+                var r = r
+                if r.ended == nil { r.ended = r.events.last?.t ?? r.started }
+                out.append(r)
+            }
+        }
+        reports = out.sorted { $0.started > $1.started }
+    }
+
+    func save(_ r: InstallReport) {
+        let u = folder.appendingPathComponent(r.id.uuidString + ".json")
+        let rr = r
+        DispatchQueue.global(qos: .utility).async {
+            if let d = try? JSONEncoder().encode(rr) { try? d.write(to: u, options: .atomic) }
+        }
+    }
+
+    func delete(_ id: UUID) {
+        reports.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id.uuidString + ".json"))
+    }
+
+    func deleteAll() {
+        for r in reports where !r.pinned { delete(r.id) }
+    }
+
+    func togglePin(_ id: UUID) {
+        guard let i = reports.firstIndex(where: { $0.id == id }) else { return }
+        reports[i].pinned.toggle()
+        save(reports[i])
+    }
+
+    private func prune() {
+        guard retentionDays > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(retentionDays) * 86_400)
+        for r in reports where !r.pinned && (r.ended ?? r.started) < cutoff { delete(r.id) }
+    }
+}
+
+/// fs_usage operation names, grouped.
+enum FSUsageOp {
+    static let changes: Set<String> = ["write", "pwrite", "writev", "rename", "renameat", "renamex_np", "renameatx_np", "unlink", "unlinkat",
+                                       "rmdir", "mkdir", "mkdirat", "truncate", "ftruncate", "exchangedata", "clonefile", "clonefileat",
+                                       "fclonefileat", "link", "linkat", "symlink", "symlinkat", "chmod", "fchmod", "chmodat", "chown", "fchown",
+                                       "lchown", "creat", "copyfile", "fcopyfile", "setattrlist", "fsetattrlist", "setxattr", "fsetxattr",
+                                       "utimes", "futimes"]
+    static func isChange(_ op: String) -> Bool { changes.contains(op) || op.hasPrefix("WrData") || op.hasPrefix("WrMeta") }
+    static func isDelete(_ op: String) -> Bool { op == "unlink" || op == "unlinkat" || op == "rmdir" }
+
+    static func title(_ op: String) -> String {
+        switch op {
+        case "mkdir", "mkdirat": return "Klasör oluşturdu"
+        case "creat", "clonefile", "clonefileat", "fclonefileat", "copyfile", "fcopyfile": return "Kopyaladı"
+        case "rename", "renameat", "renamex_np", "renameatx_np", "exchangedata": return "Taşıdı / adını değiştirdi"
+        case "unlink", "unlinkat": return "Sildi"
+        case "rmdir": return "Klasör sildi"
+        case "chmod", "fchmod", "chmodat": return "İzin değiştirdi"
+        case "chown", "fchown", "lchown": return "Sahip değiştirdi"
+        case "link", "linkat", "symlink", "symlinkat": return "Kısayol oluşturdu"
+        case "setxattr", "fsetxattr", "setattrlist", "fsetattrlist", "utimes", "futimes": return "Özellik değiştirdi"
+        case "truncate", "ftruncate": return "Kısalttı"
+        default: return "Yazdı"
+        }
+    }
+
+    static func symbol(_ op: String) -> String {
+        if isDelete(op) { return "trash" }
+        switch op {
+        case "mkdir", "mkdirat": return "folder.badge.plus"
+        case "rename", "renameat", "renamex_np", "renameatx_np", "exchangedata": return "arrow.right.doc.on.clipboard"
+        case "chmod", "fchmod", "chmodat", "chown", "fchown", "lchown": return "lock"
+        case "link", "linkat", "symlink", "symlinkat": return "link"
+        case "setxattr", "fsetxattr", "setattrlist", "fsetattrlist", "utimes", "futimes": return "tag"
+        default: return "pencil"
+        }
+    }
+}
