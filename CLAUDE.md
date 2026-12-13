@@ -88,6 +88,84 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   PORT`). In zsh pass flags as separate words (`${=flags}`; test mode refuses an unsplit "--a --b"). Never try a blocked
   site directly before a relayed try: the reset puts Türk Telekom into its strict phase (wait a minute or more).
 
+## Replay Buffer notes
+- `Sources/WatchtowerReplay` is a user-level launchd agent `io.watchtower.replay` (NOT root: ScreenCaptureKit needs the user
+  session). It is its own LSUIElement bundle `Watchtower Replay.app` (built into `Contents/Helpers/`, entitlement
+  `device.audio-input`), installed by the app (`Engine/ReplayClient`, no admin prompt) to
+  `~/Library/Application Support/Watchtower Replay/` (bundle, `settings.json`, `buffer/`, `control.sock`), plist
+  `~/Library/LaunchAgents/io.watchtower.replay.plist`, log `~/Library/Logs/Watchtower/replay.log`; recordings default to
+  `~/Movies/Watchtower Replay`. Uninstall removes all of that, the LaunchServices entry and the TCC grants (tccutil);
+  recordings only on request (to the Trash). Raise `Replay.serviceBuild` whenever the service changes.
+- Shared code `Sources/WatchtowerReplayKit`: `ReplayConfig` (merge-with-defaults loading), `ReplayPipeline` (joins buffer
+  segments / exports edits), the editor (`ReplayEditorWindows.open(url)`, used by the app and the service) and the library.
+- Capture: three SCStreams — picture (hidden AND censored apps excluded), overlay (only the censored apps, ~640 px wide,
+  BGRA on a clear background) and sound (system audio without hidden+censored apps, plus the microphone via
+  `captureMicrophone`). `Censor` lays the overlay, blurred/pixelated/black, over the picture where its alpha is; windows
+  in front of a censored one (window list, ≤10 reads/s) are cut out of it. Up to build 3 the censor covered the
+  windows of an included app from the window list: it leaked the first frames of an appearing window, the whole genie
+  animation (a window coming back from the Dock is not in the on-screen list for ~0.65 s) and the Cmd+Tab switcher
+  lifted every cover (a Dock window at layer 20 the size of the display, counted as "in front"). Overlays at layer ≠ 0
+  that span ≥ 90 % of the display never cut anything out. "Only these apps" = `SCContentFilter(display:including:)` for both. Filters are re-matched on app
+  launch/quit with `updateContentFilter` (no restart). Microphone priority: first connected in `micPriority`, switched on
+  device changes (AVCaptureDevice + Core Audio listeners) by restarting only the audio stream.
+- Buffer = 4 s mp4 segments (each starts on a key frame), pruned by total duration (pauses leave no gaps). Saving joins
+  them without re-encoding the picture; audio is written as a mixed (enabled) track + system (stereo) and mic (mono) as
+  disabled tracks, so the editor can change them separately (`ReplayTracks.load` tells the roles apart that way).
+- AVAssetWriter interleaves in ~1 s chunks: the pipeline reads picture and sound with independent cursors across pieces
+  and never blocks on one input (a per-piece loop deadlocked at piece boundaries).
+- Live noise suppression is light: `SpectralDenoiser` (vDSP FFT 1024/512, minimum-tracked noise floor ×2, ~0.4 % of a
+  core) + low-cut + noise gate. Apple's `AUSoundIsolation` (`WatchtowerReplayKit/VoiceIsolation`) ran live in 1.1.0 at
+  ~35 % of a core (tiny buffers); now it only runs when exporting from the editor (`ReplayOutput.cleanMic`, ~18× real
+  time; its 56 ms latency is dropped from the mic lane in the pipeline). Hotkeys: Carbon `RegisterEventHotKey`.
+- Keep the service light (it runs all day). 1.1.0 lagged the whole Mac: the 1 s status read the free space with
+  `volumeAvailableCapacityForImportantUsage` (wakes the CacheDelete daemon, ~12 % CPU) and listed displays, mics and
+  permissions every second. Now statfs (the expensive figure only near the limit) and cached lists. The censor reads
+  the window list 10×/s (moving windows covered over old + next place), copies the frame and renders only the covered
+  region with a low-priority CIContext.
+- The editor runs in its own process (`WatchtowerReplay --edit <file>`, `ReplayEditorLauncher`), so a crash there never
+  takes down the service's buffer or Watchtower; library changes are announced with a distributed notification
+  (`ReplayLibrary.notifyChanged`). AVAssetReader throws an ObjC exception (uncatchable) for sample rates below 8 kHz:
+  the 1.1.0 waveform asked for 4 kHz and crashed both.
+- Censor: a just-started app is not in ScreenCaptureKit's list for ~1 s: until the filter refresh has excluded it, its
+  windows are matched by the process's bundle folder (`proc_pidpath`, `censoredPaths`/`hiddenPaths`) and covered from
+  the frame itself, with the window list read every frame (4 s after an app (will)launches, and while such a window is
+  on screen). `censoredPIDs`/`invisiblePIDs` are set only after the stream filter update (+150 ms): they mean "left out
+  of the picture". A rule change passes the new config to `refreshFilters` (the engine kept the old one before).
+- Pause = off: turning Replay Buffer off deletes the buffer (`clearing` state, waits for a clip being saved), so a clip
+  never joins the time before a pause to the time after it. Quit (Watchtower disables/updates/removes the service),
+  SIGTERM and terminate delete it too; `disableService` also removes the folder. Lock/sleep/low-disk pauses keep it.
+- `WatchtowerReplay --censor-check <report>` (needs the screen recording permission, so only the installed bundle via
+  `open -n … --args --censor-check …`; a copy elsewhere has no permission): a red window of its own through appear,
+  genie, hide, fade and drag; the picture stream must never contain more red than its baseline (the least red frame:
+  red the screen shows anyway, e.g. a menu bar icon). Measured 2026-12-13 on build 5: 375 frames, all at the same
+  baseline (window alone ≈ 11 700 points) → no leak in any phase; overlay alpha 255 on the window, 0 outside.
+- Editor (1.2): layers of segments (`ReplayEdit`: picture, system, mic; split, per-segment volume 0–400 %, fades, picture
+  look none/black/blur/pixelate, `removed` = cut). Preview applies it live: an `MTAudioProcessingTap` per sound layer
+  (`ReplayPreviewFX`) and a Core Image video composition, both reading a locked copy of the edit; export uses the same
+  `ReplayEdit` via `ReplayGains.edit` and `ReplayVideoFX`. The editor is opened through LaunchServices
+  (`openApplication`, new instance) so it comes to the front; a plain child process stayed behind other windows.
+- `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
+  live denoiser (cost) → censor (a real on-screen window by folder; the overlay with made-up window lists: covers,
+  Cmd+Tab switcher, a window in front; cost) → voice isolation on synthetic data. Measure costs with
+  the release build (`swift build -c release`); debug Swift is ~30× slower.
+
+## Launch animation notes
+- `UI/Launch/LaunchIntro.swift`: a click-through borderless window at `.screenSaver` level over the whole screen (one
+  `Canvas` in a `TimelineView`, `drawingGroup`). Dark falls, a tower rises, two beams turn calmly (4.5 s a turn; the first front pass after the lamp lights only sweeps the dark) until
+  the main window has been on screen 0.4 s and at least 3.1 s have passed (fast launch: revealed on the second pass, ~6 s in all). The reveal is the beam itself: it waits for
+  the next beam turning toward the viewer (`revealAngle`), and that beam's pool of light (x = lamp − D·cot angle) runs
+  over the window left to right; what it has lit is cut out of the overlay (`destinationOut`), then the dark lifts.
+  The main window is held at alpha 0 until then, then activated and made key (also after an update restart).
+- SwiftUI did not open the main window at all when it was closed at quit (the app came up with no window):
+  `.defaultLaunchBehavior(.presented)` on the scene, plus a fallback `openMainWindow` (set from the commands'
+  `openWindow`) after 1 s, and a minimized window is deminiaturized.
+- Only the main window is ever hidden, never a sheet: 1.2.5 also hid the "what's new" sheet shown after an update and
+  never showed it again, so an invisible modal blocked the whole app. At the reveal and at the end every window of the
+  app below alpha 1 is set back to 1.
+- Off via the `launchAnimation` default (Settings › Genel) or Reduce Motion. Check the look without launching:
+  `Watchtower --intro-frames <folder>` writes still PNGs; `--intro-demo` runs the scene next to a running copy with a
+  stand-in window (starts nothing) and prints its timings.
+
 ## Network accounting notes
 - nettop can print several sockets of one process under the same key (one mDNS listener per interface:
   `udp6 *:5353<->*:*`). `NetworkEngine` sums such rows per sample; comparing them row by row produced phantom traffic
@@ -113,6 +191,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Socket `/var/run/io.watchtower.helper/helper.sock`; clients must be signed with our leaf cert.
 - `Sources/WatchtowerDPI` — `io.watchtower.dpi` DPI bypass daemon (relay, desync, DoH forwarder, pf), bundled at
   `Contents/Helpers/WatchtowerDPI` and installed from the app's "DPI Bypass" tab.
+- `Sources/WatchtowerReplay`, `Sources/WatchtowerReplayKit` — Replay Buffer service and its shared code (see above).
 - `Sources/WatchtowerMCP` — `watchtower-mcp` stdio⇄unix-socket bridge to the app's agent socket
   (`~/Library/Application Support/Watchtower/agent.sock`). Bundled at `Contents/Helpers/watchtower-mcp`.
 - `Sources/Watchtower` — the app:
@@ -138,3 +217,5 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   freed (the duplicate finder reached 14 GB and filled the disk with swap). Use `FileHash` (POSIX read, one buffer).
 - Per-process GPU time: the AGXDeviceUserClient entries are not registered services, so IOServiceGetMatching finds
   none; walk the children of each IOAccelerator (`SystemSampler.gpuTimeByPid`).
+- Segmented choices use `SegPicker` (UI/Components), not `.pickerStyle(.segmented)`: the system control sizes segments
+  to their text and ignores a fixed width, so longer labels ("En yüksek") overflowed and broke the row's alignment.
