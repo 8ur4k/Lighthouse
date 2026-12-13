@@ -196,7 +196,8 @@ final class Enforcer: @unchecked Sendable {
         var blockedSet = Set<String>(), limitedSet = Set<String>()
         var usedPipes = Set<Int>()
         let lookup = hostLookup
-        for r in rules {
+        // With `quick` the first matching dummynet rule wins, so target-scoped rules go before app-wide ones.
+        for r in rules.filter({ !$0.isAppWide }) + rules.filter(\.isAppWide) {
             let socks = (socketsByRule[r.id] ?? []).filter { s in
                 guard s.localPort > 0, !Self.skipPorts.contains(s.localPort) else { return false }
                 let suffixes = r.hostSuffixes ?? [], addrs = r.remoteAddrs ?? []
@@ -245,6 +246,8 @@ final class Enforcer: @unchecked Sendable {
         DispatchQueue.global(qos: .utility).async { cb?() }
     }
 
+    /// Dummynet rules must be `quick`: measured on macOS 27 (2026-12), a non-quick dummynet rule counts the packets but
+    /// the pipe never queues them, so nothing is slowed down. With `quick` the same pipe holds 800 Kbit/s to ~90 KB/s.
     static func render(_ items: [RuleSockets]) -> String {
         var dummynet: [String] = []
         var filter: [String] = []
@@ -264,14 +267,14 @@ final class Enforcer: @unchecked Sendable {
                             filter.append("block drop in quick on lo0 inet6 proto tcp from ! ::1 to any port \(list)")
                         }
                     }
-                    if let up = it.upPipe { dummynet.append("dummynet out on ! lo0 proto \(proto) from any port \(list) to any pipe \(up)") }
+                    if let up = it.upPipe { dummynet.append("dummynet out quick on ! lo0 proto \(proto) from any port \(list) to any pipe \(up)") }
                     if let down = it.downPipe {
-                        dummynet.append("dummynet in on ! lo0 proto \(proto) from any to any port \(list) pipe \(down)")
+                        dummynet.append("dummynet in quick on ! lo0 proto \(proto) from any to any port \(list) pipe \(down)")
                         // With DPI Bypass on, an app's web traffic comes back from the local relay over lo0, already
                         // carrying the real remote address; genuine loopback traffic (127.0.0.1 / ::1) is left alone.
                         if proto == "tcp" {
-                            dummynet.append("dummynet in on lo0 inet proto tcp from ! 127.0.0.0/8 to any port \(list) pipe \(down)")
-                            dummynet.append("dummynet in on lo0 inet6 proto tcp from ! ::1 to any port \(list) pipe \(down)")
+                            dummynet.append("dummynet in quick on lo0 inet proto tcp from ! 127.0.0.0/8 to any port \(list) pipe \(down)")
+                            dummynet.append("dummynet in quick on lo0 inet6 proto tcp from ! ::1 to any port \(list) pipe \(down)")
                         }
                     }
                 }
