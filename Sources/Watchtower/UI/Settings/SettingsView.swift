@@ -24,6 +24,7 @@ struct GeneralSettings: View {
             Section("Başlangıç") {
                 Toggle("Oturum açınca Watchtower'ı başlat", isOn: $prefs.launchAtLogin)
                 Toggle("Menü çubuğunda göster", isOn: $prefs.showMenuBar)
+                Toggle("Açılış animasyonunu göster (gözlem kulesi)", isOn: $prefs.launchAnimation)
                 Text("Menü çubuğu açıkken pencereyi kapatsanız da Watchtower izlemeye devam eder.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Bildirimler") {

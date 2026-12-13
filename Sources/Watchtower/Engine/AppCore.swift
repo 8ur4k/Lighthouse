@@ -258,6 +258,7 @@ final class Preferences {
     var notifyInsights: Bool { didSet { d.set(notifyInsights, forKey: "notifyInsights") } }
     var notifyNewApps: Bool { didSet { d.set(notifyNewApps, forKey: "notifyNewApps") } }
     var showMenuBar: Bool { didSet { d.set(showMenuBar, forKey: "showMenuBar") } }
+    var launchAnimation: Bool { didSet { d.set(launchAnimation, forKey: "launchAnimation") } }
     var onboardingDone: Bool { didSet { d.set(onboardingDone, forKey: "onboardingDone") } }
     var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
     var aiSendSizes: Bool { didSet { d.set(aiSendSizes, forKey: "aiSendSizes") } }
@@ -274,10 +275,11 @@ final class Preferences {
 
     init() {
         d.register(defaults: ["notifyInsights": true, "notifyNewApps": true, "showMenuBar": true, "autoCheckUpdates": true,
-                              "aiSendSizes": true, "mcpEnabled": true])
+                              "aiSendSizes": true, "mcpEnabled": true, "launchAnimation": true])
         notifyInsights = d.bool(forKey: "notifyInsights")
         notifyNewApps = d.bool(forKey: "notifyNewApps")
         showMenuBar = d.bool(forKey: "showMenuBar")
+        launchAnimation = d.bool(forKey: "launchAnimation")
         onboardingDone = d.bool(forKey: "onboardingDone")
         autoCheckUpdates = d.bool(forKey: "autoCheckUpdates")
         aiSendSizes = d.bool(forKey: "aiSendSizes")
