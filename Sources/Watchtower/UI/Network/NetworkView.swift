@@ -109,12 +109,25 @@ struct NetworkAppsTab: View {
     @ViewState private var sort = [KeyPathComparator(\Slot<NetAppUsage>.item.todayTotal, order: .reverse)]
     @ViewState private var search = ""
     @ViewState private var showInactive = true
+    @ViewState private var sigFilter = SigFilter.load()
+    /// Bumped when a signature lookup finishes, so the filter re-runs before the next one-second refresh.
+    @ViewState private var sigTick = 0
+
+    func signature(_ a: NetAppUsage) -> SigFilterKind {
+        guard let p = a.path else { return .unknown }
+        guard let info = SignatureCache.shared.lookup(p, completion: { _ in Task { @MainActor in sigTick &+= 1 } }) else { return .unknown }
+        return SigFilterKind.of(info)
+    }
 
     var body: some View {
         let all = app.network.apps
         let total = Double(max(1, all.filter { !$0.isVPNCarrier }.reduce(Int64(0)) { $0 + $1.todayTotal }))
+        let _ = sigTick
+        let kinds = Dictionary(uniqueKeysWithValues: all.map { ($0.id, signature($0)) })
+        let counts = all.filter { showInactive || $0.totalRate > 0 }.reduce(into: [SigFilterKind: Int]()) { $0[kinds[$1.id] ?? .unknown, default: 0] += 1 }
         let rows = all.filter { a in
             (search.isEmpty || a.name.localizedCaseInsensitiveContains(search)) && (showInactive || a.totalRate > 0)
+                && sigFilter.allows(kinds[a.id] ?? .unknown)
         }.slots(sortedBy: sort)
         let selection = Binding.slotSelection(rows, key: \NetAppUsage.id, get: { app.selectedNetApp }, set: { app.selectedNetApp = $0 })
         HStack(spacing: 14) {
@@ -122,6 +135,7 @@ struct NetworkAppsTab: View {
                 HStack {
                     TextField("Uygulama ara", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
                     Toggle("Etkin olmayanları da göster", isOn: $showInactive).toggleStyle(.checkbox)
+                    SignatureFilterMenu(filter: $sigFilter, counts: counts)
                     Spacer()
                     Text("\(rows.count) uygulama").font(.caption).foregroundStyle(.secondary)
                 }
@@ -144,6 +158,10 @@ struct NetworkAppsTab: View {
                         .agentHighlight(a.id)
                     }
                     .width(min: 220, ideal: 280)
+                    TableColumn("İmza") { r in
+                        if let p = r.item.path { SignatureBadge(info: SignatureCache.shared.cached(p)).lineLimit(1) } else { Text("—").foregroundStyle(.tertiary) }
+                    }
+                    .width(min: 90, ideal: 150)
                     TableColumn("İndirme", value: \.item.inRate) { r in let a = r.item; Text(a.inRate > 0 ? Fmt.rate(a.inRate) : "—").monospacedDigit().foregroundStyle(a.inRate > 0 ? Color.wtDown : .secondary) }
                         .width(90)
                     TableColumn("Yükleme", value: \.item.outRate) { r in let a = r.item; Text(a.outRate > 0 ? Fmt.rate(a.outRate) : "—").monospacedDigit().foregroundStyle(a.outRate > 0 ? Color.wtUp : .secondary) }
@@ -180,6 +198,7 @@ struct NetworkAppsTab: View {
             }
         }
         .animation(.snappy, value: app.selectedNetApp)
+        .onChange(of: sigFilter) { _, f in f.save() }
     }
 }
 
@@ -278,12 +297,11 @@ private struct RuleControl: View {
     private var app: AppModel { AppModel.shared }
     var a: NetAppUsage
     @ViewState private var mode = 0
-    @ViewState private var down: Double = 2000
-    @ViewState private var up: Double = 1000
+    @ViewState private var down: Double = LimitSteps.defaultDown
+    @ViewState private var up: Double = LimitSteps.defaultUp
     @ViewState private var loaded = false
 
     var paths: [String] { [a.path ?? a.id] }
-    static let steps: [Double] = [128, 256, 512, 1000, 2000, 5000, 10000, 25000, 50000, 100000]
 
     var body: some View {
         Card(padding: 12) {
@@ -292,8 +310,7 @@ private struct RuleControl: View {
                 SegPicker($mode, [(0, "Serbest"), (1, "Hız sınırı"), (2, "Engelli")])
                 .labelsHidden()
                 if mode == 1 {
-                    limitSlider("İndirme", $down)
-                    limitSlider("Yükleme", $up)
+                    LimitEditor(down: $down, up: $up)
                 }
                 HStack {
                     Text(explanation).font(.caption).foregroundStyle(.secondary)
@@ -315,23 +332,18 @@ private struct RuleControl: View {
         }
     }
 
-    func limitSlider(_ t: String, _ v: Binding<Double>) -> some View {
-        let idx = Binding<Double>(get: { Double(RuleControl.steps.firstIndex { $0 >= v.wrappedValue } ?? 4) }, set: { v.wrappedValue = RuleControl.steps[Int($0.rounded())] })
-        return HStack {
-            Text(t).font(.caption).frame(width: 56, alignment: .leading)
-            Slider(value: idx, in: 0...Double(RuleControl.steps.count - 1), step: 1)
-            Text(Fmt.rate(v.wrappedValue * 125)).font(.caption.monospacedDigit()).frame(width: 78, alignment: .trailing)
-        }
-    }
-
     func load() {
         guard !loaded else { return }
         loaded = true
-        if let r = app.rules.rules(forPaths: paths).first(where: { $0.enabled && $0.hostSuffixes == nil }) {
+        if let r = app.rules.rules(forPaths: paths).first(where: { $0.enabled && $0.isAppWide }) {
             mode = r.action == .block ? 2 : 1
-            down = Double(r.downKbps ?? 2000)
-            up = Double(r.upKbps ?? 1000)
-        } else { mode = 0 }
+            down = Double(r.downKbps ?? Int(LimitSteps.defaultDown))
+            up = Double(r.upKbps ?? Int(LimitSteps.defaultUp))
+        } else {
+            mode = 0
+            down = LimitSteps.defaultDown
+            up = LimitSteps.defaultUp
+        }
     }
 
     func apply() {

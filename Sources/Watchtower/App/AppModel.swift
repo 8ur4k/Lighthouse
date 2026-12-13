@@ -402,7 +402,7 @@ final class AppModel {
 
     func blockApp(key: String, name: String, paths: [String], actor: String = "Siz") {
         let match = paths.isEmpty ? [key] : paths
-        if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.hostSuffixes == nil }) {
+        if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.isAppWide }) {
             existing.action = .block
             existing.enabled = true
             rules.upsert(existing)
@@ -414,7 +414,7 @@ final class AppModel {
 
     func limitApp(key: String, name: String, paths: [String], downKbps: Int?, upKbps: Int?, actor: String = "Siz") {
         let match = paths.isEmpty ? [key] : paths
-        if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.hostSuffixes == nil }) {
+        if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.isAppWide }) {
             existing.action = .limit
             existing.downKbps = downKbps
             existing.upKbps = upKbps
@@ -423,9 +423,41 @@ final class AppModel {
         } else {
             rules.upsert(NetPolicyRule(appName: name, matchPaths: match, action: .limit, downKbps: downKbps, upKbps: upKbps))
         }
-        let d = downKbps.map { Fmt.rate(Double($0) * 125) } ?? "sınırsız"
-        let u = upKbps.map { Fmt.rate(Double($0) * 125) } ?? "sınırsız"
-        log(.rule, "\(name) hızı sınırlandı", detail: "İndirme \(d) · Yükleme \(u)", severity: 1, actor: actor)
+        log(.rule, "\(name) hızı sınırlandı", detail: "İndirme \(LimitText.kbps(downKbps)) · Yükleme \(LimitText.kbps(upKbps))", severity: 1, actor: actor)
+    }
+
+    /// The rule for one app's traffic to one target (a host name and/or an IP address), if any.
+    func targetRule(paths: [String], host: String?, ip: String?) -> NetPolicyRule? {
+        let hs = host.map { [$0.lowercased()] } ?? [], ips = ip.map { [$0.lowercased()] } ?? []
+        return rules.netRules.first { r in
+            r.matchPaths == paths && (r.hostSuffixes ?? []) == hs && (r.remoteAddrs ?? []) == ips
+        }
+    }
+
+    /// Blocks, limits (action non-nil) or frees (nil) one app's traffic to one target. Other targets and the app's
+    /// own app-wide rule are untouched.
+    func setTargetRule(name: String, paths: [String], host: String?, ip: String?, action: NetPolicyRule.Action?,
+                       downKbps: Int? = nil, upKbps: Int? = nil, actor: String = "Siz") {
+        let target = host ?? ip ?? "?"
+        let existing = targetRule(paths: paths, host: host, ip: ip)
+        guard let action else {
+            if let existing { rules.remove(ruleID: existing.id) }
+            log(.rule, "\(name) → \(target) kuralı kaldırıldı", actor: actor)
+            return
+        }
+        var r = existing ?? NetPolicyRule(appName: name, matchPaths: paths, action: action,
+                                          hostSuffixes: host.map { [$0.lowercased()] }, remoteAddrs: ip.map { [$0.lowercased()] },
+                                          scopeLabel: "Hedef: \(target)")
+        r.action = action
+        r.downKbps = action == .limit ? downKbps : nil
+        r.upKbps = action == .limit ? upKbps : nil
+        r.enabled = true
+        rules.upsert(r)
+        if action == .block {
+            log(.rule, "\(name) → \(target) bağlantısı engellendi", severity: 1, actor: actor)
+        } else {
+            log(.rule, "\(name) → \(target) hızı sınırlandı", detail: "İndirme \(LimitText.kbps(downKbps)) · Yükleme \(LimitText.kbps(upKbps))", severity: 1, actor: actor)
+        }
     }
 
     func removeRules(paths: [String], name: String, actor: String = "Siz") {

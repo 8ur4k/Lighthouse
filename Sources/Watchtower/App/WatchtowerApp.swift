@@ -45,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { LaunchIntro.renderFrames(to: URL(fileURLWithPath: args[i + 1])) }
             exit(0)
         }
+        if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
+            let ok = MainActor.assumeIsolated { PacketDecoderSelfTest.run() }
+            exit(ok ? 0 : 1)
+        }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
             MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
             return

@@ -20,6 +20,7 @@ struct ConnectionsTab: View {
             && (!onlyActive || f.inRate + f.outRate > 0)
             && (search.isEmpty || f.appName.localizedCaseInsensitiveContains(search) || f.displayRemote.localizedCaseInsensitiveContains(search) || f.remoteAddr.contains(search))
         }.sorted(using: sort)
+        HStack(spacing: 14) {
         VStack(spacing: 8) {
             HStack(spacing: 14) {
                 TextField("Uygulama, alan adı veya IP ara", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
@@ -27,7 +28,7 @@ struct ConnectionsTab: View {
                 Toggle("Yerel ağı gizle", isOn: $hideLocal).toggleStyle(.checkbox)
                 if app.network.vpn.active { Toggle("Yalnız VPN dışı", isOn: $onlyBypass).toggleStyle(.checkbox) }
                 Spacer()
-                Text("\(rows.count) bağlantı").font(.caption).foregroundStyle(.secondary)
+                Text("\(rows.count) bağlantı · ayrıntı için tıklayın").font(.caption).foregroundStyle(.secondary)
             }
             Table(rows, selection: $selection, sortOrder: $sort) {
                 TableColumn("Uygulama", value: \.appName) { f in
@@ -71,6 +72,7 @@ struct ConnectionsTab: View {
             .contextMenu(forSelectionType: FlowInfo.ID.self) { ids in
                 if let id = ids.first, let f = app.network.flows.first(where: { $0.id == id }) {
                     if let h = f.host, !IPKit.isIPLiteral(h) { Button("\(IPKit.baseDomain(h)) alan adını engelle") { app.rules.blockDomain(IPKit.baseDomain(h)); app.flash("\(IPKit.baseDomain(h)) engellendi") } }
+                    Button("Bağlantı ayrıntılarını aç") { selection = f.id }
                     Button("\(f.appName) ayrıntılarını aç") { app.networkTab = .apps; app.selectedNetApp = f.appKey }
                     Button("IP adresini kopyala") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(f.remoteAddr, forType: .string) }
                 }
@@ -80,6 +82,14 @@ struct ConnectionsTab: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.cardFill))
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
+            if let id = selection {
+                ConnectionDetail(flowID: id, onClose: { selection = nil })
+                    .id(id)
+                    .frame(width: 420)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: selection)
     }
 }
 
@@ -484,7 +494,16 @@ struct PacketsTab: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var watchApp: String = ""
     @ViewState private var capturing = false
+    @ViewState private var inspected: PacketEvent?
+    @ViewState private var filter = ""
+
     var body: some View {
+        let h = app.helper
+        let selectedPids = app.network.app(watchApp)?.pids ?? []
+        let packets = h.packetLog.suffix(500).reversed().filter { p in
+            filter.isEmpty || p.src.contains(filter) || p.dst.contains(filter) || p.info.localizedCaseInsensitiveContains(filter)
+                || (h.readablePackets && PacketDecoder.decode(p).summary.localizedCaseInsensitiveContains(filter))
+        }
         VStack(alignment: .leading, spacing: 12) {
             HelperRequiredNote(feature: "Paket ve DNS izleme")
             HStack(alignment: .top, spacing: 14) {
@@ -493,7 +512,7 @@ struct PacketsTab: View {
                         CardHeader(title: "DNS sorguları", symbol: "signpost.right.and.left.fill", tint: .purple, subtitle: "Hangi uygulama hangi adresi sordu (canlı)")
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 4) {
-                                ForEach(app.helper.dnsLog.suffix(400).reversed()) { q in
+                                ForEach(h.dnsLog.suffix(400).reversed()) { q in
                                     HStack(spacing: 8) {
                                         Text(TR.time(q.time)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).frame(width: 60, alignment: .leading)
                                         Text(q.process.isEmpty ? "—" : q.process).font(.caption).foregroundStyle(q.process.isEmpty ? .tertiary : .primary)
@@ -501,7 +520,7 @@ struct PacketsTab: View {
                                             .help(q.process.isEmpty ? "Sorguyu soran uygulama paketten anlaşılamadı (çoğunlukla sistemin DNS servisi)" : q.process)
                                         Text(q.name).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
                                         Spacer()
-                                        Text(q.type).font(.caption2).foregroundStyle(.secondary)
+                                        Text(h.readablePackets ? dnsTypeWords(q.type) : q.type).font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -509,66 +528,55 @@ struct PacketsTab: View {
                         .frame(minHeight: 300)
                     }
                 }
+                .frame(maxWidth: 420)
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Paket izleyici", symbol: "waveform.path.ecg", tint: .blue, subtitle: "Seçilen uygulamanın paketleri (yalnız başlıklar)")
+                        CardHeader(title: "Paket izleyici", symbol: "waveform.path.ecg", tint: .blue,
+                                   subtitle: "Seçilen uygulamanın paketleri · ayrıntı için pakete tıklayın") {
+                            Toggle("İnsan okuyabilir", isOn: Binding(get: { h.readablePackets }, set: { h.readablePackets = $0 }))
+                                .toggleStyle(.switch).controlSize(.small)
+                                .help("Açıkken paketler sade dille anlatılır (\"Şifreli veri alındı\", \"Bağlantı açılıyor\"); kapalıyken ham başlık özeti görünür")
+                        }
                         HStack {
                             Picker("Uygulama", selection: $watchApp) {
                                 Text("Seçin…").tag("")
                                 ForEach(app.network.apps.filter { !$0.pids.isEmpty }) { a in Text(a.name).tag(a.id) }
                             }
                             .frame(maxWidth: 260)
-                            Button(app.helper.watchingPid == nil ? "İzle" : "Durdur") {
+                            Button(h.watchingApp == nil ? "İzle" : "Durdur") {
                                 Task {
-                                    if app.helper.watchingPid != nil { await app.helper.watchPackets(pid: nil) }
-                                    else if let a = app.network.app(watchApp), let pid = a.pids.first { await app.helper.watchPackets(pid: pid) }
+                                    if h.watchingApp != nil { await h.watchPackets(app: nil, pids: []) }
+                                    else { await h.watchPackets(app: watchApp, pids: selectedPids) }
                                 }
                             }
-                            .disabled(!app.helper.isConnected || (watchApp.isEmpty && app.helper.watchingPid == nil))
+                            .disabled(!h.isConnected || (watchApp.isEmpty && h.watchingApp == nil))
+                            if h.watchingApp != nil {
+                                Button { h.packetLog.removeAll() } label: { Image(systemName: "trash") }
+                                    .help("Listeyi temizle").accessibilityLabel("Listeyi temizle")
+                            }
+                            TextField("Süz", text: $filter).textFieldStyle(.roundedBorder).frame(maxWidth: 140)
                             Spacer()
                             Button {
-                                Task {
-                                    capturing = true
-                                    let pid = app.network.app(watchApp)?.pids.first
-                                    let dir = AppPaths.capturesDir
-                                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                                    let file = dir.appendingPathComponent("watchtower-\(Int(Date().timeIntervalSince1970)).pcap").path
-                                    do {
-                                        let r = try await app.helper.request(HelperCmd.captureFile, ["pid": pid.map { .number(Double($0)) } ?? .null, "seconds": 30, "path": .string(file), "uid": .number(Double(getuid()))], timeout: 75)
-                                        if let tmp = r["tempPath"]?.stringValue {
-                                            try? FileManager.default.removeItem(atPath: file)
-                                            try FileManager.default.copyItem(atPath: tmp, toPath: file)
-                                        }
-                                        app.flash("30 saniyelik kayıt kaydedildi: İndirilenler/Watchtower Kayıtları")
-                                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
-                                    } catch { app.flash("Kayıt alınamadı: \(error.localizedDescription)", ok: false) }
-                                    capturing = false
-                                }
+                                Task { await captureFile() }
                             } label: { capturing ? AnyView(ProgressView().controlSize(.small)) : AnyView(Label("30 sn kaydet (.pcap)", systemImage: "record.circle")) }
-                            .disabled(!app.helper.isConnected || capturing)
+                            .disabled(!h.isConnected || capturing)
                             .help("Wireshark ile açılabilen tam paket kaydı")
                         }
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 3) {
-                                ForEach(app.helper.packetLog.suffix(500).reversed()) { p in
-                                    HStack(spacing: 8) {
-                                        Text(TR.time(p.time)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).frame(width: 60, alignment: .leading)
-                                        Image(systemName: p.direction == "in" ? "arrow.down" : "arrow.up").foregroundStyle(p.direction == "in" ? Color.wtDown : Color.wtUp).font(.caption2)
-                                        Text(p.proto).font(.caption2.weight(.semibold)).frame(width: 34, alignment: .leading)
-                                        Text(p.direction == "in" ? p.src : p.dst).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).frame(width: 190, alignment: .leading)
-                                        Text("\(String(p.length)) B").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)
-                                        Text(p.info).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    }
+                                ForEach(packets) { p in
+                                    PacketRow(p: p, readable: h.readablePackets)
+                                        .onTapGesture { inspected = p }
                                 }
                             }
                         }
                         .frame(minHeight: 300)
                         .overlay {
-                            if app.helper.packetLog.isEmpty {
+                            if h.packetLog.isEmpty {
                                 EmptyStateView(symbol: "waveform.path.ecg",
-                                               title: app.helper.watchingPid == nil ? "Paket izlenmiyor" : "Paket bekleniyor…",
-                                               message: app.helper.isConnected
-                                                   ? "Bir uygulama seçip İzle'ye basın. Yalnız başlıklar (adres, boyut, protokol) görünür; içerik okunmaz."
+                                               title: h.watchingApp == nil ? "Paket izlenmiyor" : "Paket bekleniyor…",
+                                               message: h.isConnected
+                                                   ? "Bir uygulama seçip İzle'ye basın. Pakete tıklayınca başlıklar, okunabilir içerik ve ham baytlar görünür. HTTPS gibi şifreli içerik anahtarsız okunamaz; açıkta giden kısımlar (site adı, DNS, şifresiz HTTP) gösterilir."
                                                    : "Paket izlemek için yardımcı servisi kurun (Ayarlar › Yardımcı Servis).")
                             }
                         }
@@ -576,5 +584,50 @@ struct PacketsTab: View {
                 }
             }
         }
+        .onAppear { if let w = h.watchingApp { watchApp = w } }
+        // Switching apps while watching moves the watch to the new app and starts a fresh list.
+        .onChange(of: watchApp) { _, new in
+            guard h.watchingApp != nil, new != h.watchingApp else { return }
+            Task { await h.watchPackets(app: new.isEmpty ? nil : new, pids: app.network.app(new)?.pids ?? []) }
+        }
+        // New helper processes of the watched app (a browser opening a tab) join the watch.
+        .onChange(of: h.watchingApp.flatMap { app.network.app($0)?.pids.sorted() } ?? []) { _, pids in
+            guard let w = h.watchingApp, !pids.isEmpty, pids != h.watchingPids else { return }
+            Task { await h.watchPackets(app: w, pids: pids) }
+        }
+        .onChange(of: h.watchingApp) { _, w in if let w, w != watchApp { watchApp = w } }
+        .sheet(item: $inspected) { PacketInspector(packet: $0) }
+    }
+
+    func dnsTypeWords(_ t: String) -> String {
+        switch t {
+        case "A": return "IPv4 adresi"
+        case "AAAA": return "IPv6 adresi"
+        case "HTTPS", "SVCB": return "bağlantı bilgisi"
+        case "PTR": return "ters arama"
+        case "CNAME": return "takma ad"
+        case "SRV": return "hizmet"
+        case "TXT": return "metin"
+        case "MX": return "e-posta sunucusu"
+        default: return t
+        }
+    }
+
+    func captureFile() async {
+        capturing = true
+        let pid = app.network.app(watchApp)?.pids.first
+        let dir = AppPaths.capturesDir
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("watchtower-\(Int(Date().timeIntervalSince1970)).pcap").path
+        do {
+            let r = try await app.helper.request(HelperCmd.captureFile, ["pid": pid.map { .number(Double($0)) } ?? .null, "seconds": 30, "path": .string(file), "uid": .number(Double(getuid()))], timeout: 75)
+            if let tmp = r["tempPath"]?.stringValue {
+                try? FileManager.default.removeItem(atPath: file)
+                try FileManager.default.copyItem(atPath: tmp, toPath: file)
+            }
+            app.flash("30 saniyelik kayıt kaydedildi: İndirilenler/Watchtower Kayıtları")
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)])
+        } catch { app.flash("Kayıt alınamadı: \(error.localizedDescription)", ok: false) }
+        capturing = false
     }
 }

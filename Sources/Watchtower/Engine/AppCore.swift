@@ -193,7 +193,7 @@ final class RulesStore {
     var policy: NetPolicy { NetPolicy(rules: netRules, blockedDomains: blockedDomains) }
 
     func rule(forApp key: String) -> NetPolicyRule? {
-        netRules.first { r in r.enabled && r.hostSuffixes == nil && r.matchPaths.contains(key) }
+        netRules.first { r in r.enabled && r.isAppWide && r.matchPaths.contains(key) }
     }
     func rules(forPaths paths: [String]) -> [NetPolicyRule] {
         netRules.filter { r in r.matchPaths.contains { paths.contains($0) } }

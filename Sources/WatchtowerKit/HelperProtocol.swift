@@ -14,13 +14,18 @@ public struct NetPolicyRule: Codable, Hashable, Sendable, Identifiable {
     public var upKbps: Int?
     /// Optional scope: only flows whose remote hostname ends with one of these suffixes.
     public var hostSuffixes: [String]?
+    /// Optional scope: only flows to these remote IP addresses. With `hostSuffixes` too, a flow matching either counts.
+    public var remoteAddrs: [String]?
     /// Optional human label for the scope (e.g. "Güncellemeler").
     public var scopeLabel: String?
     public var enabled: Bool
     public var createdAt: Date
 
+    /// True when the rule covers the whole app (no host / address scope).
+    public var isAppWide: Bool { (hostSuffixes ?? []).isEmpty && (remoteAddrs ?? []).isEmpty }
+
     public init(id: String = UUID().uuidString, appName: String, matchPaths: [String], action: Action,
-                downKbps: Int? = nil, upKbps: Int? = nil, hostSuffixes: [String]? = nil, scopeLabel: String? = nil,
+                downKbps: Int? = nil, upKbps: Int? = nil, hostSuffixes: [String]? = nil, remoteAddrs: [String]? = nil, scopeLabel: String? = nil,
                 enabled: Bool = true, createdAt: Date = Date()) {
         self.id = id
         self.appName = appName
@@ -29,6 +34,7 @@ public struct NetPolicyRule: Codable, Hashable, Sendable, Identifiable {
         self.downKbps = downKbps
         self.upKbps = upKbps
         self.hostSuffixes = hostSuffixes
+        self.remoteAddrs = remoteAddrs
         self.scopeLabel = scopeLabel
         self.enabled = enabled
         self.createdAt = createdAt
@@ -82,7 +88,7 @@ public enum HelperEvent {
     public static let hosts = "hosts"
     /// {"q":[[epoch,pid,epid,"proc","name","type"],...]}
     public static let dns = "dns"
-    /// {"p":[[epoch,pid,"proc","dir","proto","src","dst",len,"info"],...]}
+    /// {"p":[[epoch,pid,"proc","dir","proto","src","dst",len,"info","base64 of the IP packet (headers + up to 1 KB payload)"],...]}
     public static let packets = "packets"
     /// {"e":[[epoch,pid,"proc","op","path",bytes],...]}
     public static let fs = "fs"

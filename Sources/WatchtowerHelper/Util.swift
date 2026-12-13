@@ -203,6 +203,12 @@ enum CriticalProcesses {
 }
 
 /// A plausible DNS hostname (letters required, so bare IP addresses are rejected).
+/// A plain IPv4 / IPv6 address (no ports, masks or names).
+func validIPLiteral(_ s: String) -> Bool {
+    var v4 = in_addr(), v6 = in6_addr()
+    return inet_pton(AF_INET, s, &v4) == 1 || inet_pton(AF_INET6, s, &v6) == 1
+}
+
 func validHostname(_ s: String) -> Bool {
     guard (3...253).contains(s.utf8.count), s.contains("."), !s.hasPrefix("."), !s.hasSuffix("."), !s.hasPrefix("-") else { return false }
     var hasLetter = false

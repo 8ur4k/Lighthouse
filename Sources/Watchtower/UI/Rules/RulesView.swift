@@ -123,9 +123,9 @@ struct NetRuleRow: View {
                 HStack(spacing: 6) {
                     Text(r.appName).font(.callout.weight(.semibold))
                     if r.action == .block { Pill(text: "İnternet kapalı", color: .red, symbol: "nosign") }
-                    else { Pill(text: "Sınırlı · ↓\(r.downKbps.map { Fmt.rate(Double($0) * 125) } ?? "∞") ↑\(r.upKbps.map { Fmt.rate(Double($0) * 125) } ?? "∞")", color: .yellow, symbol: "speedometer") }
+                    else { Pill(text: "Sınırlı · ↓\(LimitText.kbps(r.downKbps)) ↑\(LimitText.kbps(r.upKbps))", color: .yellow, symbol: "speedometer") }
                 }
-                Text([r.scopeLabel, r.hostSuffixes.map { "Yalnız: " + $0.joined(separator: ", ") }, "Eklenme \(TR.ago(r.createdAt))"].compactMap { $0 }.joined(separator: " · "))
+                Text([r.scopeLabel, r.scopeLabel == nil ? ((r.hostSuffixes ?? []) + (r.remoteAddrs ?? [])).nilIfEmpty.map { "Yalnız: " + $0.joined(separator: ", ") } : nil, "Eklenme \(TR.ago(r.createdAt))"].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()

@@ -16,6 +16,9 @@ struct RuleSockets {
     var udp: [Int]
     var upPipe: Int?
     var downPipe: Int?
+    /// A limit of 0 in a direction: that direction is blocked outright (dummynet reads bw 0 as "unlimited").
+    var upBlocked = false
+    var downBlocked = false
 }
 
 /// Applies the app's NetPolicy.
@@ -147,9 +150,13 @@ final class Enforcer: @unchecked Sendable {
             r.matchPaths = r.matchPaths.compactMap { Paths.normalize($0) }.filter { path in
                 path.split(separator: "/").count >= 2 && !broadRoots.contains(path)
             }
+            let hadScope = !(r.hostSuffixes ?? []).isEmpty || !(r.remoteAddrs ?? []).isEmpty
             r.hostSuffixes = r.hostSuffixes?.map { $0.lowercased().trimmed }.filter(validHostname)
-            r.downKbps = r.downKbps.map { max(8, min($0, 10_000_000)) }
-            r.upKbps = r.upKbps.map { max(8, min($0, 10_000_000)) }
+            r.remoteAddrs = r.remoteAddrs?.map { $0.lowercased().trimmed }.filter(validIPLiteral)
+            // A scoped rule whose scope was all invalid must not widen into an app-wide rule.
+            if hadScope && (r.hostSuffixes ?? []).isEmpty && (r.remoteAddrs ?? []).isEmpty { return nil }
+            r.downKbps = r.downKbps.map { $0 <= 0 ? 0 : max(1, min($0, 10_000_000)) }
+            r.upKbps = r.upKbps.map { $0 <= 0 ? 0 : max(1, min($0, 10_000_000)) }
             return r.matchPaths.isEmpty ? nil : r
         }
         var seen = Set<String>()
@@ -192,8 +199,11 @@ final class Enforcer: @unchecked Sendable {
         for r in rules {
             let socks = (socketsByRule[r.id] ?? []).filter { s in
                 guard s.localPort > 0, !Self.skipPorts.contains(s.localPort) else { return false }
-                guard let suffixes = r.hostSuffixes, !suffixes.isEmpty else { return true }
-                guard let ip = s.remoteIP, let host = lookup?(ip) else { return false }
+                let suffixes = r.hostSuffixes ?? [], addrs = r.remoteAddrs ?? []
+                if suffixes.isEmpty && addrs.isEmpty { return true }
+                guard let ip = s.remoteIP?.lowercased() else { return false }
+                if addrs.contains(ip) { return true }
+                guard !suffixes.isEmpty, let host = lookup?(ip) else { return false }
                 return suffixes.contains { host == $0 || host.hasSuffix("." + $0) }
             }
             let tcp = Array(Set(socks.filter { $0.tcp }.map(\.localPort))).sorted()
@@ -205,6 +215,8 @@ final class Enforcer: @unchecked Sendable {
                 let pair = pipePair(for: r.id)
                 if let up = r.upKbps, up > 0, configurePipe(pair.up, kbps: up) { item.upPipe = pair.up; usedPipes.insert(pair.up) }
                 if let down = r.downKbps, down > 0, configurePipe(pair.down, kbps: down) { item.downPipe = pair.down; usedPipes.insert(pair.down) }
+                item.upBlocked = r.upKbps == 0
+                item.downBlocked = r.downKbps == 0
                 tcp.forEach { limitedSet.insert("t\($0)") }
                 udp.forEach { limitedSet.insert("u\($0)") }
             case .block:
@@ -244,6 +256,14 @@ final class Enforcer: @unchecked Sendable {
                     filter.append("block return out quick on ! lo0 proto \(proto) from any port \(list) to any")
                     filter.append("block drop in quick on ! lo0 proto \(proto) from any to any port \(list)")
                 case .limit:
+                    if it.upBlocked { filter.append("block return out quick on ! lo0 proto \(proto) from any port \(list) to any") }
+                    if it.downBlocked {
+                        filter.append("block drop in quick on ! lo0 proto \(proto) from any to any port \(list)")
+                        if proto == "tcp" {
+                            filter.append("block drop in quick on lo0 inet proto tcp from ! 127.0.0.0/8 to any port \(list)")
+                            filter.append("block drop in quick on lo0 inet6 proto tcp from ! ::1 to any port \(list)")
+                        }
+                    }
                     if let up = it.upPipe { dummynet.append("dummynet out on ! lo0 proto \(proto) from any port \(list) to any pipe \(up)") }
                     if let down = it.downPipe {
                         dummynet.append("dummynet in on ! lo0 proto \(proto) from any to any port \(list) pipe \(down)")
