@@ -31,7 +31,8 @@ struct DPIView: View {
                 case .running, .outdated:
                     if dpi.state == .outdated || dpi.updateAvailable { DPIUpdateBanner(required: dpi.state == .outdated) }
                     DPIMainCard()
-                    if dpi.configLoaded {
+                    // Switched off: nothing below is applied by the service, so it is not shown either.
+                    if dpi.configLoaded && dpi.config.enabled {
                         DPIScopeCard()
                         if !dpi.hasSiteLists {
                             // An older service would apply the strong techniques to every site (no site lists there).
@@ -43,7 +44,7 @@ struct DPIView: View {
                         DPIDNSCard()
                     }
                     DPISiteTestCard()
-                    DPIActivityCard()
+                    if dpi.config.enabled { DPIActivityCard() }
                     DPIServiceCard()
                 }
             }
@@ -222,7 +223,29 @@ private struct DPIUpdateBanner: View {
 
 private struct DPIMainCard: View {
     private var app: AppModel { AppModel.shared }
+    @ViewState private var confirmReset = false
+
+    /// The defaults, keeping the main switch as it is.
+    private var defaults: DPIConfig {
+        var d = DPIConfig()
+        d.enabled = app.dpi.config.enabled
+        return d
+    }
+    private var isDefault: Bool { app.dpi.config == defaults }
+
     var body: some View {
+        content
+            .confirmationDialog("Tüm DPI Bypass ayarları varsayılana dönsün mü?", isPresented: $confirmReset) {
+                Button("Varsayılana Sıfırla", role: .destructive) {
+                    let d = defaults
+                    app.dpi.update { $0 = d }
+                }
+            } message: {
+                Text("Yöntemler, Güvenli DNS, açılışta başlatma ilk hâline döner; uygulama listeleri ve elle eklenen siteler boşaltılır. DPI Bypass açık kalır.")
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         let dpi = app.dpi
         let s = dpi.status
         Card {
@@ -234,8 +257,11 @@ private struct DPIMainCard: View {
                             .font(.system(size: 24, weight: .semibold)).foregroundStyle(dpi.isActive ? Color.mint : Color.secondary)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(dpi.isActive ? "DPI Bypass açık" : (s.safeMode ? "Güvenli modda durduruldu" : "DPI Bypass kapalı"))
-                            .font(.title3.weight(.semibold))
+                        HStack(spacing: 6) {
+                            Text(dpi.isActive ? "DPI Bypass açık" : (s.safeMode ? "Güvenli modda durduruldu" : "DPI Bypass kapalı"))
+                                .font(.title3.weight(.semibold))
+                            DPIInfoButton(title: "DPI Bypass", info: .main)
+                        }
                         Text(headline).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -271,17 +297,19 @@ private struct DPIMainCard: View {
                     }
                 }
                 Divider().opacity(0.4)
-                Toggle(isOn: Binding(get: { dpi.config.startAtBoot }, set: { v in dpi.update { $0.startAtBoot = v } })) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Bilgisayar açılınca otomatik başlat")
-                        Text("Watchtower'ı açmasanız bile DPI Bypass açılışta kendiliğinden devreye girer.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(.switch)
+                DPISwitchRow(title: "Bilgisayar açılınca otomatik başlat",
+                             detail: "Watchtower'ı açmasanız bile DPI Bypass açılışta kendiliğinden devreye girer.",
+                             info: .startAtBoot,
+                             isOn: Binding(get: { dpi.config.startAtBoot }, set: { v in dpi.update { $0.startAtBoot = v } }))
                 .disabled(!dpi.configLoaded)
                 HStack(spacing: 10) {
                     verificationLabel
                     Spacer()
+                    if dpi.configLoaded && dpi.config.enabled {
+                        Button { confirmReset = true } label: { Label("Varsayılana Sıfırla", systemImage: "arrow.counterclockwise") }
+                            .disabled(isDefault)
+                            .help(isDefault ? "Tüm ayarlar zaten varsayılan" : "Tüm DPI Bypass ayarlarını ilk hâline döndürür")
+                    }
                     Button {
                         Task { await dpi.verify() }
                     } label: {
@@ -333,13 +361,12 @@ private struct DPIScopeCard: View {
         let list = scope == .all ? dpi.config.excludedApps : dpi.config.includedApps
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardHeader(title: "Uygulamalar", symbol: "macwindow.on.rectangle", tint: .mint,
-                           subtitle: scope == .all ? "DPI Bypass tüm cihazda çalışır; listedekiler hariç." : "DPI Bypass yalnızca listedeki uygulamalara uygulanır.")
-                Picker("", selection: Binding(get: { dpi.config.scope }, set: { v in dpi.update { $0.scope = v } })) {
-                    Text("Tüm cihaz").tag(DPIScope.all)
-                    Text("Seçili uygulamalar").tag(DPIScope.selected)
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+                DPICardHeader(title: "Uygulamalar", symbol: "macwindow.on.rectangle", tint: .mint,
+                              subtitle: scope == .all ? "DPI Bypass tüm cihazda çalışır; listedekiler hariç." : "DPI Bypass yalnızca listedeki uygulamalara uygulanır.",
+                              info: .scope)
+                SegPicker(Binding(get: { dpi.config.scope }, set: { v in dpi.update { $0.scope = v } }),
+                          [(DPIScope.all, "Tüm cihaz"), (DPIScope.selected, "Seçili uygulamalar")])
+                    .frame(maxWidth: 360)
 
                 Text(scope == .all ? "Hariç tutulan uygulamalar" : "DPI Bypass uygulanacak uygulamalar")
                     .font(.subheadline.weight(.semibold))
@@ -437,26 +464,26 @@ private struct DPIMethodsCard: View {
         let preset = DPIPreset.detect(c)
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardHeader(title: "Yöntemler", symbol: "scissors", tint: .teal, subtitle: "Bir site açılmazsa onu “Elle eklenen siteler”e ekleyin ya da daha güçlü bir seviye deneyin.")
-                Picker("", selection: Binding(get: { preset }, set: { p in if p != .custom { dpi.update { p.apply(to: &$0) } } })) {
-                    ForEach(DPIPreset.allCases) { p in Text(p.title).tag(p) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
+                DPICardHeader(title: "Yöntemler", symbol: "scissors", tint: .teal,
+                              subtitle: "Bir site açılmazsa onu “Elle eklenen siteler”e ekleyin ya da daha güçlü bir seviye deneyin.", info: .methods)
+                SegPicker(Binding(get: { preset }, set: { p in if p != .custom { dpi.update { p.apply(to: &$0) } } }),
+                          DPIPreset.allCases.map { ($0, $0.title) })
+                    .frame(maxWidth: 420)
                 Text(preset.detail).font(.caption).foregroundStyle(.secondary)
                 toggle("Açılmayan bağlantıda başka yöntem dene",
                        "Bir site yanıt vermeden bağlantıyı keserse sıradaki yöntem yeni bir bağlantıyla denenir; işe yarayan bir saat hatırlanır.",
-                       \.autoFallback)
+                       \.autoFallback, .autoFallback)
 
                 Group {
                     Text("HTTPS (TLS)").font(.subheadline.weight(.semibold)).padding(.top, 4)
                     Text("Parçalama ve ölçülmüş sahte paket her siteye uygulanır; diğer yöntemler yalnızca elle eklenen sitelere.").font(.caption).foregroundStyle(.secondary)
                     toggle("Her siteye sahte paket gönder",
                            "Engelli bir site ilk girişte açılır, beklemek gerekmez. Sahte paket yalnızca ağ ölçülebildiyse gider ve sunuculara ulaşmaz; VPN içinde gönderilmez.",
-                           \.fakeEverySite)
-                    toggle("ClientHello'yu parçalara böl", "İlk paket 1 bayt, ikinci kesim site adının (SNI) ortasından yapılır.", \.splitTLS)
-                    toggle("TLS kaydını ikiye böl", "ClientHello, site adının ortasından iki ayrı TLS kaydına bölünür. Türk Telekom gibi parçaları birleştiren DPI'lar bunu çözemez.", \.tlsRecordSplit)
-                    toggle("Sırayı boz (disorder)", "İlk parça yolda kaybolacak şekilde gönderilir ve en son ulaşır: parçalar ters sırayla gider.", \.disorder)
-                    toggle("Sahte ClientHello gönder (SNI aldatma)", "Önce başka bir site adıyla, sunucuya ulaşmayacak sahte bir ClientHello gönderilir. Deneyseldir.", \.fakeClientHello)
+                           \.fakeEverySite, .fakeEverySite)
+                    toggle("ClientHello'yu parçalara böl", "İlk paket 1 bayt, ikinci kesim site adının (SNI) ortasından yapılır.", \.splitTLS, .splitTLS)
+                    toggle("TLS kaydını ikiye böl", "ClientHello, site adının ortasından iki ayrı TLS kaydına bölünür. Türk Telekom gibi parçaları birleştiren DPI'lar bunu çözemez.", \.tlsRecordSplit, .tlsRecordSplit)
+                    toggle("Sırayı boz (disorder)", "İlk parça yolda kaybolacak şekilde gönderilir ve en son ulaşır: parçalar ters sırayla gider.", \.disorder, .disorder)
+                    toggle("Sahte ClientHello gönder (SNI aldatma)", "Önce başka bir site adıyla, sunucuya ulaşmayacak sahte bir ClientHello gönderilir. Deneyseldir.", \.fakeClientHello, .fakeClientHello)
                     if c.fakeClientHello {
                         HStack(spacing: 12) {
                             Text("Sahte site adı").font(.callout).foregroundStyle(.secondary)
@@ -464,26 +491,26 @@ private struct DPIMethodsCard: View {
                                 .textFieldStyle(.roundedBorder).frame(maxWidth: 220)
                                 .onSubmit { commitHost() }
                         }
-                        .padding(.leading, 28)
-                        toggle("Ömrü (TTL) otomatik bul", "Her ağda internet sağlayıcısının ilk yönlendiricisi ölçülür; sahte paket onu geçecek kadar uzun, sunucuya ulaşmayacak kadar kısa ömürle gönderilir.", \.fakeAutoTTL).padding(.leading, 28)
+                        .padding(.leading, dpiSubIndent)
+                        toggle("Ömrü (TTL) otomatik bul", "Her ağda internet sağlayıcısının ilk yönlendiricisi ölçülür; sahte paket onu geçecek kadar uzun, sunucuya ulaşmayacak kadar kısa ömürle gönderilir.", \.fakeAutoTTL, .fakeAutoTTL).padding(.leading, dpiSubIndent)
                         HStack(spacing: 12) {
                             Stepper(value: Binding(get: { dpi.config.fakeTTL }, set: { v in dpi.update { $0.fakeTTL = v } }), in: 1...32) {
                                 Text(c.fakeAutoTTL ? "Ölçülemezse TTL \(String(c.fakeTTL))" : "TTL \(String(c.fakeTTL))").font(.callout.monospacedDigit())
                             }
                             .help("Sahte paketin ömrü: sansür cihazına ulaşacak kadar uzun, sunucuya ulaşmayacak kadar kısa olmalı (genelde 3–8).")
                         }
-                        .padding(.leading, 28)
-                        toggle("Sahte pakete geçersiz sıra numarası ver", "Önerilmez: sıra numaralarını izleyen DPI'lar böyle bir paketi yok sayar.", \.fakeBadSeq).padding(.leading, 28)
+                        .padding(.leading, dpiSubIndent)
+                        toggle("Sahte pakete geçersiz sıra numarası ver", "Önerilmez: sıra numaralarını izleyen DPI'lar böyle bir paketi yok sayar.", \.fakeBadSeq, .fakeBadSeq).padding(.leading, dpiSubIndent)
                     }
                 }
                 Group {
                     Text("HTTP").font(.subheadline.weight(.semibold)).padding(.top, 4)
-                    toggle("HTTP isteğini parçalara böl", "İstek, yöntem ve site adı (Host) ortasından bölünerek gönderilir.", \.splitHTTP)
-                    toggle("Host başlığını değiştir", "“Host:” başlığı “hoSt:” olarak ve boşluksuz yazılır.", \.httpHostTricks)
+                    toggle("HTTP isteğini parçalara böl", "İstek, yöntem ve site adı (Host) ortasından bölünerek gönderilir.", \.splitHTTP, .splitHTTP)
+                    toggle("Host başlığını değiştir", "“Host:” başlığı “hoSt:” olarak ve boşluksuz yazılır.", \.httpHostTricks, .httpHostTricks)
                 }
                 Group {
                     Text("Diğer").font(.subheadline.weight(.semibold)).padding(.top, 4)
-                    toggle("QUIC'i (HTTP/3) engelle", "Tarayıcılar QUIC yerine TCP kullanır; yöntemler yalnızca TCP'de işe yarar. Yalnızca “Tüm cihaz” kapsamında uygulanır.", \.blockQUIC)
+                    toggle("QUIC'i (HTTP/3) engelle", "Tarayıcılar QUIC yerine TCP kullanır; yöntemler yalnızca TCP'de işe yarar. Yalnızca “Tüm cihaz” kapsamında uygulanır.", \.blockQUIC, .blockQUIC)
                 }
             }
         }
@@ -500,15 +527,10 @@ private struct DPIMethodsCard: View {
         }
     }
 
-    private func toggle(_ title: String, _ detail: String, _ kp: WritableKeyPath<DPIConfig, Bool>) -> some View {
+    private func toggle(_ title: String, _ detail: String, _ kp: WritableKeyPath<DPIConfig, Bool>, _ info: DPIInfo) -> some View {
         let dpi = app.dpi
-        return Toggle(isOn: Binding(get: { dpi.config[keyPath: kp] }, set: { v in dpi.update { $0[keyPath: kp] = v } })) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .toggleStyle(.switch)
+        return DPISwitchRow(title: title, detail: detail, info: info,
+                            isOn: Binding(get: { dpi.config[keyPath: kp] }, set: { v in dpi.update { $0[keyPath: kp] = v } }))
     }
 }
 
@@ -534,8 +556,8 @@ private struct DPISitesCard: View {
         let c = dpi.config
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardHeader(title: "Elle eklenen siteler", symbol: "hand.raised.fill", tint: .orange,
-                           subtitle: "Genelde gerekmez: engelli siteler sahte paketle ilk girişte açılır.")
+                DPICardHeader(title: "Elle eklenen siteler", symbol: "hand.raised.fill", tint: .orange,
+                              subtitle: "Genelde gerekmez: engelli siteler sahte paketle ilk girişte açılır.", info: .sites)
                 Text("Yine de açılmayan bir site olursa buraya ekleyin; ona güçlü yöntemler (TLS kaydı bölme, sırayı bozma) uygulanır. Bunlar her siteye uygulanmaz, çünkü bazı banka, e-Devlet ve operatör siteleri reddeder. Liste kendiliğinden dolmaz.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
@@ -565,14 +587,10 @@ private struct DPISitesCard: View {
                 }
 
                 Divider().opacity(0.4)
-                Toggle(isOn: Binding(get: { dpi.config.strongForAll }, set: { v in dpi.update { $0.strongForAll = v } })) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Güçlü yöntemleri tüm sitelere uygula")
-                        Text("Önerilmez: bunları reddeden siteler (bazı bankalar, e-Devlet, Microsoft girişi) otomatik denemeyle yine açılır ama ilk bağlantı birkaç saniye gecikebilir.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.switch)
+                DPISwitchRow(title: "Güçlü yöntemleri tüm sitelere uygula",
+                             detail: "Önerilmez: bunları reddeden siteler (bazı bankalar, e-Devlet, Microsoft girişi) otomatik denemeyle yine açılır ama ilk bağlantı birkaç saniye gecikebilir.",
+                             info: .strongForAll,
+                             isOn: Binding(get: { dpi.config.strongForAll }, set: { v in dpi.update { $0.strongForAll = v } }))
             }
         }
     }
@@ -596,18 +614,16 @@ private struct DPIDNSCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 CardHeader(title: "Güvenli DNS", symbol: "lock.shield.fill", tint: .indigo,
                            subtitle: "Sahte DNS yanıtlarıyla yapılan engelleri aşar (DNS-over-HTTPS).")
-                Toggle(isOn: Binding(get: { dpi.config.secureDNS }, set: { v in dpi.update { $0.secureDNS = v } })) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("DNS sorgularını şifreli gönder")
-                        Text("Yerel ağ adları (yazıcı, modem) ve VPN içindeki sorgular olduğu gibi gider.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(.switch)
+                DPISwitchRow(title: "DNS sorgularını şifreli gönder",
+                             detail: "Yerel ağ adları (yazıcı, modem) ve VPN içindeki sorgular olduğu gibi gider.",
+                             info: .secureDNS,
+                             isOn: Binding(get: { dpi.config.secureDNS }, set: { v in dpi.update { $0.secureDNS = v } }))
                 if dpi.config.secureDNS {
                     Picker("Sağlayıcı", selection: Binding(get: { dpi.config.dnsProvider }, set: { v in dpi.update { $0.dnsProvider = v } })) {
                         ForEach(DPIDNSProvider.allCases) { p in Text(p.title).tag(p) }
                     }
                     .frame(maxWidth: 320)
+                    .padding(.leading, dpiSubIndent)
                     HStack(spacing: 14) {
                         if s.dnsOK == false || s.dnsDegraded {
                             Label("Sağlayıcıya ulaşılamıyor\(s.dnsError.map { ": \($0)" } ?? "")", systemImage: "exclamationmark.triangle.fill")
@@ -774,4 +790,214 @@ private struct DPIServiceCard: View {
             Button("Kaldır", role: .destructive) { Task { await dpi.uninstall() } }
         } message: { Text("Servis, ayarları ve güvenlik duvarı kuralları sistemden silinir. İstediğiniz zaman yeniden kurabilirsiniz.") }
     }
+}
+
+// MARK: - Switch rows and info popovers
+
+/// Short help behind an "i" button: what on/off does, the recommended value and when to choose what.
+struct DPIInfo {
+    var on: String
+    var off: String
+    var recommended: String
+    var cases: [String] = []
+    var plus: String? = nil
+    var minus: String? = nil
+}
+
+private struct DPIInfoButton: View {
+    var title: String
+    var info: DPIInfo
+    @ViewState private var show = false
+    var body: some View {
+        Button { show.toggle() } label: {
+            Image(systemName: "info.circle").foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help("Bu ayar hakkında bilgi")
+        .popover(isPresented: $show, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(title).font(.headline)
+                line("checkmark.circle.fill", .green, "Açıkken", info.on)
+                line("circle", .secondary, "Kapalıyken", info.off)
+                line("star.fill", .yellow, "Önerilen", info.recommended)
+                if let p = info.plus { line("plus.circle.fill", .mint, "Artısı", p) }
+                if let m = info.minus { line("minus.circle.fill", .orange, "Eksisi", m) }
+                if !info.cases.isEmpty {
+                    Divider()
+                    Text("Ne zaman ne yapılır?").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(info.cases, id: \.self) { c in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("•").foregroundStyle(.secondary)
+                            Text(c).font(.caption).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(width: 340, alignment: .leading)
+        }
+    }
+
+    private func line(_ symbol: String, _ color: Color, _ label: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: symbol).foregroundStyle(color).font(.caption).frame(width: 14)
+            (Text(label + ": ").fontWeight(.semibold) + Text(text)).font(.caption).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A switch on the left, its title (with the info button) and description on the right: one even column.
+private struct DPISwitchRow: View {
+    var title: String
+    var detail: String?
+    var info: DPIInfo?
+    var isOn: Binding<Bool>
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Toggle("", isOn: isOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(title)
+                    if let info { DPIInfoButton(title: title, info: info) }
+                }
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Indent of options that belong to the switch above them (switch width + spacing).
+private let dpiSubIndent: CGFloat = 42
+
+/// Card header with the info button right next to the title.
+private struct DPICardHeader: View {
+    var title: String
+    var symbol: String
+    var tint: Color
+    var subtitle: String?
+    var info: DPIInfo?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(tint).font(.headline)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(title).font(.headline)
+                    if let info { DPIInfoButton(title: title, info: info) }
+                }
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 8)
+        }
+    }
+}
+
+extension DPIInfo {
+    static let main = DPIInfo(
+        on: "HTTPS/HTTP bağlantıları aşağıdaki yöntemlerle gönderilir, DNS şifreli gider.",
+        off: "Hiçbir kural uygulanmaz, internet olduğu gibi çalışır; aşağıdaki ayarlar saklanır ama kullanılmaz.",
+        recommended: "Açık (engelli sitelere girmek istiyorsanız).",
+        cases: ["Bir uygulama ya da site tuhaf davranıyorsa kapatıp deneyin; düzelirse onu “Uygulamalar”da hariç tutun."])
+    static let startAtBoot = DPIInfo(
+        on: "Bilgisayar her açıldığında DPI Bypass açık başlar (önceden kapatmış olsanız bile).",
+        off: "Açılışta kapalı başlar; siz açana kadar trafik olduğu gibi gider.",
+        recommended: "Açık.",
+        cases: ["Yalnızca ara sıra kullanıyorsanız kapatın."])
+    static let scope = DPIInfo(
+        on: "“Tüm cihaz”: her uygulama DPI Bypass'tan geçer, listedekiler hariç.",
+        off: "“Seçili uygulamalar”: yalnızca listedekiler geçer, diğerlerine dokunulmaz.",
+        recommended: "Tüm cihaz.",
+        cases: ["Yalnızca Discord gibi birkaç uygulama için istiyorsanız → Seçili uygulamalar.",
+                "Bir banka/oyun uygulaması sorun çıkarıyorsa → Tüm cihaz + o uygulamayı hariç tutun.",
+                "QUIC engeli yalnızca “Tüm cihaz”da uygulanır."])
+    static let methods = DPIInfo(
+        on: "Standart / Güçlü / En güçlü seviyeleri yalnızca “Elle eklenen siteler”e uygulanan yöntemleri değiştirir.",
+        off: "Diğer siteler her seviyede yalnızca parçalanır (+ ölçülmüş sahte paket); böylece bozulmaz.",
+        recommended: "Standart.",
+        cases: ["Listeye eklediğiniz bir site açılmıyor → Güçlü, o da olmazsa En güçlü.",
+                "Ayarlar karıştıysa → “Varsayılana Sıfırla”."])
+    static let autoFallback = DPIInfo(
+        on: "Site yanıt vermeden bağlantıyı keserse arka planda sıradaki yöntemle yeniden denenir; işe yarayan 1 saat hatırlanır.",
+        off: "İlk yöntem tutmazsa site açılmaz.",
+        recommended: "Açık.",
+        plus: "Bir yöntemi reddeden siteleri kendiliğinden kurtarır.",
+        minus: "Kurtarılan ilk bağlantı birkaç saniye gecikebilir.")
+    static let fakeEverySite = DPIInfo(
+        on: "Her sitenin ilk denemesinde, sağlayıcının filtresini geçip sunucuya ulaşmayan ölçülmüş bir sahte paket gider.",
+        off: "Siteler yalnızca parçalanır; Türk Telekom'da engelli site açılmayabilir ve site bir dakika sıkı denetime girer.",
+        recommended: "Açık.",
+        cases: ["VPN açıkken ya da ağ ölçülemediyse sahte paket zaten gönderilmez."],
+        plus: "Engelli site ilk girişte açılır, beklemek gerekmez.",
+        minus: "Nadiren bir site reddeder (~70'te 1); otomatik deneme onu açar.")
+    static let splitTLS = DPIInfo(
+        on: "ClientHello 1 bayt + site adının ortasından TCP parçalarına bölünür.",
+        off: "ClientHello tek parça gider; basit DPI'lar site adını görür.",
+        recommended: "Açık.",
+        plus: "Hiçbir sunucu fark etmez, güvenlidir.",
+        minus: "Parçaları birleştiren DPI'ları (Türk Telekom) tek başına aşamaz.")
+    static let tlsRecordSplit = DPIInfo(
+        on: "Elle eklenen sitelerde ClientHello iki ayrı TLS kaydına bölünür.",
+        off: "Listedeki sitelere bu yöntem uygulanmaz.",
+        recommended: "Açık.",
+        plus: "Parçaları birleştiren DPI'lar (Türk Telekom) çözemez.",
+        minus: "Bazı banka, e-Devlet ve operatör siteleri reddeder; bu yüzden yalnızca listedekilere uygulanır.")
+    static let disorder = DPIInfo(
+        on: "Listedeki sitelerde ilk parça yolda kaybolacak şekilde gönderilir, parçalar ters sırayla varır.",
+        off: "Parçalar normal sırayla gider.",
+        recommended: "Kapalı.",
+        cases: ["Listeye eklediğiniz site Standart'ta açılmıyorsa açın (Güçlü seviyesi)."],
+        minus: "Bağlantının açılışı biraz yavaşlar.")
+    static let fakeClientHello = DPIInfo(
+        on: "Listedeki sitelere önce başka bir site adıyla sahte bir ClientHello gönderilir.",
+        off: "Listedeki sitelere ek sahte paket gitmez (her siteye giden ölçülmüş sahte paket ayrı ayardır).",
+        recommended: "Kapalı.",
+        cases: ["Diğer yöntemlerin hiçbiri bir siteyi açamadıysa deneyin (En güçlü)."],
+        minus: "Deneyseldir; ömür (TTL) yanlışsa siteyi bozabilir.")
+    static let fakeAutoTTL = DPIInfo(
+        on: "Her ağda sağlayıcının ilk yönlendiricisi ölçülür, ömür sunucu uzaklığına göre ayarlanır.",
+        off: "Aşağıdaki sabit TTL kullanılır.",
+        recommended: "Açık.",
+        cases: ["Yalnızca ağınızın doğru TTL'ini biliyorsanız kapatın."])
+    static let fakeBadSeq = DPIInfo(
+        on: "Sahte pakete geçersiz sıra numarası verilir.",
+        off: "Sahte paket doğru sıra numarasıyla gider.",
+        recommended: "Kapalı.",
+        plus: "Sahte paket yanlışlıkla sunucuya ulaşırsa sunucu onu yok sayar.",
+        minus: "Türk Telekom gibi DPI'lar da yok sayar: sahte paket işe yaramaz.")
+    static let splitHTTP = DPIInfo(
+        on: "Şifresiz HTTP (80) istekleri site adının ortasından bölünür.",
+        off: "HTTP istekleri tek parça gider.",
+        recommended: "Açık.",
+        cases: ["Bugün sitelerin çoğu HTTPS; etkisi az ama zararsızdır."])
+    static let httpHostTricks = DPIInfo(
+        on: "“Host:” başlığı “hoSt:” olarak, boşluksuz yazılır.",
+        off: "Başlık standart yazılır.",
+        recommended: "Kapalı.",
+        cases: ["Şifresiz (http://) bir site parçalamaya rağmen açılmıyorsa açın."],
+        minus: "Bazı eski sunucular isteği reddedebilir.")
+    static let blockQUIC = DPIInfo(
+        on: "QUIC (UDP 443) reddedilir, tarayıcılar TCP'ye geçer ve yöntemler uygulanır.",
+        off: "QUIC serbest; QUIC'e yöntem uygulanamaz, YouTube/Google gibi siteler engelli kalabilir.",
+        recommended: "Açık.",
+        cases: ["Yalnızca “Tüm cihaz” kapsamında uygulanır."],
+        minus: "HTTP/3'ün küçük hız avantajı kaybolur.")
+    static let sites = DPIInfo(
+        on: "Listedeki sitelere güçlü yöntemler (TLS kaydı bölme, sırayı bozma, seviyeye göre sahte paket) uygulanır.",
+        off: "Liste boşsa her site standart yöntemle gider; çoğu engelli site böyle de açılır.",
+        recommended: "Boş liste; yalnızca açılmayan site olursa ekleyin.",
+        cases: ["Bir site açılmıyor → buraya ekleyin, gerekirse seviyeyi yükseltin.",
+                "Eklediğiniz site bozuldu → listeden çıkarın."])
+    static let strongForAll = DPIInfo(
+        on: "Güçlü yöntemler listedekiler dahil tüm sitelere uygulanır.",
+        off: "Güçlü yöntemler yalnızca listedeki sitelere uygulanır.",
+        recommended: "Kapalı.",
+        minus: "Bazı bankalar, e-Devlet ve Microsoft girişi ilk bağlantıda birkaç saniye gecikir.")
+    static let secureDNS = DPIInfo(
+        on: "DNS sorguları şifreli (DNS-over-HTTPS) gider; sahte/kesilen DNS ile yapılan engeller aşılır.",
+        off: "Ağın kendi DNS'i kullanılır; sağlayıcı engelli adların DNS'ini keserse site açılmaz.",
+        recommended: "Açık, Cloudflare.",
+        cases: ["Türk Telekom engelli adların DNS'ini keser: açık olmalı.",
+                "Sağlayıcıya ulaşılamazsa başka sağlayıcı seçin; o sırada ağın DNS'i yedek olarak kullanılır.",
+                "Yerel adlar (yazıcı, modem) ve VPN sorguları etkilenmez."])
 }

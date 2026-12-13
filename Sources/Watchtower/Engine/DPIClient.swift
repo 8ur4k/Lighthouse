@@ -259,7 +259,8 @@ final class DPIClient {
             return
         }
         guard msg["event"]?.stringValue == DPIEvent.status, let data = msg["data"] else { return }
-        apply(status: data)
+        // With the other monitors' results on the next beat: one window update a second, not two.
+        UIBeat.shared.post { [weak self] in self?.apply(status: data) }
     }
 
     private func apply(status data: JSONValue) {
