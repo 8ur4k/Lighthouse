@@ -35,6 +35,23 @@ public enum ReplayLibrary {
         .sorted { $0.date > $1.date }
     }
 
+    /// Clips being written right now (hidden `.<name>.saving-….<ext>` files, renamed when complete): `name` is the
+    /// name the clip will get, `url` the hidden file. A leftover that has not grown for two minutes is not listed.
+    public static func saving(in dir: URL) -> [ReplayRecording] {
+        let keys: [URLResourceKey] = [.creationDateKey, .contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
+        guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: []) else { return [] }
+        return items.compactMap { u -> ReplayRecording? in
+            let file = u.lastPathComponent
+            guard file.hasPrefix("."), ["mp4", "mov", "m4v"].contains(u.pathExtension.lowercased()),
+                  let r = file.range(of: ReplayBackgroundSaves.savingMarker),
+                  let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true,
+                  Date().timeIntervalSince(v.contentModificationDate ?? .distantPast) < 120 else { return nil }
+            let name = String(file[file.index(after: file.startIndex)..<r.lowerBound])
+            return ReplayRecording(url: u, name: name, date: v.creationDate ?? Date(), size: Int64(v.fileSize ?? 0))
+        }
+        .sorted { $0.date > $1.date }
+    }
+
     /// "Replay 2026-12-12 14.03.22" (+ the app in front, when known).
     public static func clipName(app: String?, date: Date = Date()) -> String {
         let f = DateFormatter()

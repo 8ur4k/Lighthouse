@@ -93,10 +93,23 @@ enum EditorProcess {
         func applicationDidFinishLaunching(_ notification: Notification) {
             NSApp.appearance = NSAppearance(named: .darkAqua)
             NSApp.mainMenu = EditorProcess.menu()
-            MainActor.assumeIsolated { ReplayEditorWindows.open(url) }
+            MainActor.assumeIsolated {
+                ReplayBackgroundSaves.quitWhenIdle = true
+                ReplayEditorWindows.open(url)
+            }
             NSApp.activate()
         }
-        func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+        // Quits with the last window unless an edited clip is still being written (`ReplayBackgroundSaves.quitIfIdle`).
+        func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            MainActor.assumeIsolated {
+                guard ReplayBackgroundSaves.running > 0 else { return .terminateNow }
+                // ⌘Q while saving: the windows go, the process stays until the clip is written.
+                for w in NSApp.windows where w.isVisible { w.close() }
+                ReplayBackgroundSaves.quitIfIdle()
+                return .terminateCancel
+            }
+        }
     }
 
     static func menu() -> NSMenu {

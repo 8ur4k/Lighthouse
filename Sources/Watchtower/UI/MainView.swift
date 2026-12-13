@@ -19,6 +19,9 @@ struct MainView: View {
             .overlay(alignment: .bottomTrailing) { AgentOverlay().padding(18) }
             .overlay(alignment: .top) { ToastView().padding(.top, 10) }
             .overlay { AIGlowOverlay(active: app.agent.glowing) }
+            .overlay {
+                if let rec = app.replay.playing { ReplayPlayerOverlay(rec: rec).id(rec.id) }
+            }
         }
         .sheet(isPresented: $app.showOnboarding) { OnboardingView() }
         .sheet(item: $updater.justUpdated) { rel in WhatsNewView(release: rel) }

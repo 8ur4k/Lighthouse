@@ -32,15 +32,17 @@ struct ReplayView: View {
                     ReplayFailedCard(message: message)
                 case .running, .outdated:
                     if r.state == .outdated || r.updateAvailable { ReplayUpdateBanner(required: r.state == .outdated) }
-                    ReplayMainCard()
                     ReplayAttentionCard()
+                    // The recordings come first: they are what this screen is opened for most of the time.
+                    ReplayRecordingsCard()
+                    ReplayMainCard()
                     ReplayHotkeyCard()
                     ReplayQualityCard()
                     ReplayAppsCard()
                     ReplayAudioCard()
                     ReplayBehaviorCard()
                 }
-                ReplayRecordingsCard()
+                if !(r.state == .running || r.state == .outdated) { ReplayRecordingsCard() }
                 if r.isInstalled { ReplayServiceCard() }
             }
             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 16)
@@ -805,6 +807,7 @@ private struct ReplayRecordingsCard: View {
     var body: some View {
         let r = app.replay
         let list = r.recordings
+        let saving = r.saving
         let chosen = list.filter { selected.contains($0.id) }
         Card {
             VStack(alignment: .leading, spacing: 12) {
@@ -837,11 +840,12 @@ private struct ReplayRecordingsCard: View {
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
                 }
-                if list.isEmpty {
-                    Text("Kısayola bastığınızda alınan kayıtlar burada görünür. Bir kayda tıklayınca tam ekran oynatılır; düzenlemek için köşedeki makas düğmesini kullanın.")
+                if list.isEmpty && saving.isEmpty {
+                    Text("Kısayola bastığınızda alınan kayıtlar burada görünür. Bir kayda tıklayınca burada oynatılır (tam ekran için oynatıcının sağ altındaki düğme); düzenlemek için makas düğmesini kullanın.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 280), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 520), spacing: 16)], spacing: 18) {
+                        ForEach(saving) { rec in SavingTile(rec: rec) }
                         ForEach(showAll ? list : Array(list.prefix(12))) { rec in
                             RecordingTile(rec: rec, selected: selected.contains(rec.id), selecting: !chosen.isEmpty) {
                                 if selected.contains(rec.id) { selected.remove(rec.id) } else { selected.insert(rec.id) }
@@ -888,48 +892,49 @@ private struct RecordingTile: View {
                         Rectangle().fill(Color.white.opacity(0.05)).overlay(Image(systemName: "film").foregroundStyle(.tertiary))
                     }
                 }
-                .frame(height: 124)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 if hover {
-                    Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.white)
-                        .frame(width: 50, height: 50)
+                    Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
+                        .frame(width: 64, height: 64)
                         .background(Circle().fill(.black.opacity(0.55)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.black.opacity(0.2))
                 }
             }
+            .aspectRatio(16 / 9, contentMode: .fit)
             .overlay(alignment: .bottomTrailing) {
                 if duration > 0 {
-                    Text(ReplayFormat.clock(duration)).font(.caption2.monospacedDigit().weight(.semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                    Text(ReplayFormat.clock(duration)).font(.caption.monospacedDigit().weight(.semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill(.black.opacity(0.65)))
-                        .padding(6)
+                        .padding(8)
                 }
             }
             .overlay(alignment: .bottomLeading) {
                 if hover {
                     Button { app.replay.open(rec) } label: {
-                        Label("Düzenle", systemImage: "scissors").font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8).frame(height: 24)
+                        Label("Düzenle", systemImage: "scissors").font(.callout.weight(.semibold))
+                            .padding(.horizontal, 10).frame(height: 28)
                             .background(Capsule().fill(Color.accentColor))
                             .foregroundStyle(.white)
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .padding(6)
+                    .padding(8)
                     .help("Düzenleyicide aç")
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if hover || selecting || selected {
                     Button(action: toggle) {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20, weight: .semibold))
+                        Image(systemName: selected ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 28, weight: .medium))
                             .foregroundStyle(selected ? Color.accentColor : .white)
-                            .background(Circle().fill(.black.opacity(selected ? 0.0 : 0.35)).padding(1))
-                            .background(Circle().fill(selected ? Color.white : .clear).padding(3))
-                            .frame(width: 30, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(.black.opacity(selected ? 0.0 : 0.35)).padding(2))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(selected ? Color.white : .clear).padding(5))
+                            .shadow(color: .black.opacity(0.4), radius: 3)
+                            .frame(width: 42, height: 42)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -937,21 +942,21 @@ private struct RecordingTile: View {
                     .help(selected ? "Seçimden çıkar" : "Seç (toplu silmek için)")
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: selected ? 3 : 0))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(rec.name).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: selected ? 4 : 0))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(rec.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
             HStack {
-                Text(TR.ago(rec.date)).font(.caption2).foregroundStyle(.secondary)
+                Text(TR.ago(rec.date)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Text(Fmt.bytes(rec.size)).font(.caption2).foregroundStyle(.secondary)
+                Text(Fmt.bytes(rec.size)).font(.caption).foregroundStyle(.secondary)
             }
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { ReplayPlayerWindow.open(rec) { app.replay.open(rec) } }
+        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { app.replay.playing = rec } }
         .help("İzlemek için tıklayın")
         .contextMenu {
-            Button("İzle") { ReplayPlayerWindow.open(rec) { app.replay.open(rec) } }
+            Button("İzle") { app.replay.playing = rec }
             Button("Düzenle") { app.replay.open(rec) }
             Button(selected ? "Seçimden çıkar" : "Seç") { toggle() }
             Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([rec.url]) }
@@ -965,6 +970,40 @@ private struct RecordingTile: View {
             thumb = await ReplayLibrary.thumbnail(for: rec.url)
             duration = await ReplayLibrary.duration(of: rec.url)
         }
+    }
+}
+
+/// A clip still being written (an edited clip saved from the editor, or one the service is saving).
+private struct SavingTile: View {
+    private var app: AppModel { AppModel.shared }
+    var rec: ReplayRecording
+    var body: some View {
+        let p = app.replay.saveProgress[rec.name + "." + rec.url.pathExtension]
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                Rectangle().fill(Color.white.opacity(0.05))
+                VStack(spacing: 10) {
+                    if let p {
+                        ProgressView(value: p).frame(width: 160)
+                        Text("Kaydediliyor… %\(String(Int(p * 100)))").font(.callout.weight(.semibold).monospacedDigit())
+                    } else {
+                        ProgressView().controlSize(.regular)
+                        Text("Kaydediliyor…").font(.callout.weight(.semibold))
+                    }
+                    Text("Bitince burada açılır").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            Text(rec.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            HStack {
+                Text("Hazırlanıyor").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if rec.size > 0 { Text(Fmt.bytes(rec.size)).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .help("Bu kayıt arka planda kaydediliyor")
     }
 }
 

@@ -104,6 +104,12 @@ final class ReplayClient {
     var busy = false
     var actionError: String?
     var recordings: [ReplayRecording] = []
+    /// Clips being written (edited clips saved in the background, clips the service is saving).
+    var saving: [ReplayRecording] = []
+    /// Progress (0…1) of edited clips being saved, by the file name they will get.
+    var saveProgress: [String: Double] = [:]
+    /// The recording shown in the in-app player.
+    var playing: ReplayRecording?
 
     var isRunning: Bool { state == .running }
     var isRecording: Bool { isRunning && status.state == "recording" }
@@ -147,6 +153,18 @@ final class ReplayClient {
         // Saved by the service, edited in the editor process or trashed here: all post the distributed notice.
         observers.append(DistributedNotificationCenter.default().addObserver(forName: ReplayLibrary.changedDistributed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadRecordings() }
+        })
+        // The editor process writing an edited clip in the background.
+        observers.append(DistributedNotificationCenter.default().addObserver(forName: ReplayBackgroundSaves.progressNotification, object: nil, queue: .main) { [weak self] n in
+            let file = n.userInfo?["file"] as? String
+            let p = n.userInfo?["progress"] as? Double
+            MainActor.assumeIsolated {
+                guard let self, let file, let p else { return }
+                if self.saveProgress[file] != p { self.saveProgress[file] = p }
+                // The first notice comes before the hidden file exists in the list.
+                let name = (file as NSString).deletingPathExtension
+                if !self.saving.contains(where: { $0.name == name }) { self.reloadRecordings() }
+            }
         })
         // "Ayarlar (Watchtower)…" in the service's menu.
         observers.append(DistributedNotificationCenter.default().addObserver(forName: .init(Replay.openSettingsNotification), object: nil, queue: .main) { _ in
@@ -321,8 +339,15 @@ final class ReplayClient {
         let dir = config.recordingsDir
         Task.detached(priority: .utility) {
             let list = ReplayLibrary.list(in: dir)
+            let saving = ReplayLibrary.saving(in: dir)
             await MainActor.run { [weak self] in
-                if self?.recordings != list { self?.recordings = list }
+                guard let self else { return }
+                if self.recordings != list { self.recordings = list }
+                if self.saving != saving { self.saving = saving }
+                let names = Set(saving.map(\.name))
+                let stale = self.saveProgress.keys.filter { !names.contains(($0 as NSString).deletingPathExtension) }
+                for k in stale { self.saveProgress[k] = nil }
+                if let p = self.playing, !list.contains(where: { $0.id == p.id }) { self.playing = nil }
             }
         }
     }
