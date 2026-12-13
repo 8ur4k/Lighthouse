@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, security, rules, activity, dpi, assistant
+    case overview, network, performance, storage, devices, security, rules, activity, dpi, replay, assistant
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -16,6 +16,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .rules: return "Kurallar"
         case .activity: return "Etkinlik"
         case .dpi: return "DPI Bypass"
+        case .replay: return "Replay Buffer"
         case .assistant: return "Asistan"
         }
     }
@@ -30,6 +31,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .rules: return "slider.horizontal.3"
         case .activity: return "clock.arrow.circlepath"
         case .dpi: return "globe.europe.africa.fill"
+        case .replay: return "record.circle"
         case .assistant: return "sparkles"
         }
     }
@@ -44,6 +46,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .rules: return .indigo
         case .activity: return .gray
         case .dpi: return .mint
+        case .replay: return .red
         case .assistant: return .pink
         }
     }
@@ -138,6 +141,7 @@ final class AppModel {
     let updater = UpdateManager()
     let assistant = AssistantModel()
     let dpi = DPIClient()
+    let replay = ReplayClient()
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps
@@ -192,6 +196,8 @@ final class AppModel {
         helper.start()
         dpi.onEvent = { [weak self] title, detail in self?.log(.network, title, detail: detail, severity: 1) }
         dpi.start()
+        replay.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
+        replay.start()
         rules.onPolicyChange = { [weak self] p in
             guard let self else { return }
             Task {
