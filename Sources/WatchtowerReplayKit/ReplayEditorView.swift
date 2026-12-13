@@ -105,6 +105,11 @@ public enum ReplayEditorWindows {
             m.seek(d * 0.6); m.splitAtPlayhead()
             m.selectSegment(lane: ReplayEdit.video, at: d * 0.45, additive: false)
             m.deleteSelection()
+            m.selectSegment(lane: ReplayEdit.video, at: d * 0.15, additive: false)
+            m.setLook(.blur)
+            m.selectSegment(lane: ReplayEdit.video, at: d * 0.8, additive: false)
+            m.setGain(1.5)
+            m.clearSelection()
             try? await Task.sleep(for: .milliseconds(600))
             shot("2-silindi-bosluk")
             m.toggleAudioSplit()
@@ -113,6 +118,18 @@ public enum ReplayEditorWindows {
             if let g = m.openGaps.first { m.closeGap(index: g) }
             try? await Task.sleep(for: .milliseconds(600))
             shot("4-bosluk-kapandi")
+            m.selectSegment(lane: ReplayEdit.video, at: d * 0.15, additive: false)
+            for (name, view) in [("5-efekt-paneli", AnyView(EffectsPanel(model: m))), ("6-ses-paneli", AnyView(VolumePanel(model: m)))] {
+                let host = NSHostingView(rootView: view.background(EdTheme.panel).preferredColorScheme(.dark))
+                host.appearance = NSAppearance(named: .darkAqua)
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+                    print("✓ \(name).png")
+                }
+            }
             print("sonuç \(String(format: "%.1f", m.resultDuration)) / kaynak \(String(format: "%.1f", d)), zaman çizelgesi \(String(format: "%.1f", m.edit.timeline.length))")
             exit(0)
         }
@@ -305,11 +322,8 @@ public struct ReplayEditorView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.black).padding(14))
             } else {
-                HStack(spacing: 12) {
-                    PreviewPane(model: model)
-                    Inspector(model: model).frame(width: 310)
-                }
-                .padding(.horizontal, 14).padding(.bottom, 12)
+                PreviewPane(model: model)
+                    .padding(.horizontal, 14).padding(.bottom, 12)
                 TimelinePanel(model: model)
             }
         }
@@ -506,139 +520,104 @@ struct TransportBar: View {
     }
 }
 
-// MARK: Inspector
+// MARK: Small panels (right click / chips on the parts)
 
-struct Inspector: View {
-    var model: ReplayEditorModel
+/// What a small panel edits: the selected parts.
+enum EdPanelKind: Equatable { case effects, volume }
 
+struct EdPanel: Equatable {
+    var kind: EdPanelKind
+    var at: CGPoint
+}
+
+struct PanelTitle: View {
+    var title: String
+    var symbol: String
+    var tint: Color
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if model.selection.isEmpty {
-                    LaneLevels(model: model)
-                    HowTo()
-                } else {
-                    SelectionHeader(model: model)
-                    if model.hasAudioSelection { AudioControls(model: model) }
-                    if model.hasVideoSelection { VideoControls(model: model) }
-                }
-            }
-            .padding(.vertical, 2)
+        HStack(spacing: 7) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(title).font(.system(size: 13, weight: .semibold))
+            Spacer()
         }
-        .scrollIndicators(.never)
     }
 }
 
-struct SelectionHeader: View {
+/// Picture effect of the selected parts: four choices, a fade at each end, and "Kaldır".
+struct EffectsPanel: View {
     var model: ReplayEditorModel
     var body: some View {
-        let sel = model.selection
-        EdCard(title: sel.count == 1 ? "Seçili: \(ReplayEditorModel.laneName(sel[0].lane))" : "\(String(sel.count)) parça seçili",
-               symbol: "cursorarrow.click.2", tint: EdTheme.accent) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(sel.enumerated()), id: \.offset) { _, s in
-                    HStack(spacing: 6) {
-                        Image(systemName: EdTheme.symbol(s.lane)).foregroundStyle(EdTheme.lane(s.lane)).frame(width: 16)
-                        Text("\(ReplayFormat.clock(s.start, tenths: true)) – \(ReplayFormat.clock(s.end, tenths: true))")
-                        Text("(\(String(format: "%.1f", s.length)) sn)").foregroundStyle(.secondary)
-                    }
-                    .font(.system(size: 11).monospacedDigit())
-                }
-            }
+        let segs = model.selectedSegments(video: true).filter { !$0.removed }
+        let look = segs.first?.look ?? .none
+        let fadeIn = segs.first?.fadeIn ?? 0, fadeOut = segs.first?.fadeOut ?? 0
+        let maxFade = min(5, segs.map(\.length).min() ?? 5)
+        VStack(alignment: .leading, spacing: 12) {
+            PanelTitle(title: "Efekt", symbol: "wand.and.stars", tint: EdTheme.lane(ReplayEdit.video))
             HStack(spacing: 8) {
-                EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl (S)") { model.splitAtPlayhead() }
-                EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger,
-                             help: "Görüntüde: bu bölümü videodan çıkarır, yerinde boşluk kalır. Ayrılmış seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
-                Spacer(minLength: 0)
-                Button("Kaldır") { model.clearSelection() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
-                    .help("Seçimi kaldır (Esc)")
+                ForEach(ReplayLook.allCases) { l in
+                    Button { model.setLook(l) } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: l.symbol).font(.system(size: 17))
+                            Text(l.title).font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                        }
+                        .frame(width: 74, height: 56)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(look == l ? EdTheme.accent.opacity(0.3) : Color.white.opacity(0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(look == l ? EdTheme.accent : .clear, lineWidth: 1.5))
+                        .contentShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Text(model.audioSplit ? "Shift'e basılı tutarak başka katmanlardan da parça ya da alan ekleyebilirsiniz; değişiklik hepsine birden uygulanır."
-                                  : "Shift'e basılı tutarak başka parçalar da ekleyebilirsiniz. Ses ayarları videonun sesine (sistem + mikrofon) uygulanır.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            FadeSlider(title: "Siyahtan aç", value: fadeIn, maxValue: maxFade) { model.setFade(audio: false, fadeIn: $0, record: false) } began: { model.checkpoint() }
+            FadeSlider(title: "Siyaha kapat", value: fadeOut, maxValue: maxFade) { model.setFade(audio: false, fadeOut: $0, record: false) } began: { model.checkpoint() }
+            if look != .none || fadeIn > 0 || fadeOut > 0 {
+                EdToolButton(title: "Efekti kaldır", symbol: "xmark.circle", tint: EdTheme.danger) {
+                    model.setLook(.none)
+                    model.setFade(audio: false, fadeIn: 0, fadeOut: 0)
+                }
+            }
         }
+        .padding(16)
+        .frame(width: 360)
     }
 }
 
-struct AudioControls: View {
+/// Sound level of the selected parts (with the video's sound when it is not split off).
+struct VolumePanel: View {
     var model: ReplayEditorModel
-    @ViewState private var dragging = false
-
     var body: some View {
         let segs = model.selectedSegments(video: false)
         let gain = segs.first?.gain ?? 1
         let fadeIn = segs.first?.fadeIn ?? 0, fadeOut = segs.first?.fadeOut ?? 0
         let maxFade = min(5, segs.map(\.length).min() ?? 5)
-        EdCard(title: "Ses", symbol: "speaker.wave.2.fill", tint: EdTheme.lane(ReplayEdit.system)) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Ses seviyesi").font(.system(size: 12)).foregroundStyle(.secondary)
-                Spacer()
+                PanelTitle(title: "Ses seviyesi", symbol: "speaker.wave.2.fill", tint: EdTheme.lane(ReplayEdit.system))
                 Text(EdTheme.percent(gain)).font(.system(size: 20, weight: .bold).monospacedDigit())
                     .foregroundStyle(gain == 0 ? EdTheme.danger : gain > 1 ? .orange : .primary)
+                    .fixedSize()
             }
             Slider(value: Binding(get: { gain * 100 }, set: { model.setGain($0 / 100, record: false) }), in: 0...400, step: 5) { editing in
                 if editing { model.checkpoint() }
             }
             .tint(EdTheme.accent)
             HStack(spacing: 6) {
-                ForEach([0.0, 0.5, 1, 1.5, 2, 3], id: \.self) { v in
-                    Button {
-                        model.setGain(v)
-                    } label: {
-                        Text(v == 0 ? "Kapat" : EdTheme.percent(v))
+                ForEach([0.0, 0.5, 1, 1.5, 2], id: \.self) { v in
+                    Button { model.setGain(v) } label: {
+                        Text(v == 0 ? "Sessiz" : EdTheme.percent(v))
                             .font(.system(size: 11, weight: .semibold))
-                            .frame(maxWidth: .infinity).frame(height: 24)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(abs(gain - v) < 0.001 ? EdTheme.accent : Color.white.opacity(0.07)))
+                            .frame(maxWidth: .infinity).frame(height: 26)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(abs(gain - v) < 0.001 ? EdTheme.accent : Color.white.opacity(0.07)))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            Text("%100 olduğu gibi, altı kısar, üstü yükseltir (en çok %400). Değişikliği oynatırken hemen duyarsınız.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider().overlay(EdTheme.line)
             FadeSlider(title: "Yavaşça aç", value: fadeIn, maxValue: maxFade) { model.setFade(audio: true, fadeIn: $0, record: false) } began: { model.checkpoint() }
             FadeSlider(title: "Yavaşça kapat", value: fadeOut, maxValue: maxFade) { model.setFade(audio: true, fadeOut: $0, record: false) } began: { model.checkpoint() }
         }
-    }
-}
-
-struct VideoControls: View {
-    var model: ReplayEditorModel
-    var body: some View {
-        let segs = model.selectedSegments(video: true)
-        let look = segs.first?.look ?? .none
-        let allRemoved = !segs.isEmpty && segs.allSatisfy(\.removed)
-        let fadeIn = segs.first?.fadeIn ?? 0, fadeOut = segs.first?.fadeOut ?? 0
-        let maxFade = min(5, segs.map(\.length).min() ?? 5)
-        EdCard(title: "Görüntü", symbol: "film", tint: EdTheme.lane(ReplayEdit.video)) {
-            if allRemoved {
-                Label("Bu bölüm videodan çıkarıldı.", systemImage: "scissors").font(.system(size: 12)).foregroundStyle(EdTheme.danger)
-                EdToolButton(title: "Videoya geri ekle", symbol: "arrow.uturn.backward", help: "Bu bölümü sonuca geri koy") { model.setRemoved(false) }
-            } else {
-                Text("Efekt").font(.system(size: 12)).foregroundStyle(.secondary)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(ReplayLook.allCases) { l in
-                        Button { model.setLook(l) } label: {
-                            VStack(spacing: 6) {
-                                Image(systemName: l.symbol).font(.system(size: 18))
-                                Text(l.title).font(.system(size: 11, weight: .semibold))
-                            }
-                            .frame(maxWidth: .infinity).frame(height: 58)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(look == l ? EdTheme.accent.opacity(0.28) : Color.white.opacity(0.06)))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(look == l ? EdTheme.accent : .clear, lineWidth: 1.5))
-                            .contentShape(RoundedRectangle(cornerRadius: 10))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Divider().overlay(EdTheme.line)
-                FadeSlider(title: "Siyahtan aç", value: fadeIn, maxValue: maxFade) { model.setFade(audio: false, fadeIn: $0, record: false) } began: { model.checkpoint() }
-                FadeSlider(title: "Siyaha kapat", value: fadeOut, maxValue: maxFade) { model.setFade(audio: false, fadeOut: $0, record: false) } began: { model.checkpoint() }
-                Divider().overlay(EdTheme.line)
-                EdToolButton(title: "Videodan çıkar", symbol: "scissors", tint: EdTheme.danger,
-                             help: "Bu bölüm sonuçta olmaz (sesiyle birlikte)") { model.setRemoved(true) }
-            }
-        }
+        .padding(16)
+        .frame(width: 330)
     }
 }
 
@@ -649,77 +628,118 @@ struct FadeSlider: View {
     var set: (Double) -> Void
     var began: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
-                Spacer()
-                Text(EdTheme.seconds(value)).font(.system(size: 12, weight: .medium).monospacedDigit())
-            }
+        HStack(spacing: 10) {
+            Text(title).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 92, alignment: .leading)
             Slider(value: Binding(get: { min(value, max(0.1, maxValue)) }, set: set), in: 0...max(0.1, maxValue), step: 0.1) { editing in
                 if editing { began() }
             }
             .tint(EdTheme.accent)
+            Text(EdTheme.seconds(value)).font(.system(size: 11, weight: .medium).monospacedDigit()).frame(width: 44, alignment: .trailing)
         }
     }
 }
 
-/// Whole-layer volume (nothing selected).
-struct LaneLevels: View {
-    var model: ReplayEditorModel
+/// "?" in the time line bar: the shortcuts, out of the way until asked for.
+struct HelpButton: View {
+    @ViewState private var open = false
     var body: some View {
-        EdCard(title: "Katmanların sesi (tüm video)", symbol: "slider.horizontal.3", tint: EdTheme.accent) {
-            let lanes = model.lanesPresent.filter { $0 != ReplayEdit.video }
-            if lanes.isEmpty {
-                Text("Bu kayıtta ses yok.").font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            ForEach(lanes, id: \.self) { lane in
-                let muted = model.edit.laneMuted[lane]
-                let g = model.edit.laneGain[lane]
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 7) {
-                        Image(systemName: EdTheme.symbol(lane)).foregroundStyle(EdTheme.lane(lane)).frame(width: 16)
-                        Text(ReplayEditorModel.laneName(lane)).font(.system(size: 12, weight: .medium))
-                        Spacer()
-                        Text(muted ? "Kapalı" : EdTheme.percent(g)).font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(muted ? EdTheme.danger : .primary)
-                        Button { model.toggleLaneMute(lane) } label: {
-                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .frame(width: 26, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(muted ? EdTheme.danger.opacity(0.3) : Color.white.opacity(0.07)))
-                        }
-                        .buttonStyle(.plain)
-                        .help(muted ? "Bu katmanın sesini aç" : "Bu katmanı tamamen kapat")
-                    }
-                    Slider(value: Binding(get: { g * 100 }, set: { model.setLaneGain(lane, $0 / 100) }), in: 0...400, step: 5) { editing in
-                        if editing { model.checkpoint() }
-                    }
-                    .tint(EdTheme.lane(lane))
-                    .disabled(muted)
+        EdIconButton(symbol: "questionmark", size: 28, help: "Kısayollar") { open.toggle() }
+            .popover(isPresented: $open, arrowEdge: .top) {
+                VStack(alignment: .leading, spacing: 8) {
+                    tip("Sağ tık", "parçanın efekti ve ses seviyesi")
+                    tip("Tık / sürükle", "parça ya da alan seç (Shift: ekle)")
+                    tip("Üst cetvel", "oynatma çizgisini taşı")
+                    tip("S · ⌫ · M", "böl · sil · sessize al")
+                    tip("Boşluk", "oynat / duraklat")
+                    tip("Shift + kaydır", "ileri / geri")
+                    tip("Ctrl + kaydır", "yakınlaştır / uzaklaştır")
+                    tip("⌘Z · ⌘S", "geri al · dışa aktar")
                 }
+                .padding(16)
             }
+    }
+    private func tip(_ key: String, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Text(key).font(.system(size: 11.5, weight: .semibold)).frame(width: 104, alignment: .trailing)
+            Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 }
 
-struct HowTo: View {
-    var body: some View {
-        EdCard(title: "Nasıl düzenlenir?", symbol: "lightbulb.fill", tint: .yellow) {
-            VStack(alignment: .leading, spacing: 9) {
-                tip("cursorarrow.click", "Alttaki bir parçaya tıklayın: ayarları burada açılır. Oynatma çizgisini taşımak için üstteki zaman cetveline tıklayın.")
-                tip("arrow.left.and.right", "Video satırında sürükleyin: yalnızca o alanı seçersiniz.")
-                tip("rectangle.expand.vertical", "“Sesleri ayır” ile sistem sesi ve mikrofon ayrı satırlara açılır (ör. sadece mikrofonda 10–15. saniyeyi kısmak için).")
-                tip("trash", "Silinen bölümün yerinde boşluk kalır; ortasındaki düğmeye basınca sağdaki parçalar sola kayıp boşluğu kapatır.")
-                tip("scissors", "S: oynatma çizgisinden böl · ⌫: sil · M: sessize al · Boşluk: oynat")
-                tip("scroll", "Shift + kaydırma: zaman çizelgesinde ileri/geri · Ctrl + kaydırma: yakınlaştır/uzaklaştır")
-                tip("arrow.left.and.right.square", "Videonun iki ucundaki tutamakları sürükleyerek baştan ve sondan kırpın.")
+/// Catches right clicks (and Ctrl+click) over the time line: the click point in view coordinates (top left origin).
+struct RightClickCatcher: NSViewRepresentable {
+    var handler: (CGPoint, NSView) -> Void
+
+    final class CatcherView: NSView {
+        var handler: ((CGPoint, NSView) -> Void)?
+        private var monitor: Any?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] e in
+                guard let self, let w = self.window, e.window === w else { return e }
+                if e.type == .leftMouseDown && !e.modifierFlags.contains(.control) { return e }
+                let p = self.convert(e.locationInWindow, from: nil)
+                guard self.bounds.contains(p) else { return e }
+                let h = self.handler
+                DispatchQueue.main.async { h?(p, self) }
+                return nil
             }
         }
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
     }
-    private func tip(_ symbol: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16)
-            Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+    func makeNSView(context: Context) -> CatcherView {
+        let v = CatcherView()
+        v.handler = handler
+        return v
+    }
+    func updateNSView(_ v: CatcherView, context: Context) { v.handler = handler }
+}
+
+/// NSMenu items that run a closure.
+final class MenuAction: NSObject {
+    let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+    @objc func fire() { run() }
+    static func item(_ title: String, symbol: String? = nil, _ run: @escaping () -> Void) -> NSMenuItem {
+        let a = MenuAction(run)
+        let i = NSMenuItem(title: title, action: #selector(fire), keyEquivalent: "")
+        i.target = a
+        i.representedObject = a
+        if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return i
+    }
+}
+
+/// A small label on a part (its effect or its sound level); a click opens its panel.
+struct PartChip: View {
+    var text: String?
+    var symbol: String
+    var tint: Color = .white
+    var help: String
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 9.5, weight: .bold))
+                if let text { Text(text).font(.system(size: 10, weight: .bold)).lineLimit(1) }
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6).frame(height: 18)
+            .background(Capsule().fill(Color.black.opacity(hover ? 0.85 : 0.62)))
+            .overlay(Capsule().stroke(Color.white.opacity(hover ? 0.5 : 0.15), lineWidth: 1))
+            .contentShape(Capsule())
+            .fixedSize()
         }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
     }
 }
 
@@ -863,12 +883,9 @@ struct TimelinePanel: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl: seçili parçalar, seçim yoksa hepsi (S)") { model.splitAtPlayhead() }
-            EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger,
-                         help: "Görüntüde: bölümü videodan çıkarır, yerinde boşluk kalır. Ayrılmış seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
+            EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl (S)") { model.splitAtPlayhead() }
+            EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger, help: "Seçili parçayı sil (⌫)") { model.deleteSelection() }
                 .disabled(model.selection.isEmpty)
-            EdToolButton(title: "Sessize al", symbol: "speaker.slash.fill", help: "Seçili parçanın sesini kapat / aç (M)") { model.toggleMuteSelection() }
-                .disabled(!model.hasAudioSelection)
             if model.hasAudio {
                 EdToolButton(title: model.audioSplit ? "Sesleri birleştir" : "Sesleri ayır",
                              symbol: model.audioSplit ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
@@ -876,15 +893,14 @@ struct TimelinePanel: View {
                              help: model.audioSplit ? "Sistem sesi ve mikrofonu yeniden videonun içinde göster"
                                                     : "Sistem sesini ve mikrofonu ayrı satırlarda düzenle") { model.toggleAudioSplit() }
             }
-            Text(model.selection.isEmpty ? "Parçaya tıklayın ya da sürükleyerek alan seçin · Shift+kaydır: ileri/geri · Ctrl+kaydır: yakınlaştır" : "")
-                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 6)
+            Text("Sağ tık: efekt ve ses").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.leading, 6)
             Spacer(minLength: 8)
             Text("Sonuç \(ReplayFormat.clock(model.resultDuration))").font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .padding(.trailing, 8)
+                .foregroundStyle(.secondary).padding(.trailing, 6)
             EdIconButton(symbol: "minus.magnifyingglass", size: 28, help: "Uzaklaştır (Ctrl+kaydır)") { zoom = max(1, zoom / 1.5) }
-            Slider(value: $zoom, in: 1...maxZoom).frame(width: 130).tint(EdTheme.accent)
             EdIconButton(symbol: "plus.magnifyingglass", size: 28, help: "Yakınlaştır (Ctrl+kaydır)") { zoom = min(maxZoom, zoom * 1.5) }
-            EdToolButton(title: "Sığdır", symbol: "arrow.left.and.right", help: "Tüm videoyu göster") { zoom = 1 }
+            EdIconButton(symbol: "arrow.left.and.right", size: 28, help: "Tüm videoyu göster") { zoom = 1 }
+            HelpButton()
         }
         .padding(.horizontal, 14).frame(height: 48)
     }
@@ -970,6 +986,8 @@ struct TimelineTracks: View {
     /// The time line as it was when a drag began: trimming can close or open room, and the pointer must keep meaning
     /// the same moment while the drag lasts.
     @ViewState private var dragMap: ReplayTimelineMap?
+    /// The open small panel (effects / sound level) and where it points.
+    @ViewState private var panel: EdPanel?
 
     private var liveMap: ReplayTimelineMap { model.edit.timeline }
     private var map: ReplayTimelineMap { dragMap ?? liveMap }
@@ -1021,9 +1039,114 @@ struct TimelineTracks: View {
                         .position(x: (x0 + x1) / 2, y: layout.y(ReplayEdit.video) + layout.height(ReplayEdit.video) / 2)
                 }
             }
+            chips(edit: edit, map: tl)
             Playhead(model: model, width: w, height: layout.total)
                 .allowsHitTesting(false)
+            // Anchor of the small panel.
+            Color.clear.frame(width: 1, height: 1)
+                .popover(isPresented: Binding(get: { panel != nil }, set: { if !$0 { panel = nil } }), arrowEdge: .top) {
+                    switch panel?.kind {
+                    case .effects: EffectsPanel(model: model)
+                    case .volume: VolumePanel(model: model)
+                    case nil: EmptyView()
+                    }
+                }
+                .position(x: panel?.at.x ?? 0, y: panel?.at.y ?? 0)
+                .allowsHitTesting(false)
         }
+        .overlay(RightClickCatcher { p, view in rightClick(at: p, in: view) })
+    }
+
+    // MARK: Chips and right click
+
+    /// Effect / sound labels on the parts: they show what was done, and a click opens it to change or remove.
+    @ViewBuilder private func chips(edit: ReplayEdit, map: ReplayTimelineMap) -> some View {
+        let combined = layout.combinedSound
+        ForEach(layout.lanes, id: \.self) { lane in
+            let segs = edit.lanes[lane]
+            ForEach(segs.indices, id: \.self) { i in
+                let s = segs[i]
+                let x0 = x(s.start, map), x1 = x(s.end, map)
+                let wide = x1 - x0
+                let y0 = layout.y(lane) + 5
+                if wide > 34 && !(lane == ReplayEdit.video && s.removed) && !(lane != ReplayEdit.video && edit.isRemoved(at: (s.start + s.end) / 2)) {
+                    HStack(spacing: 4) {
+                        if lane == ReplayEdit.video && (s.look != .none || s.fadeIn > 0.01 || s.fadeOut > 0.01) {
+                            let label = s.look != .none ? s.look.title : "Geçiş"
+                            PartChip(text: wide > 120 ? label : nil, symbol: s.look != .none ? s.look.symbol : "circle.lefthalf.filled",
+                                     help: "Efekt: \(label) — değiştirmek ya da kaldırmak için tıklayın") {
+                                open(.effects, lane: lane, at: s, x: x0 + 10, y: y0 + 20)
+                            }
+                        }
+                        if let g = soundLevel(edit: edit, lane: lane, seg: s, combined: combined) {
+                            PartChip(text: wide > 90 ? (g <= 0.001 ? "Sessiz" : EdTheme.percent(g)) : nil,
+                                     symbol: g <= 0.001 ? "speaker.slash.fill" : g > 1 ? "speaker.wave.3.fill" : "speaker.wave.1.fill",
+                                     tint: g <= 0.001 ? EdTheme.danger : g > 1 ? .orange : .white,
+                                     help: "Ses seviyesi — değiştirmek için tıklayın") {
+                                open(.volume, lane: lane, at: s, x: x0 + 10, y: y0 + 20)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: max(0, wide - 12), alignment: .leading)
+                    .clipped()
+                    .offset(x: x0 + 6, y: y0)
+                }
+            }
+        }
+    }
+
+    /// The sound level a part shows a label for (nil: unchanged, 100 %).
+    private func soundLevel(edit: ReplayEdit, lane: Int, seg s: ReplaySegment, combined: Bool) -> Double? {
+        if lane != ReplayEdit.video {
+            let g = edit.laneMuted[lane] ? 0 : s.gain
+            return abs(g - 1) > 0.001 ? g : nil
+        }
+        guard combined, !s.removed else { return nil }
+        // Video row with its sound: the level of the sound under this part, when all of it is the same.
+        let under = model.lanesPresent.filter { $0 != ReplayEdit.video }.flatMap { l in
+            edit.lanes[l].filter { $0.end > s.start + 0.0005 && $0.start < s.end - 0.0005 }.map { edit.laneMuted[l] ? 0 : $0.gain }
+        }
+        guard let first = under.first, under.allSatisfy({ abs($0 - first) < 0.001 }), abs(first - 1) > 0.001 else { return nil }
+        return first
+    }
+
+    private func open(_ kind: EdPanelKind, lane: Int, at s: ReplaySegment, x px: Double, y py: Double) {
+        let mid = (s.start + s.end) / 2
+        if !model.selection.contains(where: { $0.lane == lane && $0.start <= mid && $0.end >= mid }) {
+            model.selectSegment(lane: lane, at: mid, additive: false)
+        }
+        panel = EdPanel(kind: kind, at: CGPoint(x: px, y: py))
+    }
+
+    /// Right click on a part: select it (unless it is already in the selection) and offer its settings.
+    private func rightClick(at p: CGPoint, in view: NSView) {
+        guard p.y > TimelineLayout.ruler, let lane = layout.lane(atY: p.y) else { return }
+        let tt = t(p.x)
+        let segs = model.edit.lanes[lane]
+        guard let i = model.edit.index(lane: lane, at: tt) else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        if lane == ReplayEdit.video && segs[i].removed {
+            model.selectSegment(lane: lane, at: tt, additive: false)
+            menu.addItem(MenuAction.item("Videoya geri ekle", symbol: "arrow.uturn.backward") { model.setRemoved(false) })
+            if model.openGaps.contains(i) {
+                menu.addItem(MenuAction.item("Boşluğu kapat", symbol: "arrow.left.to.line") { model.closeGap(index: i) })
+            }
+        } else {
+            if !model.selection.contains(where: { $0.lane == lane && $0.start <= tt && $0.end >= tt }) {
+                model.selectSegment(lane: lane, at: tt, additive: false)
+            }
+            let point = CGPoint(x: p.x, y: layout.y(lane) + 26)
+            if lane == ReplayEdit.video {
+                menu.addItem(MenuAction.item("Efektler…", symbol: "wand.and.stars") { panel = EdPanel(kind: .effects, at: point) })
+            }
+            if model.hasAudioSelection {
+                menu.addItem(MenuAction.item("Ses seviyesi…", symbol: "speaker.wave.2") { panel = EdPanel(kind: .volume, at: point) })
+            }
+            menu.addItem(.separator())
+            menu.addItem(MenuAction.item("Sil", symbol: "trash") { model.deleteSelection() })
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: p.x, y: p.y), in: view)
     }
 
     /// A split point or a trim handle under `x` on `lane`.
@@ -1240,16 +1363,6 @@ struct TimelineTracks: View {
                 px += 2
             }
             inner.fill(path, with: .color(EdTheme.lane(ReplayEdit.system).opacity(0.9)))
-            let present = [ReplayEdit.system, ReplayEdit.mic].filter { !waves[$0].isEmpty }
-            if r.width > 60, !present.isEmpty, present.allSatisfy({ lane in
-                edit.laneMuted[lane] || edit.lanes[lane].filter { $0.end > s.start && $0.start < s.end }.allSatisfy { $0.gain <= 0.001 }
-            }) {
-                badge(inner, text: r.width > 110 ? "Sessiz" : nil, symbol: "speaker.slash.fill",
-                      at: CGPoint(x: r.minX + 6, y: band.minY - 22), tint: EdTheme.danger)
-            }
-        }
-        if s.look != .none && r.width > 30 {
-            badge(inner, text: r.width > 110 ? s.look.title : nil, symbol: s.look.symbol, at: CGPoint(x: r.minX + 6, y: r.minY + 5))
         }
     }
 
@@ -1274,12 +1387,6 @@ struct TimelineTracks: View {
                 px += 2
             }
             inner.fill(path, with: .color(muted ? Color.white.opacity(0.18) : color.opacity(0.9)))
-        }
-        if muted && r.width > 30 {
-            badge(inner, text: r.width > 90 ? "Sessiz" : nil, symbol: "speaker.slash.fill", at: CGPoint(x: r.minX + 6, y: r.minY + 5), tint: EdTheme.danger)
-        } else if abs(s.gain - 1) > 0.001 && r.width > 30 {
-            badge(inner, text: EdTheme.percent(s.gain), symbol: s.gain > 1 ? "speaker.wave.3.fill" : "speaker.wave.1.fill",
-                  at: CGPoint(x: r.minX + 6, y: r.minY + 5), tint: s.gain > 1 ? .orange : .white)
         }
     }
 
