@@ -799,10 +799,13 @@ private struct ReplayBehaviorCard: View {
 private struct ReplayRecordingsCard: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var showAll = false
+    @ViewState private var selected: Set<String> = []
+    @ViewState private var confirmTrash = false
 
     var body: some View {
         let r = app.replay
         let list = r.recordings
+        let chosen = list.filter { selected.contains($0.id) }
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 CardHeader(title: "Kayıtlar", symbol: "film.stack", tint: .red,
@@ -813,12 +816,37 @@ private struct ReplayRecordingsCard: View {
                     } label: { Label("Klasörü aç", systemImage: "folder") }
                         .buttonStyle(.borderless)
                 }
+                if !chosen.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                        Text("\(String(chosen.count)) kayıt seçili · \(Fmt.bytes(Double(chosen.reduce(0) { $0 + $1.size })))")
+                            .font(.callout.weight(.medium))
+                        Spacer()
+                        Button(chosen.count == list.count ? "Seçimi kaldır" : "Tümünü seç") {
+                            selected = chosen.count == list.count ? [] : Set(list.map(\.id))
+                        }
+                        .buttonStyle(.borderless)
+                        if chosen.count < list.count {
+                            Button("Seçimi kaldır") { selected = [] }.buttonStyle(.borderless)
+                        }
+                        Button(role: .destructive) { confirmTrash = true } label: {
+                            Label("Çöp Kutusu'na taşı", systemImage: "trash")
+                        }
+                        .buttonStyle(.borderedProminent).tint(.red)
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
+                }
                 if list.isEmpty {
-                    Text("Kısayola bastığınızda alınan kayıtlar burada görünür. Bir kayda tıklayarak düzenleyiciyi açabilirsiniz.")
+                    Text("Kısayola bastığınızda alınan kayıtlar burada görünür. Bir kayda tıklayınca tam ekran oynatılır; düzenlemek için köşedeki makas düğmesini kullanın.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 280), spacing: 12)], spacing: 12) {
-                        ForEach(showAll ? list : Array(list.prefix(12))) { rec in RecordingTile(rec: rec) }
+                        ForEach(showAll ? list : Array(list.prefix(12))) { rec in
+                            RecordingTile(rec: rec, selected: selected.contains(rec.id), selecting: !chosen.isEmpty) {
+                                if selected.contains(rec.id) { selected.remove(rec.id) } else { selected.insert(rec.id) }
+                            }
+                        }
                     }
                     if list.count > 12 {
                         Button(showAll ? "Daha az göster" : "Tümünü göster (\(String(list.count)))") { showAll.toggle() }.buttonStyle(.link)
@@ -826,12 +854,25 @@ private struct ReplayRecordingsCard: View {
                 }
             }
         }
+        .onChange(of: list.map(\.id)) { _, ids in selected.formIntersection(ids) }
+        .confirmationDialog("\(String(chosen.count)) kayıt Çöp Kutusu'na taşınsın mı?", isPresented: $confirmTrash) {
+            Button("Çöp Kutusu'na taşı", role: .destructive) {
+                r.trash(chosen)
+                selected = []
+            }
+        } message: {
+            Text("Çöp Kutusu'ndan geri alabilirsiniz.")
+        }
     }
 }
 
 private struct RecordingTile: View {
     private var app: AppModel { AppModel.shared }
     var rec: ReplayRecording
+    var selected: Bool
+    /// Some recording is selected: the boxes stay visible on every tile.
+    var selecting: Bool
+    var toggle: () -> Void
     @ViewState private var thumb: NSImage?
     @ViewState private var duration: Double = 0
     @ViewState private var hover = false
@@ -839,7 +880,7 @@ private struct RecordingTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .bottomTrailing) {
+            ZStack {
                 Group {
                     if let thumb {
                         Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fill)
@@ -850,18 +891,53 @@ private struct RecordingTile: View {
                 .frame(height: 124)
                 .frame(maxWidth: .infinity)
                 .clipped()
+                if hover {
+                    Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.white)
+                        .frame(width: 50, height: 50)
+                        .background(Circle().fill(.black.opacity(0.55)))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.2))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
                 if duration > 0 {
                     Text(ReplayFormat.clock(duration)).font(.caption2.monospacedDigit().weight(.semibold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Capsule().fill(.black.opacity(0.65)))
                         .padding(6)
                 }
+            }
+            .overlay(alignment: .bottomLeading) {
                 if hover {
-                    Image(systemName: "scissors").font(.title2).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.black.opacity(0.35))
+                    Button { app.replay.open(rec) } label: {
+                        Label("Düzenle", systemImage: "scissors").font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8).frame(height: 24)
+                            .background(Capsule().fill(Color.accentColor))
+                            .foregroundStyle(.white)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(6)
+                    .help("Düzenleyicide aç")
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if hover || selecting || selected {
+                    Button(action: toggle) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(selected ? Color.accentColor : .white)
+                            .background(Circle().fill(.black.opacity(selected ? 0.0 : 0.35)).padding(1))
+                            .background(Circle().fill(selected ? Color.white : .clear).padding(3))
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(4)
+                    .help(selected ? "Seçimden çıkar" : "Seç (toplu silmek için)")
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: selected ? 3 : 0))
             .clipShape(RoundedRectangle(cornerRadius: 10))
             Text(rec.name).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
             HStack {
@@ -872,11 +948,12 @@ private struct RecordingTile: View {
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { app.replay.open(rec) }
-        .help("Düzenlemek için tıklayın")
+        .onTapGesture { ReplayPlayerWindow.open(rec) { app.replay.open(rec) } }
+        .help("İzlemek için tıklayın")
         .contextMenu {
+            Button("İzle") { ReplayPlayerWindow.open(rec) { app.replay.open(rec) } }
             Button("Düzenle") { app.replay.open(rec) }
-            Button("Oynat") { NSWorkspace.shared.open(rec.url) }
+            Button(selected ? "Seçimden çıkar" : "Seç") { toggle() }
             Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([rec.url]) }
             Divider()
             Button("Çöp Kutusu'na taşı", role: .destructive) { confirmTrash = true }

@@ -158,6 +158,19 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (`ReplayPreviewFX`) and a Core Image video composition, both reading a locked copy of the edit; export uses the same
   `ReplayEdit` via `ReplayGains.edit` and `ReplayVideoFX`. The editor is opened through LaunchServices
   (`openApplication`, new instance) so it comes to the front; a plain child process stayed behind other windows.
+- Editor 1.4: one "Video" row by default (picture + its sound as a strip; picture edits/cuts apply to the sound too,
+  `audioSelections`), "Sesleri ayır" shows system/mic rows. Delete leaves an empty gap (removed segment) with a button
+  that closes it (`collapsed`): the time line is drawn through `ReplayTimelineMap` (closed gaps take no room); drags use
+  the map frozen at drag start. Gaps are never in the result either way. Only the ruler moves the playhead; Shift+scroll
+  pans, Ctrl/⌘+scroll zooms (`ScrollCatcher`, local scroll monitor). Red "Çık" closes the window at once.
+  `WatchtowerReplay --edit-snapshot <clip> <folder>` renders the window to PNGs through split → delete → split sound →
+  close gap (look check without screen recording permission).
+- The "clip saved" notice is our own panel (HUD), not a system notification: "Düzenle" + "QuickCut" (keep the last
+  1/3/5/10/… minutes shorter than the clip; `ReplayQuickCut`: passthrough from the key frame at or before the cut,
+  re-encode fallback; the original goes to the Trash). The Replay bundle has its own icon (`Resources/ReplayIcon.icns`,
+  `scripts/make-replay-icon.swift`) so Cmd+Tab tells the editor apart from Watchtower.
+- Kayıtlar: click plays full screen in Watchtower (`ReplayPlayerWindow`, Esc closes), the scissors button edits, the
+  top-right boxes select for bulk Trash.
 - `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
   live denoiser (cost) → censor (a real on-screen window by folder; the overlay with made-up window lists: covers,
   Cmd+Tab switcher, a window in front; cost) → voice isolation on synthetic data. Measure costs with

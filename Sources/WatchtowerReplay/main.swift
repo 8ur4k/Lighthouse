@@ -14,6 +14,9 @@ if args.contains("--selftest") {
 if let i = args.firstIndex(of: "--censor-check"), i + 1 < args.count {
     CensorCheck.run(report: args[i + 1])
 }
+if let i = args.firstIndex(of: "--edit-snapshot"), i + 2 < args.count {
+    EditorProcess.snapshot(URL(fileURLWithPath: args[i + 1]), folder: URL(fileURLWithPath: args[i + 2]))
+}
 // Editor only (its own process: opened from the notification, the menu or Watchtower).
 if let i = args.firstIndex(of: "--edit"), i + 1 < args.count {
     EditorProcess.run(URL(fileURLWithPath: args[i + 1]))
@@ -90,6 +93,15 @@ enum EditorProcess {
         winItem.submenu = win
         main.addItem(winItem)
         return main
+    }
+
+    static func snapshot(_ url: URL, folder: URL) -> Never {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        DispatchQueue.main.async { MainActor.assumeIsolated { ReplayEditorWindows.snapshotDemo(url, folder: folder) } }
+        app.run()
+        exit(0)
     }
 
     static func run(_ url: URL) -> Never {

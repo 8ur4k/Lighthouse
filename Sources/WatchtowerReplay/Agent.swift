@@ -510,8 +510,9 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             log("kaydedildi: \(url.lastPathComponent) \(Int(seconds)) sn")
             ReplayLibrary.notifyChanged()
             if config.notify {
-                notify(title: "Kayıt alındı", body: "Son \(ReplayFormat.duration(Int(seconds.rounded()))) kaydedildi (\(Fmt.bytes(size))). Düzenlemek için tıklayın.",
-                       clip: url)
+                // Our own panel (not a system notification): it carries "Düzenle" and the QuickCut choices.
+                showHUD(title: "Kayıt alındı", body: "Son \(ReplayFormat.duration(Int(seconds.rounded()))) kaydedildi (\(Fmt.bytes(size))).",
+                        clip: url, seconds: seconds)
             }
         case .failure(let e):
             log("kaydedilemedi: \(e)")
@@ -570,11 +571,41 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         completionHandler()
     }
 
-    private func showHUD(title: String, body: String, clip: URL?) {
+    /// QuickCut from the notice: keeps the last `minutes` of the clip (in place; the original goes to the Trash).
+    private func quickCut(_ clip: URL, minutes: Int) {
+        showHUD(title: "QuickCut", body: "Son \(String(minutes)) dakika ayrılıyor…", clip: nil, busy: true)
+        Task.detached(priority: .userInitiated) {
+            let result: Result<URL, Error>
+            do { result = .success(try await ReplayQuickCut.run(url: clip, minutes: minutes)) } catch { result = .failure(error) }
+            await MainActor.run {
+                let agent = ReplayAgent.shared
+                switch result {
+                case .success(let u):
+                    log("quickcut: \(u.lastPathComponent) son \(minutes) dk")
+                    let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+                    agent.showHUD(title: "QuickCut hazır", body: "Kaydın son \(String(minutes)) dakikası kaldı (\(Fmt.bytes(size))). Önceki hali Çöp Kutusu'nda.",
+                                  clip: u, seconds: Double(minutes * 60))
+                case .failure(let e):
+                    log("quickcut başarısız: \(e)")
+                    agent.showHUD(title: "QuickCut yapılamadı", body: e.localizedDescription, clip: nil)
+                }
+            }
+        }
+    }
+
+    private var hudTimer: Timer?
+
+    private func showHUD(title: String, body: String, clip: URL?, seconds: Double = 0, busy: Bool = false) {
         hud?.close()
-        let view = HUDView(title: title, message: body, clip: clip) { [weak self] in self?.hud?.close(); self?.hud = nil }
+        hudTimer?.invalidate()
+        let view = HUDView(title: title, message: body, clip: clip, seconds: seconds, busy: busy,
+                           close: { [weak self] in self?.hud?.close(); self?.hud = nil },
+                           quickCut: { [weak self] minutes in
+                               guard let self, let clip else { return }
+                               self.quickCut(clip, minutes: minutes)
+                           })
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 360, height: 84)
+        host.frame = NSRect(x: 0, y: 0, width: HUDView.width, height: HUDView.height)
         let panel = NSPanel(contentRect: host.frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.contentView = host
         panel.isFloatingPanel = true
@@ -585,12 +616,27 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         if let screen = NSScreen.main {
             let f = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: f.maxX - 376, y: f.maxY - 100))
+            panel.setFrameOrigin(NSPoint(x: f.maxX - HUDView.width - 16, y: f.maxY - HUDView.height - 16))
         }
         panel.orderFrontRegardless()
         hud = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self, weak panel] in
-            if let panel, self?.hud === panel { panel.close(); self?.hud = nil }
+        if busy { return }   // stays until the result replaces it
+        scheduleHUDClose(panel, after: clip != nil ? 10 : 6)
+    }
+
+    /// Closes the panel after a while, but not while the pointer is on it (a default-mode timer also waits while
+    /// the QuickCut menu is open).
+    private func scheduleHUDClose(_ panel: NSPanel, after seconds: Double) {
+        hudTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self, weak panel] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel, self.hud === panel else { return }
+                if panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
+                    self.scheduleHUDClose(panel, after: 2)
+                } else {
+                    panel.close()
+                    self.hud = nil
+                }
+            }
         }
     }
 
@@ -812,27 +858,58 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
 }
 
 struct HUDView: View {
+    static let width: CGFloat = 430
+    static let height: CGFloat = 92
     var title: String
     var message: String
     var clip: URL?
+    var seconds: Double = 0
+    var busy = false
     var close: () -> Void
+    var quickCut: (Int) -> Void = { _ in }
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: clip != nil ? "checkmark.circle.fill" : "record.circle").font(.title).foregroundStyle(clip != nil ? .green : .red)
+            if busy {
+                ProgressView().controlSize(.small).frame(width: 28)
+            } else {
+                Image(systemName: clip != nil ? "checkmark.circle.fill" : "record.circle").font(.title).foregroundStyle(clip != nil ? .green : .red)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
-                Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
             if let clip {
-                Button("Düzenle") {
-                    close()
-                    ReplayEditorLauncher.open(helper: Bundle.main.executableURL, clip)
+                HStack(spacing: 6) {
+                    Button("Düzenle") {
+                        close()
+                        ReplayEditorLauncher.open(helper: Bundle.main.executableURL, clip)
+                    }
+                    let choices = ReplayQuickCut.choices(forSeconds: seconds)
+                    if !choices.isEmpty {
+                        Menu {
+                            Section("Yalnızca son … kalsın") {
+                                ForEach(choices, id: \.self) { m in
+                                    Button("Son \(String(m)) dakika") { quickCut(m) }
+                                }
+                            }
+                        } label: {
+                            Label("QuickCut", systemImage: "scissors")
+                        }
+                        .menuStyle(.button)
+                        .fixedSize()
+                        .help("Kaydın yalnızca son birkaç dakikasını sakla")
+                    }
                 }
             }
+            Button { close() } label: {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Kapat")
         }
         .padding(14)
-        .frame(width: 360, height: 84)
+        .frame(width: Self.width, height: Self.height)
         .background(RoundedRectangle(cornerRadius: 14).fill(.regularMaterial))
         .preferredColorScheme(.dark)
     }

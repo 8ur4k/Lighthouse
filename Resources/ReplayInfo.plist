@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>WatchtowerReplay</string>
 	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
+	<string>ReplayIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.watchtower.replay</string>
 	<key>CFBundleInfoDictionaryVersion</key>

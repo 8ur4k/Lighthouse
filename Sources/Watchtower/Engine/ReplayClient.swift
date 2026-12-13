@@ -332,6 +332,16 @@ final class ReplayClient {
         ReplayEditorLauncher.open(r.url, helper: bundledServiceURL.appendingPathComponent("Contents/MacOS/WatchtowerReplay"))
     }
 
+    /// Several recordings to the Trash at once (the list is reloaded once).
+    func trash(_ list: [ReplayRecording]) {
+        var failed: [String] = []
+        for r in list {
+            do { try FileManager.default.trashItem(at: r.url, resultingItemURL: nil) } catch { failed.append(r.name) }
+        }
+        ReplayLibrary.notifyChanged()
+        if !failed.isEmpty { actionError = "Çöp Kutusu'na taşınamadı: \(failed.joined(separator: ", "))" }
+    }
+
     func trash(_ r: ReplayRecording) {
         do {
             try ReplayLibrary.moveToTrash(r.url)

@@ -103,6 +103,9 @@ public struct ReplaySegment: Codable, Hashable, Sendable {
     public var look: ReplayLook = .none
     /// Picture only: this stretch is cut out of the result (all layers).
     public var removed = false
+    /// Picture only, for a removed part: its gap is closed on the editor's time line (the parts after it moved left).
+    /// Only the time line looks different: a removed part is never in the result either way.
+    public var collapsed = false
     public init(start: Double, end: Double) {
         self.start = start
         self.end = end
@@ -110,7 +113,7 @@ public struct ReplaySegment: Codable, Hashable, Sendable {
     public var length: Double { end - start }
     /// Same settings (ignoring where it is).
     public func sameLook(as o: ReplaySegment) -> Bool {
-        gain == o.gain && fadeIn == o.fadeIn && fadeOut == o.fadeOut && look == o.look && removed == o.removed
+        gain == o.gain && fadeIn == o.fadeIn && fadeOut == o.fadeOut && look == o.look && removed == o.removed && collapsed == o.collapsed
     }
     /// The envelope at `t` (gain × fades), sound or picture brightness.
     func level(at t: Double, gainOf: Bool) -> Double {
@@ -168,6 +171,9 @@ public struct ReplayEdit: Codable, Hashable, Sendable {
     public var trimStart: Double { lanes[Self.video].first(where: { !$0.removed })?.start ?? 0 }
     public var trimEnd: Double { lanes[Self.video].last(where: { !$0.removed })?.end ?? duration }
 
+    /// Where each part sits on the editor's time line (closed gaps take no room).
+    public var timeline: ReplayTimelineMap { ReplayTimelineMap(self) }
+
     public func isRemoved(at t: Double) -> Bool {
         guard let i = index(lane: Self.video, at: t) else { return false }
         return lanes[Self.video][i].removed
@@ -206,6 +212,48 @@ public struct ReplayEdit: Codable, Hashable, Sendable {
         guard let i = index(lane: Self.video, at: t) else { return (.none, 0) }
         let s = lanes[Self.video][i]
         return (s.look, 1 - s.level(at: t, gainOf: false))
+    }
+}
+
+/// Source time ⇄ editor time line position. A closed gap (a removed picture part marked `collapsed`) takes no room:
+/// everything after it sits that much further left.
+public struct ReplayTimelineMap: Equatable, Sendable {
+    /// Source ranges that take room, in order, with where each starts on the time line.
+    public private(set) var parts: [(start: Double, end: Double, at: Double)] = []
+    public private(set) var length: Double = 0
+
+    public init(_ e: ReplayEdit) {
+        var at = 0.0
+        var cursor = 0.0
+        for s in e.lanes[ReplayEdit.video] where s.removed && s.collapsed && s.length > 0 {
+            if s.start > cursor { parts.append((cursor, s.start, at)); at += s.start - cursor }
+            cursor = max(cursor, s.end)
+        }
+        if e.duration > cursor { parts.append((cursor, e.duration, at)); at += e.duration - cursor }
+        length = at
+    }
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.length == b.length && a.parts.count == b.parts.count
+            && zip(a.parts, b.parts).allSatisfy { $0.start == $1.start && $0.end == $1.end && $0.at == $1.at }
+    }
+
+    /// Position of source time `t` (inside a closed gap: where the gap was closed).
+    public func position(_ t: Double) -> Double {
+        for p in parts {
+            if t < p.start { return p.at }
+            if t <= p.end { return p.at + t - p.start }
+        }
+        return length
+    }
+
+    /// Source time at time line position `x` (a closed gap's point belongs to the part after it).
+    public func time(_ x: Double) -> Double {
+        guard let last = parts.last else { return 0 }
+        for p in parts where x < p.at + (p.end - p.start) {
+            return p.start + max(0, x - p.at)
+        }
+        return last.end
     }
 }
 

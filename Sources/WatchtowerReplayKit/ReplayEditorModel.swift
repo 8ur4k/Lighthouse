@@ -34,6 +34,9 @@ public final class ReplayEditorModel {
     // Edits
     public private(set) var edit = ReplayEdit(duration: 0)
     public var selection: [ReplaySelection] = []
+    /// The sound layers are shown under the picture as their own rows (system sound, microphone). Off (the default):
+    /// one row, the video with its sound; what is done to the picture is done to its sound too.
+    public var audioSplit = false
 
     // Playback
     public var currentTime: Double = 0
@@ -79,11 +82,30 @@ public final class ReplayEditorModel {
     public var name: String { url.deletingPathExtension().lastPathComponent }
 
     /// Layers present in this file, top to bottom.
-    public var lanesShown: [Int] {
+    public var lanesPresent: [Int] {
         var l = [ReplayEdit.video]
         if hasSystem { l.append(ReplayEdit.system) }
         if hasMic { l.append(ReplayEdit.mic) }
         return l
+    }
+
+    /// Rows on the time line: just the video until the sound is split off.
+    public var lanesShown: [Int] { audioSplit ? lanesPresent : [ReplayEdit.video] }
+
+    public var hasAudio: Bool { hasSystem || hasMic }
+
+    /// Shows the sound layers as their own rows, or folds them back into the video row.
+    public func toggleAudioSplit() {
+        audioSplit.toggle()
+        if !audioSplit { selection.removeAll { $0.lane != ReplayEdit.video } }
+    }
+
+    /// Sound stretches a change applies to: the selected sound parts, or (sound not split off) the sound under the
+    /// selected picture parts.
+    public var audioSelections: [ReplaySelection] {
+        if audioSplit { return selection.filter { $0.lane != ReplayEdit.video } }
+        let lanes = lanesPresent.filter { $0 != ReplayEdit.video }
+        return selection.filter { $0.lane == ReplayEdit.video }.flatMap { s in lanes.map { ReplaySelection(lane: $0, start: s.start, end: s.end) } }
     }
 
     public static func laneName(_ lane: Int) -> String {
@@ -350,13 +372,13 @@ public final class ReplayEditorModel {
     public func clearSelection() { selection = [] }
 
     public var selectedLanes: Set<Int> { Set(selection.map(\.lane)) }
-    public var hasAudioSelection: Bool { selection.contains { $0.lane != ReplayEdit.video } }
+    public var hasAudioSelection: Bool { !audioSelections.isEmpty }
     public var hasVideoSelection: Bool { selection.contains { $0.lane == ReplayEdit.video } }
 
     /// Segments touched by the selection (the first one stands for all in the settings panel).
     public func selectedSegments(video: Bool) -> [ReplaySegment] {
         var out: [ReplaySegment] = []
-        for sel in selection where (sel.lane == ReplayEdit.video) == video {
+        for sel in (video ? selection.filter { $0.lane == ReplayEdit.video } : audioSelections) {
             for s in edit.lanes[sel.lane] where s.end > sel.start + 0.0005 && s.start < sel.end - 0.0005 { out.append(s) }
         }
         return out
@@ -386,7 +408,9 @@ public final class ReplayEditorModel {
     public func splitAtPlayhead() {
         let t = currentTime
         var lanes = selectedLanes.filter { lane in selection.contains { $0.lane == lane && t > $0.start && t < $0.end } }
-        if lanes.isEmpty { lanes = Set(lanesShown) }
+        if lanes.isEmpty { lanes = Set(lanesPresent) }
+        // One row (sound not split off): the sound is cut together with the picture.
+        if !audioSplit && lanes.contains(ReplayEdit.video) { lanes.formUnion(lanesPresent) }
         var e = edit
         for lane in lanes { Self.split(&e, lane: lane, at: t) }
         guard e != edit else { return }
@@ -398,7 +422,7 @@ public final class ReplayEditorModel {
     /// Applies `change` to every segment inside the selection, splitting at the selection's edges first.
     public func apply(audio: Bool, record: Bool = true, _ change: (inout ReplaySegment) -> Void) {
         var e = edit
-        for sel in selection where (sel.lane != ReplayEdit.video) == audio {
+        for sel in (audio ? audioSelections : selection.filter { $0.lane == ReplayEdit.video }) {
             Self.split(&e, lane: sel.lane, at: sel.start)
             Self.split(&e, lane: sel.lane, at: sel.end)
             for i in e.lanes[sel.lane].indices {
@@ -428,20 +452,25 @@ public final class ReplayEditorModel {
     }
 
     public func setRemoved(_ removed: Bool) {
-        apply(audio: false) { $0.removed = removed }
+        apply(audio: false) { s in
+            s.removed = removed
+            if !removed { s.collapsed = false }
+        }
         if removed, edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
             seek(next.lowerBound)
         }
     }
 
-    /// "Delete": a picture part is cut out of the video (with its sound), a sound part is muted.
+    /// "Delete": a picture part is cut out of the video (with its sound) and leaves an empty gap; a sound part (sound
+    /// split off) is muted.
     public func deleteSelection() {
         guard !selection.isEmpty else { return }
         checkpoint()
         let before = edit
-        apply(audio: true, record: false) { $0.gain = 0 }
+        if audioSplit { apply(audio: true, record: false) { $0.gain = 0 } }
         apply(audio: false, record: false) { $0.removed = true }
         if edit == before { undoStack.removeLast(); canUndo = !undoStack.isEmpty }
+        if selection.contains(where: { $0.lane == ReplayEdit.video }) { selection = [] }
         if edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
             seek(next.lowerBound)
         }
@@ -453,6 +482,28 @@ public final class ReplayEditorModel {
         guard !segs.isEmpty else { return }
         let allMuted = segs.allSatisfy { $0.gain == 0 }
         setGain(allMuted ? 1 : 0)
+    }
+
+    /// Closes the gap left by removed picture part `index`: everything after it moves left on the time line (a gap
+    /// at the very start brings the video to the start).
+    public func closeGap(index: Int) {
+        var e = edit
+        let segs = e.lanes[ReplayEdit.video]
+        guard segs.indices.contains(index), segs[index].removed, !segs[index].collapsed else { return }
+        e.lanes[ReplayEdit.video][index].collapsed = true
+        checkpoint()
+        commit(e)
+        selection.removeAll { $0.lane == ReplayEdit.video && $0.start >= segs[index].start - 0.0005 && $0.end <= segs[index].end + 0.0005 }
+        if edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
+            seek(next.lowerBound)
+        }
+    }
+
+    /// Removed picture parts that still leave a gap (not the one after the end: nothing follows it).
+    public var openGaps: [Int] {
+        let segs = edit.lanes[ReplayEdit.video]
+        guard let lastKept = segs.lastIndex(where: { !$0.removed }) else { return [] }
+        return segs.indices.filter { $0 < lastKept && segs[$0].removed && !segs[$0].collapsed }
     }
 
     /// Moves the split point between segment `index - 1` and `index` of `lane`.
@@ -481,6 +532,8 @@ public final class ReplayEditorModel {
         var e = edit
         let end = e.trimEnd
         let nt = min(max(0, t), end - 0.2)
+        // A closed gap at the start stays closed (the video keeps starting at the left edge).
+        let leadingClosed = e.lanes[ReplayEdit.video].first.map { $0.removed && $0.collapsed } ?? false
         var segs = e.lanes[ReplayEdit.video].filter { $0.end > nt + 0.0005 }
         if var first = segs.first, first.start < nt {
             first.start = nt
@@ -491,6 +544,7 @@ public final class ReplayEditorModel {
         if nt > 0.0005 {
             var cut = ReplaySegment(start: 0, end: nt)
             cut.removed = true
+            cut.collapsed = leadingClosed
             segs.insert(cut, at: 0)
         }
         e.lanes[ReplayEdit.video] = Self.mergeRemoved(segs)
@@ -525,6 +579,7 @@ public final class ReplayEditorModel {
         for s in segs {
             if let last = out.last, last.removed && s.removed {
                 out[out.count - 1].end = s.end
+                out[out.count - 1].collapsed = last.collapsed && s.collapsed
             } else {
                 out.append(s)
             }
