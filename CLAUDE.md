@@ -180,6 +180,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (`ReplayEditorModel.preparing`). QuickCut chosen while writing cancels the write and restarts it with only the last
   pieces (`ReplayAgent.tail`, ~N min + ≤4 s); after it is done, `ReplayQuickCut.run` cuts the file. A cancelled
   AVAssetWriter leaves a `.sb-…` scratch file a moment later: cleaned up 3 s after. `--hud-snapshot <folder>` renders the notice.
+  The notice (`ReplayAgent.hudView`) must hold its `ClipJob` strongly: once saved nothing else does (1.4.3 held it weakly:
+  QuickCut vanished and Düzenle did nothing when the clip became ready; selftest "Hazır bildirimde…").
 - Kayıtlar: click plays full screen in Watchtower (`ReplayPlayerWindow`, Esc closes), the scissors button edits, the
   top-right boxes select for bulk Trash.
 - `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
