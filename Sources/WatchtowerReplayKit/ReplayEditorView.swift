@@ -119,7 +119,9 @@ public enum ReplayEditorWindows {
             try? await Task.sleep(for: .milliseconds(600))
             shot("4-bosluk-kapandi")
             m.selectSegment(lane: ReplayEdit.video, at: d * 0.15, additive: false)
-            for (name, view) in [("5-efekt-paneli", AnyView(EffectsPanel(model: m))), ("6-ses-paneli", AnyView(VolumePanel(model: m)))] {
+            for (name, view) in [("5-efekt-paneli", AnyView(EffectsPanel(model: m))), ("6-ses-paneli", AnyView(VolumePanel(model: m))),
+                                ("7-sag-tik", AnyView(PartMenu(model: m, lane: ReplayEdit.video, gap: nil, open: { _ in }, close: {}))),
+                                ("8-sag-tik-bosluk", AnyView(PartMenu(model: m, lane: ReplayEdit.video, gap: m.edit.lanes[ReplayEdit.video].firstIndex(where: \.removed), open: { _ in }, close: {})))] {
                 let host = NSHostingView(rootView: view.background(EdTheme.panel).preferredColorScheme(.dark))
                 host.appearance = NSAppearance(named: .darkAqua)
                 host.frame = NSRect(origin: .zero, size: host.fittingSize)
@@ -523,7 +525,11 @@ struct TransportBar: View {
 // MARK: Small panels (right click / chips on the parts)
 
 /// What a small panel edits: the selected parts.
-enum EdPanelKind: Equatable { case effects, volume }
+enum EdPanelKind: Equatable {
+    case effects, volume
+    /// The right-click menu of a part (`gap`: the index of a deleted part's gap).
+    case menu(lane: Int, gap: Int?)
+}
 
 struct EdPanel: Equatable {
     var kind: EdPanelKind
@@ -701,18 +707,79 @@ struct RightClickCatcher: NSViewRepresentable {
     func updateNSView(_ v: CatcherView, context: Context) { v.handler = handler }
 }
 
-/// NSMenu items that run a closure.
-final class MenuAction: NSObject {
-    let run: () -> Void
-    init(_ run: @escaping () -> Void) { self.run = run }
-    @objc func fire() { run() }
-    static func item(_ title: String, symbol: String? = nil, _ run: @escaping () -> Void) -> NSMenuItem {
-        let a = MenuAction(run)
-        let i = NSMenuItem(title: title, action: #selector(fire), keyEquivalent: "")
-        i.target = a
-        i.representedObject = a
-        if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        return i
+/// The right-click menu: our own look (coloured icons, delete in red) instead of the system menu.
+struct PartMenu: View {
+    var model: ReplayEditorModel
+    var lane: Int
+    var gap: Int?
+    /// Opens another panel in the same place.
+    var open: (EdPanelKind) -> Void
+    var close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let gap {
+                row("Videoya geri ekle", "Silinen bölüm geri gelir", "arrow.uturn.backward", EdTheme.accent) {
+                    close(); model.setRemoved(false)
+                }
+                if model.openGaps.contains(gap) {
+                    row("Boşluğu kapat", "Sağdaki parçalar sola kayar", "arrow.left.to.line", EdTheme.lane(ReplayEdit.system)) {
+                        close(); model.closeGap(index: gap)
+                    }
+                }
+            } else {
+                if lane == ReplayEdit.video {
+                    row("Efektler", "Bulanıklaştır, karart, pikselle…", "wand.and.stars", EdTheme.lane(ReplayEdit.video)) { open(.effects) }
+                }
+                if model.hasAudioSelection {
+                    row("Ses seviyesi", "Kıs, yükselt ya da sessize al", "speaker.wave.2.fill", EdTheme.lane(ReplayEdit.system)) { open(.volume) }
+                }
+                Divider().overlay(EdTheme.line).padding(.vertical, 4).padding(.horizontal, 8)
+                row("Sil", lane == ReplayEdit.video ? "Yerinde boşluk kalır" : "Bu bölüm sessize alınır", "trash.fill", EdTheme.danger, danger: true) {
+                    close(); model.deleteSelection()
+                }
+            }
+        }
+        .padding(6)
+        .frame(width: 250)
+    }
+
+    private func row(_ title: String, _ detail: String, _ symbol: String, _ tint: Color, danger: Bool = false,
+                     _ action: @escaping () -> Void) -> some View {
+        MenuRow(title: title, detail: detail, symbol: symbol, tint: tint, danger: danger, action: action)
+    }
+}
+
+struct MenuRow: View {
+    var title: String
+    var detail: String
+    var symbol: String
+    var tint: Color
+    var danger = false
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(tint.gradient))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(danger ? EdTheme.danger : .primary)
+                    Text(detail).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if !danger { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.tertiary) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 9).fill(hover ? (danger ? EdTheme.danger.opacity(0.16) : Color.white.opacity(0.08)) : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
 
@@ -1048,6 +1115,10 @@ struct TimelineTracks: View {
                     switch panel?.kind {
                     case .effects: EffectsPanel(model: model)
                     case .volume: VolumePanel(model: model)
+                    case .menu(let lane, let gap):
+                        PartMenu(model: model, lane: lane, gap: gap,
+                                 open: { kind in if let at = panel?.at { panel = EdPanel(kind: kind, at: at) } },
+                                 close: { panel = nil })
                     case nil: EmptyView()
                     }
                 }
@@ -1118,35 +1189,17 @@ struct TimelineTracks: View {
         panel = EdPanel(kind: kind, at: CGPoint(x: px, y: py))
     }
 
-    /// Right click on a part: select it (unless it is already in the selection) and offer its settings.
+    /// Right click on a part: select it (unless it is already in the selection) and show our menu there.
     private func rightClick(at p: CGPoint, in view: NSView) {
         guard p.y > TimelineLayout.ruler, let lane = layout.lane(atY: p.y) else { return }
         let tt = t(p.x)
         let segs = model.edit.lanes[lane]
         guard let i = model.edit.index(lane: lane, at: tt) else { return }
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        if lane == ReplayEdit.video && segs[i].removed {
+        let gap = lane == ReplayEdit.video && segs[i].removed ? i : nil
+        if gap != nil || !model.selection.contains(where: { $0.lane == lane && $0.start <= tt && $0.end >= tt }) {
             model.selectSegment(lane: lane, at: tt, additive: false)
-            menu.addItem(MenuAction.item("Videoya geri ekle", symbol: "arrow.uturn.backward") { model.setRemoved(false) })
-            if model.openGaps.contains(i) {
-                menu.addItem(MenuAction.item("Boşluğu kapat", symbol: "arrow.left.to.line") { model.closeGap(index: i) })
-            }
-        } else {
-            if !model.selection.contains(where: { $0.lane == lane && $0.start <= tt && $0.end >= tt }) {
-                model.selectSegment(lane: lane, at: tt, additive: false)
-            }
-            let point = CGPoint(x: p.x, y: layout.y(lane) + 26)
-            if lane == ReplayEdit.video {
-                menu.addItem(MenuAction.item("Efektler…", symbol: "wand.and.stars") { panel = EdPanel(kind: .effects, at: point) })
-            }
-            if model.hasAudioSelection {
-                menu.addItem(MenuAction.item("Ses seviyesi…", symbol: "speaker.wave.2") { panel = EdPanel(kind: .volume, at: point) })
-            }
-            menu.addItem(.separator())
-            menu.addItem(MenuAction.item("Sil", symbol: "trash") { model.deleteSelection() })
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: p.x, y: p.y), in: view)
+        panel = EdPanel(kind: .menu(lane: lane, gap: gap), at: CGPoint(x: p.x, y: p.y))
     }
 
     /// A split point or a trim handle under `x` on `lane`.

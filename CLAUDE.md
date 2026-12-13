@@ -164,7 +164,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   the map frozen at drag start. Gaps are never in the result either way. Only the ruler moves the playhead; Shift+scroll
   pans, Ctrl/⌘+scroll zooms (`ScrollCatcher`, local scroll monitor). Red "Çık" closes the window at once.
 - Editor 1.4.1: no side panel (it was clutter). Settings live in small popovers: right click on a part (`RightClickCatcher`
-  → NSMenu "Efektler…" / "Ses seviyesi…" / Sil; on a gap "Videoya geri ekle" / "Boşluğu kapat") and clickable chips
+  → our own `PartMenu` popover (coloured icons, Sil in red; not NSMenu): Efektler / Ses seviyesi / Sil; on a gap
+  "Videoya geri ekle" / "Boşluğu kapat") and clickable chips
   on the parts (`PartChip`: effect, sound level) that show what was done and open it to change/remove. Shortcuts sit
   behind the "?" button. `--edit-snapshot` also renders both popovers.
   `WatchtowerReplay --edit-snapshot <clip> <folder>` renders the window to PNGs through split → delete → split sound →
