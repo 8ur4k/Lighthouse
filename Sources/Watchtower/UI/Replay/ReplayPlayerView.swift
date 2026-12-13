@@ -10,6 +10,7 @@ struct ReplayPlayerOverlay: View {
     var rec: ReplayRecording
     @ViewState private var player: AVPlayer?
     @ViewState private var keyMonitor: Any?
+    @ViewState private var hostWindow: NSWindow?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -40,6 +41,9 @@ struct ReplayPlayerOverlay: View {
             p.play()
             // Esc closes the player (not while the player itself is full screen: that window handles Esc).
             let host = NSApp.keyWindow
+            hostWindow = host
+            // The window's red/yellow/green buttons would sit next to our ✕: hidden while playing.
+            setWindowButtons(hidden: true)
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
                 guard e.keyCode == 53, let host, e.window === host else { return e }
                 close()
@@ -52,6 +56,13 @@ struct ReplayPlayerOverlay: View {
             player = nil
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
+            setWindowButtons(hidden: false)
+        }
+    }
+
+    private func setWindowButtons(hidden: Bool) {
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            hostWindow?.standardWindowButton(b)?.isHidden = hidden
         }
     }
 
@@ -105,7 +116,7 @@ private struct PlayerTopBar: View {
             .help("Bu kaydı düzenleyicide aç")
         }
         .foregroundStyle(.white)
-        .padding(.leading, 90).padding(.trailing, 20)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .preferredColorScheme(.dark)
     }

@@ -813,32 +813,32 @@ private struct ReplayRecordingsCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 CardHeader(title: "Kayıtlar", symbol: "film.stack", tint: .red,
                            subtitle: list.isEmpty ? "Henüz kayıt yok" : "\(String(list.count)) kayıt · \(Fmt.bytes(Double(list.reduce(0) { $0 + $1.size })))") {
+                    // The selection sits in the header row, so the recordings never move down when one is selected.
+                    if !chosen.isEmpty {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.square.fill").foregroundStyle(Color.accentColor)
+                            Text("\(String(chosen.count)) kayıt seçili · \(Fmt.bytes(Double(chosen.reduce(0) { $0 + $1.size })))")
+                                .font(.callout.weight(.medium)).lineLimit(1)
+                            if chosen.count < list.count {
+                                Button("Tümünü seç") { selected = Set(list.map(\.id)) }.buttonStyle(.borderless)
+                            }
+                            Button("Seçimi kaldır") { selected = [] }.buttonStyle(.borderless)
+                            Button(role: .destructive) { confirmTrash = true } label: {
+                                Label("Çöp Kutusu'na taşı", systemImage: "trash")
+                            }
+                            .buttonStyle(.borderedProminent).tint(.red).controlSize(.small)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                        .fixedSize()
+                        .transition(.opacity)
+                        Divider().frame(height: 16).padding(.horizontal, 4)
+                    }
                     Button {
                         try? FileManager.default.createDirectory(at: r.recordingsDir, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(r.recordingsDir)
                     } label: { Label("Klasörü aç", systemImage: "folder") }
                         .buttonStyle(.borderless)
-                }
-                if !chosen.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-                        Text("\(String(chosen.count)) kayıt seçili · \(Fmt.bytes(Double(chosen.reduce(0) { $0 + $1.size })))")
-                            .font(.callout.weight(.medium))
-                        Spacer()
-                        Button(chosen.count == list.count ? "Seçimi kaldır" : "Tümünü seç") {
-                            selected = chosen.count == list.count ? [] : Set(list.map(\.id))
-                        }
-                        .buttonStyle(.borderless)
-                        if chosen.count < list.count {
-                            Button("Seçimi kaldır") { selected = [] }.buttonStyle(.borderless)
-                        }
-                        Button(role: .destructive) { confirmTrash = true } label: {
-                            Label("Çöp Kutusu'na taşı", systemImage: "trash")
-                        }
-                        .buttonStyle(.borderedProminent).tint(.red)
-                    }
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
                 }
                 if list.isEmpty && saving.isEmpty {
                     Text("Kısayola bastığınızda alınan kayıtlar burada görünür. Bir kayda tıklayınca burada oynatılır (tam ekran için oynatıcının sağ altındaki düğme); düzenlemek için makas düğmesini kullanın.")
