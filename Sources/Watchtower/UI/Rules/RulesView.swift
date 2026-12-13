@@ -301,8 +301,8 @@ struct ActivityView: View {
                         }
                     }
                 }
-                Picker("", selection: $actor) { Text("Herkes").tag(0); Text("Siz").tag(1); Text("Watchtower").tag(2); Text("Yapay zeka").tag(3) }
-                    .pickerStyle(.segmented).frame(width: 330)
+                SegPicker($actor, [(0, "Herkes"), (1, "Siz"), (2, "Watchtower"), (3, "Yapay zeka")])
+                    .frame(width: 330)
                 TextField("Ara", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
             }
             if events.isEmpty {

@@ -35,6 +35,7 @@ struct AIExplainPopover: View {
     @ViewState private var error: String?
     @ViewState private var loading = false
     @ViewState private var showPayload = false
+    @ViewState private var resultHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,8 +63,12 @@ struct AIExplainPopover: View {
                         }
                         Text("Yapay zeka yalnızca öneri verir; hiçbir işlemi kendisi yapmaz.").font(.caption2).foregroundStyle(.tertiary)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resultHeight = $0 }
                 }
-                .frame(maxHeight: 360)
+                // A scroll view in a popover has no height of its own (it showed nothing until something else changed
+                // the layout): give it the answer's height, up to 360.
+                .frame(height: min(max(resultHeight, 40), 360))
             }
             if let error { Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
             TextField("Analiz notu (isteğe bağlı) — ör. \"bunu ben kurmadım\"", text: $note, axis: .vertical)
@@ -88,6 +93,7 @@ struct AIExplainPopover: View {
         }
         .padding(16)
         .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func run() {

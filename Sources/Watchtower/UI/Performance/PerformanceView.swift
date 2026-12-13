@@ -47,15 +47,15 @@ struct PerformanceView: View {
 
 struct PerfAppsTab: View {
     private var app: AppModel { AppModel.shared }
-    @ViewState private var sort = [KeyPathComparator(\AppGroup.cpu, order: .reverse)]
+    @ViewState private var sort = [KeyPathComparator(\Slot<AppGroup>.item.cpu, order: .reverse)]
     @ViewState private var search = ""
     @ViewState private var hideApple = false
 
     var body: some View {
         let rows = app.processes.groups.filter { g in
             (search.isEmpty || g.name.localizedCaseInsensitiveContains(search)) && (!hideApple || !g.isApple)
-        }.sorted(using: sort)
-        let selection = Binding<String?>(get: { app.selectedGroup }, set: { app.selectedGroup = $0 })
+        }.slots(sortedBy: sort)
+        let selection = Binding.slotSelection(rows, key: \AppGroup.id, get: { app.selectedGroup }, set: { app.selectedGroup = $0 })
         HStack(spacing: 14) {
             VStack(spacing: 8) {
                 HStack {
@@ -69,28 +69,28 @@ struct PerfAppsTab: View {
                     Text("\(rows.count) uygulama").font(.caption).foregroundStyle(.secondary)
                 }
                 Table(rows, selection: selection, sortOrder: $sort) {
-                    TableColumn("Uygulama", value: \.name) { g in GroupNameCell(group: g) }.width(min: 220, ideal: 280)
-                    TableColumn("İşlemci", value: \.cpu) { g in
+                    TableColumn("Uygulama", value: \.item.name) { r in let g = r.item; GroupNameCell(group: g) }.width(min: 220, ideal: 280)
+                    TableColumn("İşlemci", value: \.item.cpu) { r in let g = r.item;
                         HStack(spacing: 6) {
                             Text(TR.percent(g.cpu)).monospacedDigit().foregroundStyle(g.cpu > 80 ? .orange : .primary).frame(width: 44, alignment: .trailing)
                             UsageBar(fraction: min(1, g.cpu / 100), tint: .orange, height: 4).frame(width: 40)
                         }
                     }.width(100)
-                    TableColumn("Bellek", value: \.memory) { g in Text(Fmt.memory(g.memory)).monospacedDigit() }.width(76)
-                    TableColumn("Grafik", value: \.gpu) { g in Text(g.gpu >= 0.1 ? TR.percent(g.gpu) : "—").monospacedDigit().foregroundStyle(g.gpu >= 0.1 ? .primary : .secondary) }.width(56)
-                    TableColumn("Enerji", value: \.power) { g in EnergyCell(mw: g.power) }.width(76)
-                    TableColumn("Disk") { g in
+                    TableColumn("Bellek", value: \.item.memory) { r in let g = r.item; Text(Fmt.memory(g.memory)).monospacedDigit() }.width(76)
+                    TableColumn("Grafik", value: \.item.gpu) { r in let g = r.item; Text(g.gpu >= 0.1 ? TR.percent(g.gpu) : "—").monospacedDigit().foregroundStyle(g.gpu >= 0.1 ? .primary : .secondary) }.width(56)
+                    TableColumn("Enerji", value: \.item.power) { r in let g = r.item; EnergyCell(mw: g.power) }.width(76)
+                    TableColumn("Disk") { r in let g = r.item;
                         let d = g.diskReadRate + g.diskWriteRate
                         Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(d > 1024 ? .primary : .secondary)
                     }.width(76)
-                    TableColumn("Ağ") { g in
+                    TableColumn("Ağ") { r in let g = r.item;
                         let n = g.netInRate + g.netOutRate
                         Text(n > 512 ? Fmt.rate(n) : "—").monospacedDigit().foregroundStyle(n > 512 ? Color.wtDown : .secondary)
                     }.width(76)
-                    TableColumn("Süreç", value: \.processCount) { g in Text("\(g.processCount)").monospacedDigit().foregroundStyle(.secondary) }.width(48)
+                    TableColumn("Süreç", value: \.item.processCount) { r in let g = r.item; Text("\(g.processCount)").monospacedDigit().foregroundStyle(.secondary) }.width(48)
                 }
-                .contextMenu(forSelectionType: String.self) { ids in
-                    if let id = ids.first, let g = app.processes.group(id) { GroupContextMenu(group: g) }
+                .contextMenu(forSelectionType: Int.self) { ids in
+                    if let i = ids.first, i < rows.count, let g = app.processes.group(rows[i].item.id) { GroupContextMenu(group: g) }
                 }
                 .tableStyle(.inset(alternatesRowBackgrounds: false))
                 .scrollContentBackground(.hidden)
@@ -288,27 +288,28 @@ struct ProcessContextMenu: View {
 
 struct ProcessesTab: View {
     private var app: AppModel { AppModel.shared }
-    @ViewState private var sort = [KeyPathComparator(\ProcStat.cpu, order: .reverse)]
+    @ViewState private var sort = [KeyPathComparator(\Slot<ProcStat>.item.cpu, order: .reverse)]
     @ViewState private var search = ""
     @ViewState private var scope = 0
-    @ViewState private var selection: Int32?
+    @ViewState private var selectedPid: Int32?
 
     var body: some View {
         let me = getuid()
         let rows = app.processes.processes.filter { p in
             (scope == 0 || (scope == 1 && p.uid == me) || (scope == 2 && p.uid != me))
             && (search.isEmpty || p.identity.execName.localizedCaseInsensitiveContains(search) || p.name.localizedCaseInsensitiveContains(search) || String(p.pid) == search)
-        }.sorted(using: sort)
+        }.slots(sortedBy: sort)
+        let selection = Binding.slotSelection(rows, key: \ProcStat.pid, get: { selectedPid }, set: { selectedPid = $0 })
         VStack(spacing: 8) {
             HStack {
                 TextField("Süreç adı veya PID", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
-                Picker("", selection: $scope) { Text("Tümü").tag(0); Text("Benim").tag(1); Text("Sistem").tag(2) }
-                    .pickerStyle(.segmented).frame(width: 220)
+                SegPicker($scope, [(0, "Tümü"), (1, "Benim"), (2, "Sistem")])
+                    .frame(width: 220)
                 Spacer()
                 Text("\(rows.count) süreç").font(.caption).foregroundStyle(.secondary)
             }
-            Table(rows, selection: $selection, sortOrder: $sort) {
-                TableColumn("Süreç", value: \.identity.execName) { p in
+            Table(rows, selection: selection, sortOrder: $sort) {
+                TableColumn("Süreç", value: \.item.identity.execName) { r in let p = r.item;
                     HStack(spacing: 6) {
                         AppIconView(path: p.identity.appBundlePath ?? p.identity.path, size: 16)
                         Text(p.identity.execName).lineLimit(1)
@@ -316,17 +317,17 @@ struct ProcessesTab: View {
                         if p.isTranslated { Text("Intel").font(.caption2).foregroundStyle(.yellow) }
                     }
                 }.width(min: 180, ideal: 220)
-                TableColumn("Uygulama") { p in Text(p.identity.groupName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 100, ideal: 140)
-                TableColumn("PID", value: \.pid) { p in Text(String(p.pid)).monospacedDigit().foregroundStyle(.secondary) }.width(56)
-                TableColumn("Kullanıcı", value: \.user) { p in Text(p.user).foregroundStyle(.secondary).lineLimit(1) }.width(80)
-                TableColumn("İşlemci", value: \.cpu) { p in Text(p.isRestricted ? "🔒" : TR.percent(p.cpu)).monospacedDigit() }.width(60)
-                TableColumn("Bellek", value: \.memory) { p in Text(p.isRestricted ? "—" : Fmt.memory(p.memory)).monospacedDigit() }.width(72)
-                TableColumn("İş parç.", value: \.threads) { p in Text(p.isRestricted ? "—" : "\(p.threads)").monospacedDigit().foregroundStyle(.secondary) }.width(56)
-                TableColumn("Disk") { p in let d = p.diskReadRate + p.diskWriteRate; Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(.secondary) }.width(70)
-                TableColumn("Enerji", value: \.power) { p in EnergyCell(mw: p.power) }.width(70)
+                TableColumn("Uygulama") { r in let p = r.item; Text(p.identity.groupName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 100, ideal: 140)
+                TableColumn("PID", value: \.item.pid) { r in let p = r.item; Text(String(p.pid)).monospacedDigit().foregroundStyle(.secondary) }.width(56)
+                TableColumn("Kullanıcı", value: \.item.user) { r in let p = r.item; Text(p.user).foregroundStyle(.secondary).lineLimit(1) }.width(80)
+                TableColumn("İşlemci", value: \.item.cpu) { r in let p = r.item; Text(p.isRestricted ? "🔒" : TR.percent(p.cpu)).monospacedDigit() }.width(60)
+                TableColumn("Bellek", value: \.item.memory) { r in let p = r.item; Text(p.isRestricted ? "—" : Fmt.memory(p.memory)).monospacedDigit() }.width(72)
+                TableColumn("İş parç.", value: \.item.threads) { r in let p = r.item; Text(p.isRestricted ? "—" : "\(p.threads)").monospacedDigit().foregroundStyle(.secondary) }.width(56)
+                TableColumn("Disk") { r in let p = r.item; let d = p.diskReadRate + p.diskWriteRate; Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(.secondary) }.width(70)
+                TableColumn("Enerji", value: \.item.power) { r in let p = r.item; EnergyCell(mw: p.power) }.width(70)
             }
-            .contextMenu(forSelectionType: Int32.self) { ids in
-                if let id = ids.first, let p = app.processes.process(id) { ProcessContextMenu(proc: p) }
+            .contextMenu(forSelectionType: Int.self) { ids in
+                if let i = ids.first, i < rows.count, let p = app.processes.process(rows[i].item.pid) { ProcessContextMenu(proc: p) }
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)

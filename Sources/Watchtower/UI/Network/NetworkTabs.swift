@@ -151,10 +151,9 @@ struct HistoryTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Picker("Dönem", selection: $days) {
-                        Text("Bugün").tag(1); Text("7 gün").tag(7); Text("30 gün").tag(30); Text("90 gün").tag(90)
-                    }
-                    .pickerStyle(.segmented).frame(width: 320)
+                    Text("Dönem").foregroundStyle(.secondary)
+                    SegPicker($days, [(1, "Bugün"), (7, "7 gün"), (30, "30 gün"), (90, "90 gün")])
+                        .frame(width: 280)
                     if loading { ProgressView().controlSize(.small) }
                     Spacer()
                     Text("Toplam \(Fmt.bytes(Int64(sum)))").font(.callout.weight(.semibold))

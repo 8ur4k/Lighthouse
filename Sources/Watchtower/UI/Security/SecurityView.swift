@@ -145,8 +145,8 @@ struct StartupItemsTab: View {
                 Text("Bunlar Mac açıldığında veya oturum açtığınızda kendiliğinden çalışan programlardır. Zararlı yazılımlar kalıcı olmak için çoğunlukla buraya yerleşir. Devre dışı bıraktığınız öğe güvenli bir yere taşınır; istediğiniz zaman geri yükleyebilirsiniz.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Picker("", selection: $filter) { Text("Tümü").tag(0); Text("İncelenmesi gerekenler").tag(1); Text("Apple dışı").tag(2) }
-                        .pickerStyle(.segmented).frame(width: 380)
+                    SegPicker($filter, [(0, "Tümü"), (1, "İncelenmesi gerekenler"), (2, "Apple dışı")])
+                        .frame(width: 380)
                     TextField("Ara", text: $search).textFieldStyle(.roundedBorder).frame(width: 200)
                     Spacer()
                     Button("Giriş Öğeleri Ayarları") { PermissionCenter.openSettings("login") }
