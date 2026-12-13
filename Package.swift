@@ -9,6 +9,7 @@ let package = Package(
         .executable(name: "WatchtowerHelper", targets: ["WatchtowerHelper"]),
         .executable(name: "watchtower-mcp", targets: ["WatchtowerMCP"]),
         .executable(name: "WatchtowerDPI", targets: ["WatchtowerDPI"]),
+        .executable(name: "WatchtowerReplay", targets: ["WatchtowerReplay"]),
     ],
     targets: [
         // libpcap + Apple pktap extensions (used by the privileged helper for DNS/SNI attribution)
@@ -20,7 +21,7 @@ let package = Package(
         // The SwiftUI application
         .executableTarget(
             name: "Watchtower",
-            dependencies: ["WatchtowerKit"],
+            dependencies: ["WatchtowerKit", "WatchtowerReplayKit"],
             path: "Sources/Watchtower",
             linkerSettings: [
                 .linkedFramework("IOKit"),
@@ -55,6 +56,28 @@ let package = Package(
             dependencies: ["WatchtowerKit", "CPcap"],
             path: "Sources/WatchtowerDPI",
             linkerSettings: [.linkedFramework("Security")]
+        ),
+
+        // Replay Buffer: settings, clip joining / export pipeline and the clip editor (shared by the app and the service)
+        .target(
+            name: "WatchtowerReplayKit",
+            dependencies: ["WatchtowerKit"],
+            path: "Sources/WatchtowerReplayKit",
+            linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("AVKit"), .linkedFramework("Carbon"), .linkedFramework("CoreMedia"),
+                            .linkedFramework("AudioToolbox")]
+        ),
+
+        // User launchd agent io.watchtower.replay ("Watchtower Replay.app", menu bar): keeps the last minutes of the
+        // screen on disk and saves them on a hotkey. Installed, disabled and removed on its own; starts at login.
+        .executableTarget(
+            name: "WatchtowerReplay",
+            dependencies: ["WatchtowerKit", "WatchtowerReplayKit"],
+            path: "Sources/WatchtowerReplay",
+            linkerSettings: [
+                .linkedFramework("ScreenCaptureKit"), .linkedFramework("AVFoundation"), .linkedFramework("CoreImage"),
+                .linkedFramework("AudioToolbox"), .linkedFramework("Carbon"), .linkedFramework("UserNotifications"),
+                .linkedFramework("CoreAudio"),
+            ]
         ),
 
         // stdio <-> app socket bridge so Claude (MCP clients) can drive Watchtower

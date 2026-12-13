@@ -61,10 +61,46 @@ struct BackdropView: View {
 
 struct Sidebar: View {
     private var app: AppModel { AppModel.shared }
+    /// Where "Menüye dön" goes back to from the assistant.
+    @ViewState private var previous: AppSection = .overview
 
     var body: some View {
+        let inChat = app.section == .assistant && app.ai.isAvailable
+        // Slides like a navigation push: the chat history comes in from the right, the menu back from the left.
+        ZStack {
+            if inChat {
+                chatList.transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                menuList.transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .clipped()
+        .animation(.smooth(duration: 0.35), value: inChat)
+        .safeAreaInset(edge: .top, spacing: 0) { brand }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
+        .onChange(of: app.section) { old, new in
+            if new == .assistant && old != .assistant { previous = old }
+        }
+    }
+
+    /// The assistant owns the whole sidebar: back to the menu, new chat, every saved conversation.
+    private var chatList: some View {
+        List {
+            Button {
+                app.section = previous == .assistant ? .overview : previous
+            } label: {
+                SidebarIconRow(symbol: "chevron.left", color: .secondary, title: "Menüye dön")
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 3).padding(.horizontal, 6)
+            Section("Sohbetler") { ConversationList() }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private var menuList: some View {
         let selection = Binding<AppSection?>(get: { app.section }, set: { if let s = $0 { app.section = s } })
-        List(selection: selection) {
+        return List(selection: selection) {
             Section {
                 row(.overview, badge: app.insights.filter { $0.severity >= .warning }.count)
             }
@@ -82,13 +118,16 @@ struct Sidebar: View {
             Section("Erişim") {
                 row(.dpi, badge: app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0)
             }
+            Section("Araçlar") {
+                row(.replay, badge: app.replay.needsAttention ? 1 : 0)
+            }
             if app.ai.isAvailable {
-                Section("Asistan") { ConversationList() }
+                Section("Asistan") {
+                    row(.assistant, badge: app.agent.assistantApprovals.count)
+                }
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) { brand }
-        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
     }
 
     private func row(_ s: AppSection, badge: Int = 0) -> some View {
@@ -127,9 +166,7 @@ struct ConversationList: View {
             a.newChat()
             app.section = .assistant
         } label: {
-            Label { Text("Yeni Sohbet") } icon: { Image(systemName: "square.and.pencil").foregroundStyle(.pink) }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+            SidebarIconRow(symbol: "square.and.pencil", color: .pink, title: "Yeni Sohbet")
         }
         .buttonStyle(.plain)
         .padding(.vertical, 3).padding(.horizontal, 6)
@@ -148,6 +185,24 @@ struct ConversationList: View {
                     Button("\(String(a.conversations.count)) sohbeti sil", role: .destructive) { a.deleteAll() }
                 } message: { Text("Bu işlem geri alınamaz.") }
         }
+    }
+}
+
+/// Icon + title, the icon centred on the text in a fixed box (a Label put "square.and.pencil" on the baseline,
+/// visibly too high).
+struct SidebarIconRow: View {
+    var symbol: String
+    var color: Color
+    var title: String
+    var body: some View {
+        HStack(alignment: .center, spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+                .frame(width: 18, height: 18, alignment: .center)
+            Text(title)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
@@ -220,17 +275,28 @@ struct SidebarStatus: View {
                 }
                 Spacer()
             }
+            // The status line gets the full width; the badges sit on their own row (next to it the text was cut to
+            // "Yardımcı ser…").
             HStack(spacing: 6) {
                 Circle().fill(helperColor).frame(width: 7, height: 7)
                 Text(app.helper.isConnected ? "Yardımcı servis etkin" : "Yardımcı servis: \(app.helper.status.title)")
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                if app.dpi.isActive { Pill(text: "DPI", color: .mint, symbol: "globe.europe.africa.fill") }
-                if app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                    .help(app.helper.isConnected ? "Yardımcı servis etkin" : "Yardımcı servis: \(app.helper.status.title)")
+                Spacer(minLength: 0)
+            }
+            if app.replay.isRecording || app.dpi.isActive || app.network.vpn.active {
+                HStack(spacing: 6) {
+                    if app.replay.isRecording { Pill(text: "REC", color: .red, symbol: "record.circle.fill") }
+                    if app.dpi.isActive { Pill(text: "DPI", color: .mint, symbol: "globe.europe.africa.fill") }
+                    if app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
+                    Spacer(minLength: 0)
+                }
             }
         }
         .padding(12)
-        .background(.bar.opacity(0.0001))
+        // Opaque: the list scrolls under this inset, and a see-through background let titles show through the text.
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     var helperColor: Color {
@@ -255,6 +321,17 @@ struct SidebarStatus: View {
 struct DetailRouter: View {
     private var app: AppModel { AppModel.shared }
     var body: some View {
+        // The ZStack stays while the screen inside is replaced, so it can run the transition.
+        ZStack {
+            screen
+                .id(app.section)
+                // New screen fades in rising a few points, the old one fades out, whoever changed the section.
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+        }
+        .animation(.smooth(duration: 0.28), value: app.section)
+    }
+
+    @ViewBuilder private var screen: some View {
         Group {
             switch app.section {
             case .overview: OverviewView()
@@ -266,11 +343,10 @@ struct DetailRouter: View {
             case .rules: RulesView()
             case .activity: ActivityView()
             case .dpi: DPIView()
+            case .replay: ReplayView()
             case .assistant: AssistantView()
             }
         }
-        .id(app.section)
-        .transition(.opacity)
     }
 }
 
