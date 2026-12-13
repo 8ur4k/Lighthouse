@@ -13,6 +13,8 @@ struct WatchtowerApp: App {
                 .tint(.wtAccent)
         }
         .defaultSize(width: 1360, height: 880)
+        // Always open the window at launch (also when it was closed at quit), so the opening scene can reveal it.
+        .defaultLaunchBehavior(.presented)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { WatchtowerCommands(app: app) }
 
@@ -38,16 +40,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One Watchtower at a time: a second copy (say, one opened from another folder) would count every byte twice and
     /// fight over the AI socket. A copy that is still quitting (update, install script) gets a few seconds first.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--intro-frames"), i + 1 < args.count {
+            MainActor.assumeIsolated { LaunchIntro.renderFrames(to: URL(fileURLWithPath: args[i + 1])) }
+            exit(0)
+        }
+        if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
+            MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
+            return
+        }
         let me = getpid()
         let id = Bundle.main.bundleIdentifier ?? "io.watchtower.app"
-        guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != me }) else { return }
+        guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != me }) else {
+            MainActor.assumeIsolated { LaunchIntro.shared.begin() }
+            return
+        }
         let pid = other.processIdentifier
         var waited = 0
         while kill(pid, 0) == 0 && waited < 25 {
             usleep(200_000)
             waited += 1
         }
-        guard kill(pid, 0) == 0 else { return }
+        guard kill(pid, 0) == 0 else {
+            MainActor.assumeIsolated { LaunchIntro.shared.begin() }
+            return
+        }
         other.activate()
         exit(0)
     }
@@ -60,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         src.setEventHandler { MainActor.assumeIsolated { AppModel.shared.quitNow() } }
         src.resume()
         termSignal = src
-        MainActor.assumeIsolated { AppModel.shared.start() }
+        MainActor.assumeIsolated { if !LaunchIntro.shared.demo { AppModel.shared.start() } }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -76,7 +93,13 @@ struct WatchtowerCommands: Commands {
     let app: AppModel
     @Environment(\.openWindow) private var openWindow
 
+    private func registerOpener() {
+        let open = openWindow
+        MainActor.assumeIsolated { LaunchIntro.shared.openMainWindow = { open(id: "main") } }
+    }
+
     var body: some Commands {
+        let _ = registerOpener()
         CommandGroup(replacing: .newItem) {
             Button("Watchtower Penceresini Aç") { openWindow(id: "main") }.keyboardShortcut("n")
         }
