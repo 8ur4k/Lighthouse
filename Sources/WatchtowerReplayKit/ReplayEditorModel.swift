@@ -118,7 +118,24 @@ public final class ReplayEditorModel {
 
     // MARK: Loading
 
+    /// The clip is still being written (opened from the notice right after the shortcut): waiting for the file.
+    public var preparing = false
+
     public func load() async {
+        // Saving writes a hidden file and renames it when complete, so the clip's name appears only when it is whole.
+        if !FileManager.default.fileExists(atPath: url.path) {
+            preparing = true
+            let start = Date()
+            while !FileManager.default.fileExists(atPath: url.path) {
+                if Date().timeIntervalSince(start) > 1800 {
+                    preparing = false
+                    loadError = "Kayıt hazırlanamadı ya da silindi."
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            preparing = false
+        }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         self.asset = asset
         do {

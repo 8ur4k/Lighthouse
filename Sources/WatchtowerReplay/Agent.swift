@@ -445,6 +445,11 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
 
     // MARK: Saving
 
+    /// The clip being written now (the notice drives it: QuickCut while it is written, Düzenle at once).
+    private var job: ClipJob?
+
+    /// Saving starts and the notice shows at once; the file is written in the background. Its name is fixed now, so
+    /// the editor can be opened right away (it waits for the file).
     func saveClip() {
         guard engine.running, state == .recording else {
             notify(title: "Kayıt alınamadı", body: state == .paused ? "Replay Buffer kapalı." : state.title)
@@ -455,17 +460,60 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         broadcast()
         if config.sound { NSSound(named: NSSound.Name("Tink"))?.play() }
         let cfg = config
-        let appName = frontAppName()
+        let dir = cfg.recordingsDir
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let out = ReplayLibrary.uniqueURL(in: dir, name: ReplayLibrary.clipName(app: frontAppName()), ext: cfg.container.ext)
+        let job = ClipJob(url: out, config: cfg)
+        self.job = job
+        if cfg.notify { showClipHUD(job) }
         let buffer = self.buffer
         engine.queue.async {
             buffer.snapshot(seconds: Double(cfg.bufferSeconds)) { segs in
-                Task.detached(priority: .userInitiated) {
-                    let result = await Self.write(segs, config: cfg, appName: appName)
-                    buffer.queue.async { buffer.unlock(segs) }
-                    await MainActor.run { ReplayAgent.shared.finishedSaving(result) }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        job.segs = segs
+                        job.seconds = segs.reduce(0) { $0 + $1.duration }
+                        job.notice.seconds = job.seconds
+                        ReplayAgent.shared.updateSavingText(job)
+                        ReplayAgent.shared.run(job)
+                    }
                 }
             }
         }
+    }
+
+    /// Writes the clip: everything, or only the last minutes once a QuickCut was chosen (a write already running is
+    /// cancelled and started again with fewer pieces: much faster than cutting the finished file).
+    private func run(_ job: ClipJob) {
+        let buffer = self.buffer
+        Task { @MainActor in
+            let segs = job.segs ?? []
+            var result: Result<Double, Error>
+            while true {
+                let minutes = job.quickMinutes
+                let pick = minutes.map { Self.tail(segs, seconds: Double($0 * 60)) } ?? segs
+                let flag = ClipJob.Flag()
+                job.flag = flag
+                let out = job.url, cfg = job.config
+                result = await Task.detached(priority: .userInitiated) { await Self.write(pick, to: out, config: cfg, cancel: flag) }.value
+                if case .failure(let e) = result, e is CancellationError, job.quickMinutes != minutes { continue }
+                break
+            }
+            buffer.queue.async { buffer.unlock(segs) }
+            finishedSaving(job, result)
+        }
+    }
+
+    /// The last pieces that make up at least `seconds`.
+    nonisolated static func tail(_ segs: [SegmentBuffer.Segment], seconds: Double) -> [SegmentBuffer.Segment] {
+        var out: [SegmentBuffer.Segment] = []
+        var total = 0.0
+        for s in segs.reversed() {
+            if total >= seconds - 0.05 { break }
+            out.append(s)
+            total += s.duration
+        }
+        return out.reversed()
     }
 
     private func frontAppName() -> String? {
@@ -477,48 +525,95 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         return app.localizedName
     }
 
-    nonisolated static func write(_ segs: [SegmentBuffer.Segment], config cfg: ReplayConfig, appName: String?) async -> Result<(URL, Double), Error> {
+    /// Joins the pieces into `out` through a hidden temporary file, so `out` only appears complete (the editor waits
+    /// for it).
+    nonisolated static func write(_ segs: [SegmentBuffer.Segment], to out: URL, config cfg: ReplayConfig, cancel: ClipJob.Flag) async -> Result<Double, Error> {
         guard !segs.isEmpty else { return .failure(ReplayMediaError("Tamponda henüz kayıt yok.")) }
-        let dir = cfg.recordingsDir
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let out = ReplayLibrary.uniqueURL(in: dir, name: ReplayLibrary.clipName(app: appName), ext: cfg.container.ext)
+        // Its own name per attempt: a cancelled attempt's leftovers are cleaned later without touching the next one.
+        let attempt = UUID().uuidString.prefix(8)
+        let temp = out.deletingLastPathComponent().appendingPathComponent(".\(out.deletingPathExtension().lastPathComponent).saving-\(attempt).\(out.pathExtension)")
         let pieces = segs.map { ReplayPiece(url: $0.url, laneHint: .init(system: $0.hasSystem, mic: $0.hasMic)) }
         let gains = ReplayGains(system: pow(10, cfg.systemGainDB / 20), mic: 1)
         let total = segs.reduce(0) { $0 + $1.duration }
+        /// The temporary file and AVAssetWriter's own scratch files next to it (".sb-…", left by a cancelled write).
+        func cleanUp() {
+            let dir = temp.deletingLastPathComponent(), prefix = temp.lastPathComponent
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasPrefix(prefix) {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+            }
+        }
+        func finish() -> Result<Double, Error> {
+            do {
+                try? FileManager.default.removeItem(at: out)
+                try FileManager.default.moveItem(at: temp, to: out)
+                return .success(total)
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                return .failure(error)
+            }
+        }
         do {
-            try await ReplayPipeline(pieces: pieces, output: out, options: ReplayOutput(container: cfg.container, video: .passthrough), gains: gains).run()
-            return .success((out, total))
+            try await ReplayPipeline(pieces: pieces, output: temp, options: ReplayOutput(container: cfg.container, video: .passthrough), gains: gains,
+                                     isCancelled: { cancel.isSet }).run()
+            return finish()
         } catch {
+            if error is CancellationError {
+                cleanUp()
+                // AVAssetWriter finishes cancelling on its own and may leave a ".sb-…" scratch file a moment later.
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { cleanUp() }
+                return .failure(error)
+            }
             log("birleştirme (kopyalama) başarısız, yeniden kodlanıyor: \(error)")
             do {
-                try await ReplayPipeline(pieces: pieces, output: out,
+                try await ReplayPipeline(pieces: pieces, output: temp,
                                          options: ReplayOutput(container: cfg.container, video: .encode(codec: cfg.codec, quality: cfg.quality, bitrate: nil, maxHeight: nil, maxFPS: nil)),
-                                         gains: gains).run()
-                return .success((out, total))
+                                         gains: gains, isCancelled: { cancel.isSet }).run()
+                return finish()
             } catch {
+                cleanUp()
                 return .failure(error)
             }
         }
     }
 
-    private func finishedSaving(_ result: Result<(URL, Double), Error>) {
+    private func finishedSaving(_ job: ClipJob, _ result: Result<Double, Error>) {
         saving = false
+        job.done = true
+        if self.job === job { self.job = nil }
+        let n = job.notice
         switch result {
-        case .success(let (url, seconds)):
-            lastClip = url
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-            log("kaydedildi: \(url.lastPathComponent) \(Int(seconds)) sn")
+        case .success(let seconds):
+            lastClip = job.url
+            job.seconds = seconds
+            n.seconds = seconds
+            let size = (try? job.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            log("kaydedildi: \(job.url.lastPathComponent) \(Int(seconds)) sn\(job.quickMinutes.map { " (quickcut \($0) dk)" } ?? "")")
             ReplayLibrary.notifyChanged()
-            if config.notify {
-                // Our own panel (not a system notification): it carries "Düzenle" and the QuickCut choices.
-                showHUD(title: "Kayıt alındı", body: "Son \(ReplayFormat.duration(Int(seconds.rounded()))) kaydedildi (\(Fmt.bytes(size))).",
-                        clip: url, seconds: seconds)
-            }
+            n.phase = .ready
+            n.title = job.quickMinutes != nil ? "QuickCut hazır" : "Kayıt hazır"
+            n.message = "Son \(ReplayFormat.duration(Int(seconds.rounded()))) kaydedildi (\(Fmt.bytes(size)))."
+            if job.config.notify { scheduleHUDClose(after: 10) }
         case .failure(let e):
             log("kaydedilemedi: \(e)")
-            notify(title: "Kayıt kaydedilemedi", body: e.localizedDescription)
+            n.phase = .failed
+            n.title = "Kayıt kaydedilemedi"
+            n.message = e.localizedDescription
+            if job.config.notify { scheduleHUDClose(after: 8) } else { notify(title: "Kayıt kaydedilemedi", body: e.localizedDescription) }
         }
+        relayoutHUD()
         broadcast()
+    }
+
+    private func updateSavingText(_ job: ClipJob) {
+        let n = job.notice
+        guard !job.done else { return }
+        if let m = job.quickMinutes {
+            n.message = "Yalnızca son \(String(m)) dakika kaydediliyor…"
+        } else {
+            n.message = job.seconds > 0 ? "Son \(ReplayFormat.duration(Int(job.seconds.rounded()))) hazırlanıyor. Düzenle'ye hemen basabilirsiniz."
+                                        : "Hazırlanıyor. Düzenle'ye hemen basabilirsiniz."
+        }
+        relayoutHUD()
     }
 
     // MARK: Notifications
@@ -571,41 +666,83 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         completionHandler()
     }
 
-    /// QuickCut from the notice: keeps the last `minutes` of the clip (in place; the original goes to the Trash).
-    private func quickCut(_ clip: URL, minutes: Int) {
-        showHUD(title: "QuickCut", body: "Son \(String(minutes)) dakika ayrılıyor…", clip: nil, busy: true)
+    /// QuickCut from the notice. While the clip is still being written, only the last minutes are written (fast);
+    /// afterwards the finished file is cut in place (the original goes to the Trash).
+    private func quickCut(_ job: ClipJob, minutes: Int) {
+        let n = job.notice
+        n.cutMinutes = minutes
+        if !job.done {
+            job.quickMinutes = minutes
+            updateSavingText(job)
+            if job.segs != nil { job.flag?.set() }   // restarts with the last minutes only
+            return
+        }
+        guard n.phase == .ready else { return }
+        hudTimer?.invalidate()
+        n.phase = .cutting
+        n.title = "QuickCut"
+        n.message = "Yalnızca son \(String(minutes)) dakika kalıyor…"
+        relayoutHUD()
+        let url = job.url
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
-            do { result = .success(try await ReplayQuickCut.run(url: clip, minutes: minutes)) } catch { result = .failure(error) }
+            do { result = .success(try await ReplayQuickCut.run(url: url, minutes: minutes)) } catch { result = .failure(error) }
             await MainActor.run {
                 let agent = ReplayAgent.shared
                 switch result {
                 case .success(let u):
                     log("quickcut: \(u.lastPathComponent) son \(minutes) dk")
                     let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-                    agent.showHUD(title: "QuickCut hazır", body: "Kaydın son \(String(minutes)) dakikası kaldı (\(Fmt.bytes(size))). Önceki hali Çöp Kutusu'nda.",
-                                  clip: u, seconds: Double(minutes * 60))
+                    job.seconds = Double(minutes * 60)
+                    n.seconds = job.seconds
+                    n.phase = .ready
+                    n.title = "QuickCut hazır"
+                    n.message = "Son \(String(minutes)) dakika kaldı (\(Fmt.bytes(size))). Önceki hali Çöp Kutusu'nda."
                 case .failure(let e):
                     log("quickcut başarısız: \(e)")
-                    agent.showHUD(title: "QuickCut yapılamadı", body: e.localizedDescription, clip: nil)
+                    n.phase = .ready
+                    n.title = "QuickCut yapılamadı"
+                    n.message = e.localizedDescription
                 }
+                agent.relayoutHUD()
+                agent.scheduleHUDClose(after: 10)
             }
         }
     }
 
     private var hudTimer: Timer?
+    private var hudHost: NSHostingView<ClipHUDView>?
 
-    private func showHUD(title: String, body: String, clip: URL?, seconds: Double = 0, busy: Bool = false) {
+    /// A plain message in our panel (notifications turned off for the service).
+    private func showHUD(title: String, body: String, clip: URL?) {
+        let n = ClipNotice(phase: .info, title: title, message: body)
+        presentHUD(n, job: nil)
+        scheduleHUDClose(after: 6)
+    }
+
+    /// The notice of a clip being saved: shown at once, updated as the clip is written.
+    private func showClipHUD(_ job: ClipJob) {
+        presentHUD(job.notice, job: job)
+    }
+
+    private func presentHUD(_ notice: ClipNotice, job: ClipJob?) {
         hud?.close()
         hudTimer?.invalidate()
-        let view = HUDView(title: title, message: body, clip: clip, seconds: seconds, busy: busy,
-                           close: { [weak self] in self?.hud?.close(); self?.hud = nil },
-                           quickCut: { [weak self] minutes in
-                               guard let self, let clip else { return }
-                               self.quickCut(clip, minutes: minutes)
-                           })
+        let view = ClipHUDView(notice: notice,
+                               choices: { [weak job] in ReplayQuickCut.choices(forSeconds: job.map { $0.seconds > 0 ? $0.seconds : Double($0.config.bufferSeconds) } ?? 0) },
+                               edit: { [weak self, weak job] in
+                                   guard let self, let job else { return }
+                                   self.hud?.close(); self.hud = nil
+                                   ReplayEditorLauncher.open(helper: Bundle.main.executableURL, job.url)
+                               },
+                               quickCut: { [weak self, weak job] m in
+                                   guard let self, let job else { return }
+                                   self.quickCut(job, minutes: m)
+                               },
+                               relayout: { [weak self] in self?.relayoutHUD() },
+                               close: { [weak self] in self?.hud?.close(); self?.hud = nil })
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: HUDView.width, height: HUDView.height)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let panel = NSPanel(contentRect: host.frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.contentView = host
         panel.isFloatingPanel = true
@@ -614,24 +751,35 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         panel.isOpaque = false
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        if let screen = NSScreen.main {
-            let f = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: f.maxX - HUDView.width - 16, y: f.maxY - HUDView.height - 16))
-        }
-        panel.orderFrontRegardless()
         hud = panel
-        if busy { return }   // stays until the result replaces it
-        scheduleHUDClose(panel, after: clip != nil ? 10 : 6)
+        hudHost = host
+        relayoutHUD()
+        panel.orderFrontRegardless()
     }
 
-    /// Closes the panel after a while, but not while the pointer is on it (a default-mode timer also waits while
-    /// the QuickCut menu is open).
-    private func scheduleHUDClose(_ panel: NSPanel, after seconds: Double) {
+    /// Fits the panel to its content, keeping its top right corner where it is.
+    private func relayoutHUD() {
+        guard let panel = hud, let host = hudHost else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let size = host.fittingSize
+                guard let screen = NSScreen.main else { return }
+                let f = screen.visibleFrame
+                panel.setFrame(NSRect(x: f.maxX - size.width - 16, y: f.maxY - size.height - 16, width: size.width, height: size.height), display: true)
+            }
+        }
+    }
+
+    /// Closes the panel after a while, but not while the pointer is on it or a clip is being written or cut.
+    private func scheduleHUDClose(after seconds: Double) {
+        hudTimer?.invalidate()
+        guard let panel = hud else { return }
         hudTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self, weak panel] _ in
             MainActor.assumeIsolated {
                 guard let self, let panel, self.hud === panel else { return }
-                if panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
-                    self.scheduleHUDClose(panel, after: 2)
+                let busy = (self.hudHost?.rootView.notice.phase).map { $0 == .saving || $0 == .cutting } ?? false
+                if busy || panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
+                    self.scheduleHUDClose(after: 2)
                 } else {
                     panel.close()
                     self.hud = nil
@@ -857,60 +1005,164 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     }
 }
 
-struct HUDView: View {
-    static let width: CGFloat = 430
-    static let height: CGFloat = 92
+/// One clip being saved: its fixed file name, the pieces, and what the notice asked for.
+@MainActor
+final class ClipJob {
+    final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+        func set() { lock.lock(); value = true; lock.unlock() }
+    }
+    let url: URL
+    let config: ReplayConfig
+    var segs: [SegmentBuffer.Segment]?
+    var seconds = 0.0
+    var quickMinutes: Int?
+    var flag: Flag?
+    var done = false
+    let notice: ClipNotice
+    init(url: URL, config: ReplayConfig) {
+        self.url = url
+        self.config = config
+        notice = ClipNotice(phase: .saving, title: "Kayıt alınıyor", message: "Hazırlanıyor. Düzenle'ye hemen basabilirsiniz.")
+        notice.hasClip = true
+    }
+}
+
+@MainActor
+@Observable
+final class ClipNotice {
+    enum Phase { case info, saving, ready, cutting, failed }
+    var phase: Phase
     var title: String
     var message: String
-    var clip: URL?
-    var seconds: Double = 0
-    var busy = false
+    var hasClip = false
+    var seconds = 0.0
+    var cutMinutes: Int?
+    var choosing = false
+    init(phase: Phase, title: String, message: String) {
+        self.phase = phase
+        self.title = title
+        self.message = message
+    }
+}
+
+/// The notice at the top right: what happens to the clip, "Düzenle" and QuickCut, usable from the first moment.
+struct ClipHUDView: View {
+    var notice: ClipNotice
+    var choices: () -> [Int]
+    var edit: () -> Void
+    var quickCut: (Int) -> Void
+    var relayout: () -> Void
     var close: () -> Void
-    var quickCut: (Int) -> Void = { _ in }
+
+    static let accent = Color(red: 0.52, green: 0.42, blue: 1.0)
+
     var body: some View {
-        HStack(spacing: 12) {
-            if busy {
-                ProgressView().controlSize(.small).frame(width: 28)
-            } else {
-                Image(systemName: clip != nil ? "checkmark.circle.fill" : "record.circle").font(.title).foregroundStyle(clip != nil ? .green : .red)
+        let n = notice
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 11) {
+                icon.frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(n.title).font(.system(size: 13.5, weight: .semibold))
+                    Text(n.message).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .help("Kapat")
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 4)
-            if let clip {
-                HStack(spacing: 6) {
-                    Button("Düzenle") {
-                        close()
-                        ReplayEditorLauncher.open(helper: Bundle.main.executableURL, clip)
+            if n.hasClip && n.phase != .failed {
+                let list = choices()
+                HStack(spacing: 8) {
+                    HUDButton(title: "Düzenle", symbol: "pencil", tint: Self.accent, filled: true, action: edit)
+                    if !list.isEmpty {
+                        HUDButton(title: n.cutMinutes.map { "QuickCut · son \(String($0)) dk" } ?? "QuickCut", symbol: "scissors",
+                                  tint: .orange, filled: n.choosing) { n.choosing.toggle() }
+                            .disabled(n.phase == .cutting)
                     }
-                    let choices = ReplayQuickCut.choices(forSeconds: seconds)
-                    if !choices.isEmpty {
-                        Menu {
-                            Section("Yalnızca son … kalsın") {
-                                ForEach(choices, id: \.self) { m in
-                                    Button("Son \(String(m)) dakika") { quickCut(m) }
+                    Spacer(minLength: 0)
+                }
+                if n.choosing && !list.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Yalnızca son kaç dakika kalsın?").font(.system(size: 11)).foregroundStyle(.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
+                            ForEach(list, id: \.self) { m in
+                                MinuteChip(minutes: m, selected: n.cutMinutes == m) {
+                                    n.choosing = false
+                                    quickCut(m)
                                 }
                             }
-                        } label: {
-                            Label("QuickCut", systemImage: "scissors")
                         }
-                        .menuStyle(.button)
-                        .fixedSize()
-                        .help("Kaydın yalnızca son birkaç dakikasını sakla")
                     }
                 }
             }
-            Button { close() } label: {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Kapat")
         }
         .padding(14)
-        .frame(width: Self.width, height: Self.height)
-        .background(RoundedRectangle(cornerRadius: 14).fill(.regularMaterial))
+        .frame(width: 370)
+        .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
         .preferredColorScheme(.dark)
+        .onChange(of: n.choosing) { _, _ in relayout() }
+        .onChange(of: n.phase) { _, _ in relayout() }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch notice.phase {
+        case .saving, .cutting: ProgressView().controlSize(.small)
+        case .ready: Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(.green)
+        case .failed: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20)).foregroundStyle(.orange)
+        case .info: Image(systemName: "record.circle").font(.system(size: 22)).foregroundStyle(.red)
+        }
     }
 }
+
+struct HUDButton: View {
+    var title: String
+    var symbol: String
+    var tint: Color
+    var filled: Bool
+    var action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+                Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(filled ? Color.white : tint)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(Capsule().fill(filled ? tint.opacity(hover ? 1 : 0.88) : tint.opacity(hover ? 0.24 : 0.15)))
+            .contentShape(Capsule())
+            .fixedSize()
+            .opacity(enabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+struct MinuteChip: View {
+    var minutes: Int
+    var selected: Bool
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Text("\(String(minutes)) dk").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .frame(maxWidth: .infinity).frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.orange : Color.white.opacity(hover ? 0.16 : 0.08)))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+/// `@State` is a macro in the macOS 27 SDK whose plugin ships only with Xcode; the property wrapper type works.
+typealias ViewState = SwiftUI.State

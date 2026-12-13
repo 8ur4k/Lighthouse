@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import WatchtowerKit
 import WatchtowerReplayKit
 
@@ -16,6 +17,35 @@ if let i = args.firstIndex(of: "--censor-check"), i + 1 < args.count {
 }
 if let i = args.firstIndex(of: "--edit-snapshot"), i + 2 < args.count {
     EditorProcess.snapshot(URL(fileURLWithPath: args[i + 1]), folder: URL(fileURLWithPath: args[i + 2]))
+}
+// `--hud-snapshot <folder>`: the clip notice in its states as PNGs (look check).
+if let i = args.firstIndex(of: "--hud-snapshot"), i + 1 < args.count {
+    let folder = URL(fileURLWithPath: args[i + 1])
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func shot(_ name: String, _ n: ClipNotice) {
+            let v = ClipHUDView(notice: n, choices: { ReplayQuickCut.choices(forSeconds: 900) }, edit: {}, quickCut: { _ in }, relayout: {}, close: {})
+            let host = NSHostingView(rootView: v.background(Color(white: 0.16)))
+            host.appearance = NSAppearance(named: .darkAqua)
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+                print("✓ \(name).png")
+            }
+        }
+        let a = ClipNotice(phase: .saving, title: "Kayıt alınıyor", message: "Son 15 dk hazırlanıyor. Düzenle'ye hemen basabilirsiniz.")
+        a.hasClip = true
+        shot("1-kaydediliyor", a)
+        a.choosing = true
+        shot("2-quickcut-secim", a)
+        let b = ClipNotice(phase: .ready, title: "QuickCut hazır", message: "Son 3 dk kaydedildi (182 MB).")
+        b.hasClip = true; b.cutMinutes = 3
+        shot("3-hazir", b)
+    }
+    exit(0)
 }
 // Editor only (its own process: opened from the notification, the menu or Watchtower).
 if let i = args.firstIndex(of: "--edit"), i + 1 < args.count {

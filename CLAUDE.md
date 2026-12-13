@@ -174,6 +174,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   1/3/5/10/… minutes shorter than the clip; `ReplayQuickCut`: passthrough from the key frame at or before the cut,
   re-encode fallback; the original goes to the Trash). The Replay bundle has its own icon (`Resources/ReplayIcon.icns`,
   `scripts/make-replay-icon.swift`) so Cmd+Tab tells the editor apart from Watchtower.
+- Saving is instant from the user's view (build 9): the hotkey shows the notice at once (`ClipJob` + observable
+  `ClipNotice`, `ClipHUDView`) with the clip's final name fixed up front; the file is written to a hidden
+  `.<name>.saving-<id>.<ext>` and renamed when complete, so the editor opened from "Düzenle" just waits for the file
+  (`ReplayEditorModel.preparing`). QuickCut chosen while writing cancels the write and restarts it with only the last
+  pieces (`ReplayAgent.tail`, ~N min + ≤4 s); after it is done, `ReplayQuickCut.run` cuts the file. A cancelled
+  AVAssetWriter leaves a `.sb-…` scratch file a moment later: cleaned up 3 s after. `--hud-snapshot <folder>` renders the notice.
 - Kayıtlar: click plays full screen in Watchtower (`ReplayPlayerWindow`, Esc closes), the scissors button edits, the
   top-right boxes select for bulk Trash.
 - `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →

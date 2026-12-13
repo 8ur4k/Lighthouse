@@ -319,7 +319,10 @@ public struct ReplayEditorView: View {
                 // The window is there at once; the clip opens inside it.
                 VStack(spacing: 14) {
                     ProgressView().controlSize(.large)
-                    Text("Kayıt açılıyor…").foregroundStyle(.secondary)
+                    Text(model.preparing ? "Kayıt hazırlanıyor…" : "Kayıt açılıyor…").font(.system(size: 15, weight: .semibold))
+                    if model.preparing {
+                        Text("Kayıt arka planda yazılıyor; hazır olunca burada açılacak.").foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.black).padding(14))
