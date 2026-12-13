@@ -131,12 +131,17 @@ struct Sidebar: View {
     }
 
     private func row(_ s: AppSection, badge: Int = 0) -> some View {
-        Label {
-            Text(s.title)
-        } icon: {
-            Image(systemName: s.symbol).foregroundStyle(s.tint)
+        let update = SectionUpdate.for(s)
+        return HStack(spacing: 6) {
+            Label {
+                Text(s.title)
+            } icon: {
+                Image(systemName: s.symbol).foregroundStyle(s.tint)
+            }
+            Spacer(minLength: 4)
+            if let update { SidebarUpdateButton(update: update) { app.section = s } }
         }
-        .badge(badge)
+        .badge(update == nil ? badge : 0)
         .tag(s)
     }
 
@@ -387,5 +392,68 @@ struct WhatsNewView: View {
         }
         .padding(24)
         .frame(width: 460)
+    }
+}
+
+/// A service behind a section has a newer build in this app (or the installed one is too old): the sidebar shows a
+/// button next to the section that installs it.
+struct SectionUpdate {
+    var title: String
+    var help: String
+    var busy: Bool
+    var run: @MainActor () async -> Void
+
+    @MainActor
+    static func `for`(_ s: AppSection) -> SectionUpdate? {
+        let app = AppModel.shared
+        switch s {
+        case .network, .rules:
+            // The privileged helper (blocking, speed limits, packet log). Installing asks for the Mac password.
+            let h = app.helper
+            guard h.status == .outdated || h.status == .installing else { return nil }
+            return SectionUpdate(title: "Yardımcı servis", help: "Yardımcı servisin yeni sürümü var. Güncellemek için tıklayın (Mac şifreniz bir kez sorulur).",
+                                 busy: h.status == .installing) { _ = await h.install() }
+        case .dpi:
+            let d = app.dpi
+            guard d.state == .outdated || d.updateAvailable else { return nil }
+            return SectionUpdate(title: "DPI servisi", help: "DPI Bypass servisinin yeni sürümü var. Güncellemek için tıklayın.",
+                                 busy: d.state == .installing || d.busy) { _ = await d.install() }
+        case .replay:
+            let r = app.replay
+            guard r.state == .outdated || r.updateAvailable else { return nil }
+            return SectionUpdate(title: "Replay servisi", help: "Replay Buffer servisinin yeni sürümü var. Güncellemek için tıklayın.",
+                                 busy: r.state == .installing || r.busy) { _ = await r.install() }
+        default:
+            return nil
+        }
+    }
+}
+
+/// The round orange "update" button at the end of a sidebar row; a spinner while it installs.
+struct SidebarUpdateButton: View {
+    var update: SectionUpdate
+    var select: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        if update.busy {
+            ProgressView().controlSize(.small).frame(width: 22, height: 22).help("\(update.title) güncelleniyor…")
+        } else {
+            Button {
+                select()
+                Task { await update.run() }
+            } label: {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Color.orange.opacity(hover ? 1 : 0.9)))
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                    .scaleEffect(hover ? 1.1 : 1)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help(update.help)
+        }
     }
 }
