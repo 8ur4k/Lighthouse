@@ -92,6 +92,31 @@ enum SelfTest {
             check("Ses izlerinin rolleri", info.lanes == "system+mic")
         }
 
+        // 2b. Saving from the notice: the file appears only when complete; a write cancelled for QuickCut leaves
+        // nothing behind, and the restart writes just the last pieces.
+        do {
+            let target = tmp.appendingPathComponent("notice.mp4")
+            let cfg = ReplayConfig()
+            let flag = ClipJob.Flag()
+            flag.set()
+            nonisolated(unsafe) var first: Result<Double, Error>?
+            nonisolated(unsafe) var second: Result<Double, Error>?
+            let segsCopy = segs
+            _ = blocking {
+                first = await ReplayAgent.write(segsCopy, to: target, config: cfg, cancel: flag)
+                second = await ReplayAgent.write(ReplayAgent.tail(segsCopy, seconds: 3), to: target, config: cfg, cancel: ClipJob.Flag())
+            }
+            var cancelled = false
+            if case .failure(let e)? = first, e is CancellationError { cancelled = true }
+            var tailSeconds = 0.0
+            if case .success(let d)? = second { tailSeconds = d }
+            Thread.sleep(forTimeInterval: 3.5)
+            let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? []).filter { $0.contains(".saving") }
+            check("Bildirimden kayıt: iptal + yalnızca son parçalar", cancelled && tailSeconds >= 3 && tailSeconds < total
+                  && FileManager.default.fileExists(atPath: target.path) && leftovers.isEmpty,
+                  String(format: "son parçalar %.1f sn, geçici: %@", tailSeconds, leftovers.joined(separator: ",")))
+        }
+
         // 3. Edit: two parts, a muted span, smaller picture
         let edited = tmp.appendingPathComponent("edited.mp4")
         func range(_ a: Double, _ b: Double) -> CMTimeRange {
