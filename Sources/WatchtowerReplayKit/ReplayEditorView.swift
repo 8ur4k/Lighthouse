@@ -72,11 +72,51 @@ public enum ReplayEditorWindows {
                 onClose()
                 ReplayEditorWindows.windows[key] = nil
                 ReplayEditorWindows.delegates[key] = nil
+                ReplayEditorWindows.holders[key] = nil
             }
         }
     }
 
     public static var hasOpenWindows: Bool { !windows.isEmpty }
+    private static var holders: [String: EditorHolder] = [:]
+
+    /// `--edit-snapshot <folder>` (look check without screen recording permission): opens `url`, then splits, deletes
+    /// the middle part, splits the sound off and closes the gap, writing the window to PNGs after each step; quits.
+    public static func snapshotDemo(_ url: URL, folder: URL) {
+        open(url)
+        let key = url.standardizedFileURL.path
+        guard let w = windows[key], let holder = holders[key] else { exit(1) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func shot(_ name: String) {
+            guard let v = w.contentView else { return }
+            v.layoutSubtreeIfNeeded()
+            guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+            print("✓ \(name).png")
+        }
+        Task { @MainActor in
+            let m = holder.model
+            for _ in 0..<100 where !m.loaded { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(2))
+            shot("1-acilis")
+            let d = m.duration
+            m.seek(d * 0.3); m.splitAtPlayhead()
+            m.seek(d * 0.6); m.splitAtPlayhead()
+            m.selectSegment(lane: ReplayEdit.video, at: d * 0.45, additive: false)
+            m.deleteSelection()
+            try? await Task.sleep(for: .milliseconds(600))
+            shot("2-silindi-bosluk")
+            m.toggleAudioSplit()
+            try? await Task.sleep(for: .milliseconds(600))
+            shot("3-sesler-ayri")
+            if let g = m.openGaps.first { m.closeGap(index: g) }
+            try? await Task.sleep(for: .milliseconds(600))
+            shot("4-bosluk-kapandi")
+            print("sonuç \(String(format: "%.1f", m.resultDuration)) / kaynak \(String(format: "%.1f", d)), zaman çizelgesi \(String(format: "%.1f", m.edit.timeline.length))")
+            exit(0)
+        }
+    }
 
     public static func open(_ url: URL) {
         let key = url.standardizedFileURL.path
@@ -86,6 +126,7 @@ public enum ReplayEditorWindows {
             return
         }
         let holder = EditorHolder(url: url)
+        holders[key] = holder
         let host = NSHostingController(rootView: ReplayEditorRoot(holder: holder))
         let w = NSWindow(contentViewController: host)
         w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -341,11 +382,35 @@ struct TopBar: View {
             }
             EdToolButton(title: "Dışa aktar", symbol: "square.and.arrow.up", prominent: true, help: "Videoyu kaydet (⌘S)") { showExport = true }
                 .disabled(!model.loaded)
+            ExitButton()
         }
         .padding(.leading, 86).padding(.trailing, 16)
         .frame(height: 56)
         .background(EdTheme.bg)
         .gesture(WindowDragGesture())
+    }
+}
+
+/// Red button at the top right: closes the editor window at once (nothing is asked; unsaved edits are dropped).
+struct ExitButton: View {
+    @ViewState private var hover = false
+    var body: some View {
+        Button {
+            let w = NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.contentViewController is NSHostingController<ReplayEditorRoot> }
+            w?.close()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                Text("Çık").font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8).fill(EdTheme.danger.opacity(hover ? 1 : 0.85)))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Düzenleyiciyi kapat")
     }
 }
 
@@ -483,12 +548,13 @@ struct SelectionHeader: View {
             HStack(spacing: 8) {
                 EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl (S)") { model.splitAtPlayhead() }
                 EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger,
-                             help: "Görüntüde: bu bölümü videodan çıkarır. Seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
+                             help: "Görüntüde: bu bölümü videodan çıkarır, yerinde boşluk kalır. Ayrılmış seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
                 Spacer(minLength: 0)
                 Button("Kaldır") { model.clearSelection() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
                     .help("Seçimi kaldır (Esc)")
             }
-            Text("Shift'e basılı tutarak başka katmanlardan da parça ya da alan ekleyebilirsiniz; değişiklik hepsine birden uygulanır.")
+            Text(model.audioSplit ? "Shift'e basılı tutarak başka katmanlardan da parça ya da alan ekleyebilirsiniz; değişiklik hepsine birden uygulanır."
+                                  : "Shift'e basılı tutarak başka parçalar da ekleyebilirsiniz. Ses ayarları videonun sesine (sistem + mikrofon) uygulanır.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -602,7 +668,7 @@ struct LaneLevels: View {
     var model: ReplayEditorModel
     var body: some View {
         EdCard(title: "Katmanların sesi (tüm video)", symbol: "slider.horizontal.3", tint: EdTheme.accent) {
-            let lanes = model.lanesShown.filter { $0 != ReplayEdit.video }
+            let lanes = model.lanesPresent.filter { $0 != ReplayEdit.video }
             if lanes.isEmpty {
                 Text("Bu kayıtta ses yok.").font(.system(size: 12)).foregroundStyle(.secondary)
             }
@@ -639,11 +705,13 @@ struct HowTo: View {
     var body: some View {
         EdCard(title: "Nasıl düzenlenir?", symbol: "lightbulb.fill", tint: .yellow) {
             VStack(alignment: .leading, spacing: 9) {
-                tip("cursorarrow.click", "Alttaki bir parçaya tıklayın: ayarları burada açılır.")
-                tip("arrow.left.and.right", "Bir katmanın üzerinde sürükleyin: yalnızca o alanı seçersiniz (ör. sadece mikrofonda 10–15. saniye).")
-                tip("shift", "Shift ile başka katmanları da ekleyin: kesme, kısma, kapatma hepsine birden uygulanır.")
+                tip("cursorarrow.click", "Alttaki bir parçaya tıklayın: ayarları burada açılır. Oynatma çizgisini taşımak için üstteki zaman cetveline tıklayın.")
+                tip("arrow.left.and.right", "Video satırında sürükleyin: yalnızca o alanı seçersiniz.")
+                tip("rectangle.expand.vertical", "“Sesleri ayır” ile sistem sesi ve mikrofon ayrı satırlara açılır (ör. sadece mikrofonda 10–15. saniyeyi kısmak için).")
+                tip("trash", "Silinen bölümün yerinde boşluk kalır; ortasındaki düğmeye basınca sağdaki parçalar sola kayıp boşluğu kapatır.")
                 tip("scissors", "S: oynatma çizgisinden böl · ⌫: sil · M: sessize al · Boşluk: oynat")
-                tip("arrow.left.and.right.square", "Görüntü katmanının iki ucundaki tutamakları sürükleyerek baştan ve sondan kırpın.")
+                tip("scroll", "Shift + kaydırma: zaman çizelgesinde ileri/geri · Ctrl + kaydırma: yakınlaştır/uzaklaştır")
+                tip("arrow.left.and.right.square", "Videonun iki ucundaki tutamakları sürükleyerek baştan ve sondan kırpın.")
             }
         }
     }
@@ -661,9 +729,13 @@ struct TimelineLayout {
     static let ruler = 26.0
     static let gap = 6.0
     static let headerWidth = 168.0
+    /// Height of the sound strip at the bottom of the video row (sound not split off).
+    static let soundStrip = 22.0
     let lanes: [Int]
+    /// The video row carries its sound (one row).
+    var combinedSound = false
 
-    func height(_ lane: Int) -> Double { lane == ReplayEdit.video ? 70 : 56 }
+    func height(_ lane: Int) -> Double { lane == ReplayEdit.video ? (combinedSound ? 88 : 70) : 56 }
 
     func y(_ lane: Int) -> Double {
         var y = Self.ruler + Self.gap
@@ -681,6 +753,41 @@ struct TimelineLayout {
     }
 }
 
+/// Catches the scroll wheel over the time line: Shift + scroll moves it sideways, Ctrl (or ⌘) + scroll zooms around
+/// the pointer. Other scrolling passes through.
+struct ScrollCatcher: NSViewRepresentable {
+    /// (pointer x in the view, event) → true when handled.
+    var handler: (Double, NSEvent) -> Bool
+
+    final class CatcherView: NSView {
+        var handler: ((Double, NSEvent) -> Bool)?
+        private var monitor: Any?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+                guard let self, let w = self.window, e.window === w else { return e }
+                let flags = e.modifierFlags.intersection([.shift, .control, .command])
+                guard !flags.isEmpty else { return e }
+                let p = self.convert(e.locationInWindow, from: nil)
+                guard self.bounds.contains(p) else { return e }
+                return self.handler?(Double(p.x), e) == true ? nil : e
+            }
+        }
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
+
+    func makeNSView(context: Context) -> CatcherView {
+        let v = CatcherView()
+        v.handler = handler
+        return v
+    }
+    func updateNSView(_ v: CatcherView, context: Context) { v.handler = handler }
+}
+
 struct TimelinePanel: View {
     var model: ReplayEditorModel
     @ViewState private var zoom = 1.0
@@ -689,7 +796,7 @@ struct TimelinePanel: View {
     @ViewState private var visible = 800.0
 
     var body: some View {
-        let layout = TimelineLayout(lanes: model.lanesShown)
+        let layout = TimelineLayout(lanes: model.lanesShown, combinedSound: !model.audioSplit && model.hasAudio)
         VStack(spacing: 0) {
             toolbar
             Divider().overlay(EdTheme.line)
@@ -705,7 +812,7 @@ struct TimelinePanel: View {
                 .frame(width: TimelineLayout.headerWidth)
                 .padding(.leading, 10)
                 GeometryReader { geo in
-                    let width = max(100, (geo.size.width - 20) * zoom)
+                    let width = contentWidth(geo.size.width)
                     ScrollView(.horizontal, showsIndicators: zoom > 1.01) {
                         TimelineTracks(model: model, width: width, layout: layout)
                             .frame(width: width, height: layout.total)
@@ -716,6 +823,7 @@ struct TimelinePanel: View {
                     .onAppear { visible = geo.size.width }
                     .onChange(of: geo.size.width) { _, w in visible = w }
                     .background(FollowPlayhead(model: model, width: width, offset: offset, visible: visible, scroll: $scroll))
+                    .overlay(ScrollCatcher { x, e in wheel(x: x, event: e) })
                 }
             }
             .frame(height: layout.total + 16)
@@ -723,28 +831,65 @@ struct TimelinePanel: View {
         .background(EdTheme.panel)
     }
 
+    private func contentWidth(_ viewWidth: Double) -> Double { max(100, (viewWidth - 20) * zoom) }
+
+    /// Shift + scroll: sideways. Ctrl/⌘ + scroll: zoom, keeping the moment under the pointer where it is.
+    private func wheel(x: Double, event e: NSEvent) -> Bool {
+        let dy = Double(e.scrollingDeltaY), dx = Double(e.scrollingDeltaX)
+        let width = contentWidth(visible)
+        if e.modifierFlags.contains(.control) || e.modifierFlags.contains(.command) {
+            let d = abs(dy) >= abs(dx) ? dy : dx
+            guard d != 0 else { return true }
+            let factor = exp(d * (e.hasPreciseScrollingDeltas ? 0.01 : 0.08))
+            let newZoom = min(maxZoom, max(1, zoom * factor))
+            guard abs(newZoom - zoom) > 0.0001 else { return true }
+            let frac = min(1, max(0, (offset + x - 10) / width))
+            let newWidth = contentWidth(visible) / zoom * newZoom
+            zoom = newZoom
+            let target = max(0, frac * newWidth + 10 - x)
+            DispatchQueue.main.async { scroll.scrollTo(x: target) }
+            return true
+        }
+        if e.modifierFlags.contains(.shift) {
+            // A mouse wheel with Shift already arrives sideways (deltaX); a trackpad moves up/down.
+            let d = abs(dy) >= abs(dx) ? dy : dx
+            let step = e.hasPreciseScrollingDeltas ? d : d * 12
+            let maxOffset = max(0, width + 20 - visible)
+            scroll.scrollTo(x: min(maxOffset, max(0, offset - step)))
+            return true
+        }
+        return false
+    }
+
     private var toolbar: some View {
         HStack(spacing: 8) {
-            EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl: seçili katmanlar, seçim yoksa hepsi (S)") { model.splitAtPlayhead() }
+            EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl: seçili parçalar, seçim yoksa hepsi (S)") { model.splitAtPlayhead() }
             EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger,
-                         help: "Görüntüde: bölümü videodan çıkarır. Seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
+                         help: "Görüntüde: bölümü videodan çıkarır, yerinde boşluk kalır. Ayrılmış seste: o bölümü sessize alır. (⌫)") { model.deleteSelection() }
                 .disabled(model.selection.isEmpty)
-            EdToolButton(title: "Sessize al", symbol: "speaker.slash.fill", help: "Seçili ses parçalarını kapat / aç (M)") { model.toggleMuteSelection() }
+            EdToolButton(title: "Sessize al", symbol: "speaker.slash.fill", help: "Seçili parçanın sesini kapat / aç (M)") { model.toggleMuteSelection() }
                 .disabled(!model.hasAudioSelection)
-            Text(model.selection.isEmpty ? "Parçaya tıklayın ya da katman üzerinde sürükleyerek alan seçin · Shift: birden fazla katman" : "")
+            if model.hasAudio {
+                EdToolButton(title: model.audioSplit ? "Sesleri birleştir" : "Sesleri ayır",
+                             symbol: model.audioSplit ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
+                             tint: model.audioSplit ? EdTheme.accent : .white,
+                             help: model.audioSplit ? "Sistem sesi ve mikrofonu yeniden videonun içinde göster"
+                                                    : "Sistem sesini ve mikrofonu ayrı satırlarda düzenle") { model.toggleAudioSplit() }
+            }
+            Text(model.selection.isEmpty ? "Parçaya tıklayın ya da sürükleyerek alan seçin · Shift+kaydır: ileri/geri · Ctrl+kaydır: yakınlaştır" : "")
                 .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 6)
             Spacer(minLength: 8)
             Text("Sonuç \(ReplayFormat.clock(model.resultDuration))").font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .padding(.trailing, 8)
-            EdIconButton(symbol: "minus.magnifyingglass", size: 28, help: "Uzaklaştır") { zoom = max(1, zoom / 1.5) }
+            EdIconButton(symbol: "minus.magnifyingglass", size: 28, help: "Uzaklaştır (Ctrl+kaydır)") { zoom = max(1, zoom / 1.5) }
             Slider(value: $zoom, in: 1...maxZoom).frame(width: 130).tint(EdTheme.accent)
-            EdIconButton(symbol: "plus.magnifyingglass", size: 28, help: "Yakınlaştır") { zoom = min(maxZoom, zoom * 1.5) }
+            EdIconButton(symbol: "plus.magnifyingglass", size: 28, help: "Yakınlaştır (Ctrl+kaydır)") { zoom = min(maxZoom, zoom * 1.5) }
             EdToolButton(title: "Sığdır", symbol: "arrow.left.and.right", help: "Tüm videoyu göster") { zoom = 1 }
         }
         .padding(.horizontal, 14).frame(height: 48)
     }
 
-    private var maxZoom: Double { max(2, min(40, model.duration / 4)) }
+    private var maxZoom: Double { max(2, min(60, model.edit.timeline.length / 3)) }
 }
 
 /// Keeps the playhead in view while playing (its own view: only it follows the time 30× a second).
@@ -755,10 +900,11 @@ struct FollowPlayhead: View {
     var visible: Double
     @Binding var scroll: ScrollPosition
     var body: some View {
+        let map = model.edit.timeline
         Color.clear
             .onChange(of: model.currentTime) { _, t in
-                guard model.isPlaying, model.duration > 0, width > visible + 1 else { return }
-                let px = t / model.duration * width + 10
+                guard model.isPlaying, map.length > 0, width > visible + 1 else { return }
+                let px = map.position(t) / map.length * width + 10
                 if px > offset + visible - 40 || px < offset { scroll.scrollTo(x: max(0, px - 60)) }
             }
     }
@@ -771,7 +917,13 @@ struct LaneHeader: View {
         let muted = model.edit.laneMuted[lane]
         HStack(spacing: 8) {
             Image(systemName: EdTheme.symbol(lane)).font(.system(size: 13)).foregroundStyle(EdTheme.lane(lane)).frame(width: 18)
-            Text(ReplayEditorModel.laneName(lane)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(lane == ReplayEdit.video && !model.audioSplit && model.hasAudio ? "Video" : ReplayEditorModel.laneName(lane))
+                    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                if lane == ReplayEdit.video && !model.audioSplit && model.hasAudio {
+                    Text("görüntü + ses").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
             Spacer(minLength: 0)
             if lane != ReplayEdit.video {
                 Button { model.toggleLaneMute(lane) } label: {
@@ -812,15 +964,27 @@ struct TimelineTracks: View {
         case trimStart, trimEnd
         case pending(lane: Int, origin: Double, additive: Bool)
         case range(lane: Int, origin: Double, additive: Bool)
+        case idle
     }
     @ViewState private var drag: Drag?
+    /// The time line as it was when a drag began: trimming can close or open room, and the pointer must keep meaning
+    /// the same moment while the drag lasts.
+    @ViewState private var dragMap: ReplayTimelineMap?
 
-    private func x(_ t: Double) -> Double { model.duration > 0 ? t / model.duration * width : 0 }
-    private func t(_ x: Double) -> Double { model.duration > 0 ? min(max(0, x / width * model.duration), model.duration) : 0 }
+    private var liveMap: ReplayTimelineMap { model.edit.timeline }
+    private var map: ReplayTimelineMap { dragMap ?? liveMap }
+
+    private func x(_ t: Double, _ m: ReplayTimelineMap) -> Double { m.length > 0 ? m.position(t) / m.length * width : 0 }
+    private func t(_ x: Double) -> Double {
+        let m = map
+        guard m.length > 0 else { return 0 }
+        return min(max(0, m.time(min(max(0, x), width) / width * m.length)), model.duration)
+    }
 
     var body: some View {
         // Read here (not inside the Canvas) so a change redraws it; the time is not read: the playhead is its own view.
         let edit = model.edit
+        let tl = edit.timeline
         let thumbs = model.thumbnails
         let waves = [[], model.waveSystem, model.waveMic] as [[Float]]
         let sel = model.selection
@@ -828,9 +992,10 @@ struct TimelineTracks: View {
         let w = width
         let layout = layout
         let aspect = model.videoSize.height > 0 ? model.videoSize.width / model.videoSize.height : 16 / 9
+        let gaps = model.openGaps
         ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
-                Self.draw(ctx: ctx, size: size, duration: duration, width: w, layout: layout, edit: edit, thumbs: thumbs,
+                Self.draw(ctx: ctx, size: size, duration: duration, map: tl, width: w, layout: layout, edit: edit, thumbs: thumbs,
                           aspect: aspect, waves: waves, selection: sel)
             }
             .contentShape(Rectangle())
@@ -847,6 +1012,15 @@ struct TimelineTracks: View {
                     NSCursor.arrow.set()
                 }
             }
+            // A button in the middle of each gap: closes it (the parts on the right move left).
+            ForEach(gaps, id: \.self) { i in
+                let s = edit.lanes[ReplayEdit.video][i]
+                let x0 = x(s.start, tl), x1 = x(s.end, tl)
+                if x1 - x0 >= 26 {
+                    GapButton { model.closeGap(index: i) }
+                        .position(x: (x0 + x1) / 2, y: layout.y(ReplayEdit.video) + layout.height(ReplayEdit.video) / 2)
+                }
+            }
             Playhead(model: model, width: w, height: layout.total)
                 .allowsHitTesting(false)
         }
@@ -854,12 +1028,15 @@ struct TimelineTracks: View {
 
     /// A split point or a trim handle under `x` on `lane`.
     private func hit(lane: Int, x px: Double) -> Drag? {
+        let m = liveMap
         if lane == ReplayEdit.video {
-            if abs(px - x(model.edit.trimStart)) <= 7 { return .trimStart }
-            if abs(px - x(model.edit.trimEnd)) <= 7 { return .trimEnd }
+            if abs(px - x(model.edit.trimStart, m)) <= 7 { return .trimStart }
+            if abs(px - x(model.edit.trimEnd, m)) <= 7 { return .trimEnd }
         }
         let segs = model.edit.lanes[lane]
-        for i in 1..<max(1, segs.count) where abs(px - x(segs[i].start)) <= 5 {
+        for i in 1..<max(1, segs.count) where abs(px - x(segs[i].start, m)) <= 5 {
+            // Not next to a closed gap (it has no room to be dragged in).
+            if lane == ReplayEdit.video && (segs[i].collapsed || segs[i - 1].collapsed) { continue }
             return .boundary(lane: lane, index: i)
         }
         return nil
@@ -867,8 +1044,10 @@ struct TimelineTracks: View {
 
     private func changed(_ g: DragGesture.Value) {
         if drag == nil {
+            dragMap = liveMap
             let y = g.startLocation.y
             if y < TimelineLayout.ruler {
+                // Only the ruler moves the playhead.
                 drag = .scrub
                 if model.isPlaying { model.togglePlay() }
             } else if let lane = layout.lane(atY: y) {
@@ -879,7 +1058,7 @@ struct TimelineTracks: View {
                     drag = .pending(lane: lane, origin: t(g.startLocation.x), additive: NSEvent.modifierFlags.contains(.shift))
                 }
             } else {
-                drag = .scrub
+                drag = .idle
             }
         }
         switch drag {
@@ -887,7 +1066,6 @@ struct TimelineTracks: View {
             model.seek(t(g.location.x))
         case .boundary(let lane, let index):
             model.moveBoundary(lane: lane, index: index, to: t(g.location.x))
-            model.seek(t(g.location.x))
         case .trimStart:
             model.setTrimStart(t(g.location.x))
         case .trimEnd:
@@ -899,43 +1077,48 @@ struct TimelineTracks: View {
             }
         case .range(let lane, let origin, let additive):
             model.selectRange(lane: lane, from: origin, to: t(g.location.x), additive: additive)
-        case nil:
+        case .idle, nil:
             break
         }
     }
 
     private func ended(_ g: DragGesture.Value) {
         if case .pending(let lane, let origin, let additive) = drag {
-            // A click: selects the piece (shift: adds it) and puts the playhead there.
+            // A click (shift: adds) selects the piece; the playhead stays where it is (the ruler moves it).
             model.selectSegment(lane: lane, at: origin, additive: additive)
-            if !model.isPlaying { model.seek(origin) }
         }
         drag = nil
+        dragMap = nil
     }
 
     // MARK: Drawing
 
-    static func draw(ctx: GraphicsContext, size: CGSize, duration: Double, width: Double, layout: TimelineLayout, edit: ReplayEdit,
-                     thumbs: [CGImage], aspect: Double, waves: [[Float]], selection: [ReplaySelection]) {
-        guard duration > 0 else { return }
-        func x(_ t: Double) -> Double { t / duration * width }
-        let pps = width / duration
+    static func draw(ctx: GraphicsContext, size: CGSize, duration: Double, map: ReplayTimelineMap, width: Double, layout: TimelineLayout,
+                     edit: ReplayEdit, thumbs: [CGImage], aspect: Double, waves: [[Float]], selection: [ReplaySelection]) {
+        guard duration > 0, map.length > 0 else { return }
+        let length = map.length
+        func x(_ t: Double) -> Double { map.position(t) / length * width }
+        /// Source time at a time line x.
+        func src(_ px: Double) -> Double { map.time(px / width * length) }
+        let pps = width / length
 
-        // Ruler
+        // Ruler (time line positions: with gaps closed, the time of the result)
         let steps: [Double] = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
         let step = steps.first(where: { $0 * pps >= 80 }) ?? 3600
         let minor = step / 5
-        var tick = 0.0
-        while tick <= duration + 0.0001 {
-            let px = x(tick)
-            let major = abs((tick / step).rounded() * step - tick) < 0.0001
+        var i = 0
+        while Double(i) * minor <= length + 0.0001 {
+            // Counted, not summed (adding 0.4 again and again drifted: 4 s read "0:03").
+            let tick = Double(i) * minor
+            let px = tick * pps
+            let major = i % 5 == 0
             ctx.fill(Path(CGRect(x: px, y: TimelineLayout.ruler - (major ? 9 : 4), width: 1, height: major ? 9 : 4)),
                      with: .color(.white.opacity(major ? 0.35 : 0.15)))
             if major {
-                ctx.draw(Text(ReplayFormat.clock(tick)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary),
+                ctx.draw(Text(ReplayFormat.clock(tick + 0.0005, tenths: step < 1)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary),
                          at: CGPoint(x: px + 4, y: 3), anchor: .topLeading)
             }
-            tick += minor
+            i += 1
         }
 
         for lane in layout.lanes {
@@ -943,41 +1126,55 @@ struct TimelineTracks: View {
             let color = EdTheme.lane(lane)
             ctx.fill(Path(roundedRect: CGRect(x: 0, y: y, width: width, height: h), cornerRadius: 9), with: .color(.white.opacity(0.025)))
             for s in edit.lanes[lane] {
-                let r = CGRect(x: x(s.start) + 1, y: y + 1, width: max(2, x(s.end) - x(s.start) - 2), height: h - 2)
+                let x0 = x(s.start), x1 = x(s.end)
+                guard x1 - x0 > 0.5 else { continue }   // a closed gap takes no room
+                let r = CGRect(x: x0 + 1, y: y + 1, width: max(2, x1 - x0 - 2), height: h - 2)
                 let shape = Path(roundedRect: r, cornerRadius: 8)
+                if lane == ReplayEdit.video && s.removed {
+                    // Deleted: an empty gap, nothing of the picture left in it.
+                    ctx.stroke(shape, with: .color(.white.opacity(0.22)), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    continue
+                }
                 if lane == ReplayEdit.video {
-                    drawVideo(ctx: ctx, seg: s, rect: r, shape: shape, thumbs: thumbs, aspect: aspect, duration: duration, width: width)
+                    drawVideo(ctx: ctx, seg: s, rect: r, shape: shape, thumbs: thumbs, aspect: aspect, duration: duration, width: width,
+                              src: src, sound: layout.combinedSound ? (edit, waves) : nil)
                 } else {
-                    drawAudio(ctx: ctx, seg: s, lane: lane, rect: r, shape: shape, edit: edit, wave: waves[lane], duration: duration, width: width)
+                    drawAudio(ctx: ctx, seg: s, lane: lane, rect: r, shape: shape, edit: edit, wave: waves[lane], duration: duration, src: src)
                 }
                 // Fades: a dark wedge at each end.
                 var inner = ctx
                 inner.clip(to: shape)
+                let fi = s.fadeIn * pps, fo = s.fadeOut * pps
                 if s.fadeIn > 0.01 {
                     var p = Path()
-                    p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + x(s.fadeIn), y: r.minY))
+                    p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + fi, y: r.minY))
                     p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.closeSubpath()
                     inner.fill(p, with: .color(.black.opacity(0.45)))
-                    var l = Path(); l.move(to: CGPoint(x: r.minX, y: r.maxY)); l.addLine(to: CGPoint(x: r.minX + x(s.fadeIn), y: r.minY))
+                    var l = Path(); l.move(to: CGPoint(x: r.minX, y: r.maxY)); l.addLine(to: CGPoint(x: r.minX + fi, y: r.minY))
                     inner.stroke(l, with: .color(.white.opacity(0.8)), lineWidth: 1.2)
                 }
                 if s.fadeOut > 0.01 {
                     var p = Path()
-                    p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - x(s.fadeOut), y: r.minY))
+                    p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - fo, y: r.minY))
                     p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.closeSubpath()
                     inner.fill(p, with: .color(.black.opacity(0.45)))
-                    var l = Path(); l.move(to: CGPoint(x: r.maxX, y: r.maxY)); l.addLine(to: CGPoint(x: r.maxX - x(s.fadeOut), y: r.minY))
+                    var l = Path(); l.move(to: CGPoint(x: r.maxX, y: r.maxY)); l.addLine(to: CGPoint(x: r.maxX - fo, y: r.minY))
                     inner.stroke(l, with: .color(.white.opacity(0.8)), lineWidth: 1.2)
                 }
-                ctx.stroke(shape, with: .color(color.opacity(s.removed ? 0.25 : 0.75)), lineWidth: 1)
+                ctx.stroke(shape, with: .color(color.opacity(0.75)), lineWidth: 1)
             }
         }
 
-        // Parts cut out of the video: the sound layers under them are dimmed too.
+        // Gaps of deleted picture parts: the sound rows under them are empty too (cut with the picture).
         for s in edit.lanes[ReplayEdit.video] where s.removed {
+            let x0 = x(s.start), x1 = x(s.end)
+            guard x1 - x0 > 0.5 else { continue }
             for lane in layout.lanes where lane != ReplayEdit.video {
-                let r = CGRect(x: x(s.start), y: layout.y(lane), width: max(1, x(s.end) - x(s.start)), height: layout.height(lane))
-                ctx.fill(Path(roundedRect: r, cornerRadius: 8), with: .color(.black.opacity(0.55)))
+                let r = CGRect(x: x0, y: layout.y(lane), width: x1 - x0, height: layout.height(lane))
+                ctx.fill(Path(r), with: .color(EdTheme.panel))
+                ctx.fill(Path(r), with: .color(.white.opacity(0.025)))
+                ctx.stroke(Path(roundedRect: r.insetBy(dx: 1, dy: 1), cornerRadius: 8), with: .color(.white.opacity(0.14)),
+                           style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             }
         }
 
@@ -1000,41 +1197,56 @@ struct TimelineTracks: View {
     }
 
     static func drawVideo(ctx: GraphicsContext, seg s: ReplaySegment, rect r: CGRect, shape: Path, thumbs: [CGImage], aspect: Double,
-                          duration: Double, width: Double) {
+                          duration: Double, width: Double, src: (Double) -> Double, sound: (ReplayEdit, [[Float]])?) {
         var inner = ctx
         inner.clip(to: shape)
         inner.fill(shape, with: .color(EdTheme.lane(ReplayEdit.video).opacity(0.18)))
+        let strip = sound != nil ? TimelineLayout.soundStrip : 0
+        let pic = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height - strip)
         if !thumbs.isEmpty {
-            let tileW = max(24, r.height * aspect)
-            // Tiles on a fixed grid of the whole timeline, so splitting never shifts the pictures.
-            var tx = floor(r.minX / tileW) * tileW
-            while tx < r.maxX {
-                let center = min(0.9999, max(0, (tx + tileW / 2) / width))
-                let idx = min(thumbs.count - 1, Int(center * Double(thumbs.count)))
-                inner.draw(Image(decorative: thumbs[idx], scale: 1), in: CGRect(x: tx, y: r.minY, width: tileW, height: r.height))
+            let tileW = max(24, pic.height * aspect)
+            // Tiles on a fixed grid of the time line; each shows the moment under its middle.
+            var tx = floor(pic.minX / tileW) * tileW
+            while tx < pic.maxX {
+                let t = min(max(src(tx + tileW / 2), s.start), s.end)
+                let idx = min(thumbs.count - 1, max(0, Int(t / duration * Double(thumbs.count))))
+                inner.draw(Image(decorative: thumbs[idx], scale: 1), in: CGRect(x: tx, y: pic.minY, width: tileW, height: pic.height))
                 tx += tileW
             }
         }
-        if s.removed {
-            inner.fill(shape, with: .color(.black.opacity(0.72)))
-            var hatch = Path()
-            var hx = r.minX - r.height
-            while hx < r.maxX {
-                hatch.move(to: CGPoint(x: hx, y: r.maxY)); hatch.addLine(to: CGPoint(x: hx + r.height, y: r.minY))
-                hx += 10
-            }
-            inner.stroke(hatch, with: .color(EdTheme.danger.opacity(0.45)), lineWidth: 1)
-            if r.width > 70 {
-                inner.draw(Text("Çıkarıldı").font(.system(size: 11, weight: .bold)).foregroundStyle(EdTheme.danger),
-                           at: CGPoint(x: r.midX, y: r.midY), anchor: .center)
-            }
-            return
-        }
         switch s.look {
         case .none: break
-        case .black: inner.fill(shape, with: .color(.black.opacity(0.78)))
-        case .blur: inner.fill(shape, with: .color(.white.opacity(0.22)))
-        case .pixelate: inner.fill(shape, with: .color(EdTheme.accent.opacity(0.3)))
+        case .black: inner.fill(Path(pic), with: .color(.black.opacity(0.78)))
+        case .blur: inner.fill(Path(pic), with: .color(.white.opacity(0.22)))
+        case .pixelate: inner.fill(Path(pic), with: .color(EdTheme.accent.opacity(0.3)))
+        }
+        if let (edit, waves) = sound {
+            // The video's own sound: both layers together, drawn as they will sound.
+            let band = CGRect(x: r.minX, y: r.maxY - strip, width: r.width, height: strip)
+            inner.fill(Path(band), with: .color(.black.opacity(0.55)))
+            var path = Path()
+            let mid = band.midY
+            var px = max(band.minX, 0)
+            while px < band.maxX {
+                let tt = src(px)
+                var v = 0.0
+                for lane in [ReplayEdit.system, ReplayEdit.mic] where !waves[lane].isEmpty {
+                    let w = waves[lane]
+                    let b = min(w.count - 1, max(0, Int(tt / duration * Double(w.count))))
+                    v = max(v, Double(w[b]) * Double(edit.audioGain(lane: lane, at: tt)))
+                }
+                let hh = min(1, v) * (band.height / 2 - 3)
+                path.addRect(CGRect(x: px, y: mid - hh, width: 1.4, height: max(0.6, hh * 2)))
+                px += 2
+            }
+            inner.fill(path, with: .color(EdTheme.lane(ReplayEdit.system).opacity(0.9)))
+            let present = [ReplayEdit.system, ReplayEdit.mic].filter { !waves[$0].isEmpty }
+            if r.width > 60, !present.isEmpty, present.allSatisfy({ lane in
+                edit.laneMuted[lane] || edit.lanes[lane].filter { $0.end > s.start && $0.start < s.end }.allSatisfy { $0.gain <= 0.001 }
+            }) {
+                badge(inner, text: r.width > 110 ? "Sessiz" : nil, symbol: "speaker.slash.fill",
+                      at: CGPoint(x: r.minX + 6, y: band.minY - 22), tint: EdTheme.danger)
+            }
         }
         if s.look != .none && r.width > 30 {
             badge(inner, text: r.width > 110 ? s.look.title : nil, symbol: s.look.symbol, at: CGPoint(x: r.minX + 6, y: r.minY + 5))
@@ -1042,7 +1254,7 @@ struct TimelineTracks: View {
     }
 
     static func drawAudio(ctx: GraphicsContext, seg s: ReplaySegment, lane: Int, rect r: CGRect, shape: Path, edit: ReplayEdit, wave: [Float],
-                          duration: Double, width: Double) {
+                          duration: Double, src: (Double) -> Double) {
         let color = EdTheme.lane(lane)
         let muted = s.gain <= 0.001 || edit.laneMuted[lane]
         var inner = ctx
@@ -1053,8 +1265,8 @@ struct TimelineTracks: View {
             let mid = r.midY
             var px = max(r.minX, 0)
             while px < r.maxX {
-                let tt = px / width * duration
-                let b = min(wave.count - 1, max(0, Int(px / width * Double(wave.count))))
+                let tt = src(px)
+                let b = min(wave.count - 1, max(0, Int(tt / duration * Double(wave.count))))
                 // Drawn as it will sound: volume, mute and fades included.
                 let g = Double(edit.audioGain(lane: lane, at: tt))
                 let hh = min(1, Double(wave[b]) * g) * (r.height / 2 - 4)
@@ -1081,12 +1293,34 @@ struct TimelineTracks: View {
     }
 }
 
+/// The round button in the middle of a gap.
+struct GapButton: View {
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.left.to.line")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(hover ? EdTheme.accent : Color.white.opacity(0.16)))
+                .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                .contentShape(Circle())
+                .scaleEffect(hover ? 1.08 : 1)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Boşluğu kapat: sağdaki parçalar sola kayıp öncekine yapışır (solda bir şey yoksa başa gelir)")
+    }
+}
+
 struct Playhead: View {
     var model: ReplayEditorModel
     var width: Double
     var height: Double
     var body: some View {
-        let px = model.duration > 0 ? model.currentTime / model.duration * width : 0
+        let map = model.edit.timeline
+        let px = map.length > 0 ? map.position(model.currentTime) / map.length * width : 0
         ZStack(alignment: .top) {
             Rectangle().fill(Color.white).frame(width: 2, height: height)
             Capsule().fill(Color.white).frame(width: 12, height: 20).offset(y: 2)

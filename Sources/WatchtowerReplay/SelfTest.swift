@@ -131,6 +131,50 @@ enum SelfTest {
             check("Sessize alınan bölüm sessiz", rms < 0.01 && loud > 0.1, String(format: "sessiz %.4f, normal %.3f", rms, loud))
         }
 
+        // 3a. Editor time line: a removed part leaves a gap until it is closed; closing it moves the rest left.
+        do {
+            var e = ReplayEdit(duration: 10)
+            var a = ReplaySegment(start: 0, end: 3), b = ReplaySegment(start: 3, end: 5), c = ReplaySegment(start: 5, end: 10)
+            b.removed = true
+            e.lanes[ReplayEdit.video] = [a, b, c]
+            let open = e.timeline
+            e.lanes[ReplayEdit.video][1].collapsed = true
+            let closed = e.timeline
+            a.removed = true; a.collapsed = true; _ = c
+            e.lanes[ReplayEdit.video][0] = a
+            let lead = e.timeline
+            check("Zaman çizelgesi boşlukları", open.length == 10 && open.position(6) == 6
+                  && closed.length == 8 && closed.position(6) == 4 && closed.position(4) == 3 && closed.time(3.5) == 5.5
+                  && lead.length == 5 && lead.position(5) == 0 && lead.time(0) == 5 && e.keptRanges == [5...10],
+                  String(format: "%.1f / %.1f / %.1f", open.length, closed.length, lead.length))
+            check("QuickCut seçenekleri", ReplayQuickCut.choices(forSeconds: 300) == [1, 3] && ReplayQuickCut.choices(forSeconds: 30).isEmpty
+                  && ReplayQuickCut.choices(forSeconds: 1500) == [1, 3, 5, 10, 15, 20],
+                  ReplayQuickCut.choices(forSeconds: 1500).map(String.init).joined(separator: ","))
+        }
+
+        // 3c. QuickCut path (minutes are too long for the 8 s test clip): find the key frame at or before 5 s and copy
+        // the tail from there without re-encoding.
+        if r1 == nil {
+            nonisolated(unsafe) var kf: Double?
+            let r = blocking {
+                let a = AVURLAsset(url: saved)
+                let t = try await ReplayTracks.load(a)
+                if let v = t.video { kf = await ReplayQuickCut.keyFrameForTest(atOrBefore: 5, track: v) }
+            }
+            check("QuickCut anahtar kare", r == nil && (kf ?? -1) >= 0 && (kf ?? 99) <= 5.0005, kf.map { String(format: "%.2f sn", $0) } ?? (r ?? "yok"))
+            if let k = kf {
+                let tail = tmp.appendingPathComponent("tail.mp4")
+                let full = describe(saved).duration
+                let rt = blocking {
+                    try await ReplayPipeline(pieces: [ReplayPiece(url: saved, range: range(k, full))], output: tail,
+                                             options: ReplayOutput(container: .mp4, video: .passthrough)).run()
+                }
+                let info = describe(tail)
+                check("QuickCut kuyruğu (kopyalayarak)", rt == nil && abs(info.duration - (full - k)) < 0.2 && info.lanes == "system+mic",
+                      rt ?? String(format: "%.2f sn (beklenen %.2f), %@", info.duration, full - k, info.lanes))
+            }
+        }
+
         // 3b. Editor waveform (1.1.0 asked the reader for 4 kHz and crashed the editor)
         if r1 == nil {
             nonisolated(unsafe) var peaks: [Float] = []
