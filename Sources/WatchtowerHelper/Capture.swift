@@ -44,7 +44,7 @@ final class CaptureEngine: @unchecked Sendable {
     private var finished = DispatchSemaphore(value: 0)
     private var running = false
     private var errorText: String?
-    private var watchPid: Int32?
+    private var watchPids: Set<Int32> = []
     private var filterDirty = false
     private var baseProgram = BPFProgram.normal(snaplen: 2048)
     private var received = 0
@@ -153,12 +153,13 @@ final class CaptureEngine: @unchecked Sendable {
         timer = nil
     }
 
-    /// Streams every packet of one process (nil stops it).
-    func setWatch(_ pid: Int32?) {
+    /// Streams every packet of these processes (empty stops it).
+    func setWatch(_ pids: Set<Int32>) {
         lock.lock()
-        if watchPid != pid {
-            watchPid = pid
-            filterDirty = true
+        if watchPids != pids {
+            let wasWatching = !watchPids.isEmpty
+            watchPids = pids
+            if wasWatching != !pids.isEmpty { filterDirty = true }
             pendingPackets.removeAll()
         }
         lock.unlock()
@@ -170,7 +171,7 @@ final class CaptureEngine: @unchecked Sendable {
             lock.lock()
             let stop = stopRequested
             let dirty = filterDirty
-            let watching = watchPid != nil
+            let watching = !watchPids.isEmpty
             let base = baseProgram
             filterDirty = false
             let silent = received == 0 && base.count > 1 && Date().timeIntervalSince(startedAt) > 25
@@ -248,9 +249,9 @@ final class CaptureEngine: @unchecked Sendable {
         }
         if let queried { onQueryName?(queried) }
         lock.lock()
-        let watched = watchPid
+        let watched = !watchPids.isEmpty && (watchPids.contains(pk.pid) || watchPids.contains(pk.epid))
         lock.unlock()
-        if let watched, pk.pid == watched || pk.epid == watched { recordPacket(pk, time: ts, info: info) }
+        if watched { recordPacket(pk, bytes: b, time: ts, info: info) }
     }
 
     private func noteQuery(_ m: DNS.Message, time: Double, packet pk: ParsedPacket) {
@@ -279,7 +280,10 @@ final class CaptureEngine: @unchecked Sendable {
         pendingHosts.append([.string(ip), .string(host), .string(source), .num(lport), .num(rport)])
     }
 
-    private func recordPacket(_ pk: ParsedPacket, time: Double, info: String) {
+    /// Bytes kept of each watched packet: all headers plus this much payload (the app decodes and explains them).
+    static let payloadKeep = 1024
+
+    private func recordPacket(_ pk: ParsedPacket, bytes b: PacketBytes, time: Double, info: String) {
         let quic = pk.proto == 17 && (pk.sport == 443 || pk.dport == 443)
         var detail = info
         if detail.isEmpty {
@@ -301,10 +305,19 @@ final class CaptureEngine: @unchecked Sendable {
         let src = Self.endpoint(pk.src, pk.sport, v6: pk.isV6)
         let dst = Self.endpoint(pk.dst, pk.dport, v6: pk.isV6)
         lock.lock()
+        let room = pendingPackets.count < 600
+        lock.unlock()
+        guard room else { return }
+        var raw = ""
+        let end = min(pk.payloadEnd, max(pk.payloadStart, pk.ipStart) + Self.payloadKeep, b.count)
+        if pk.ipStart > 0, end > pk.ipStart {
+            raw = Data(bytes: b.p + pk.ipStart, count: end - pk.ipStart).base64EncodedString()
+        }
+        lock.lock()
         defer { lock.unlock() }
         guard pendingPackets.count < 600 else { return }
         pendingPackets.append([.num(time), .num(pk.appPid), .string(pk.appName), .string(pk.outbound ? "out" : "in"), .string(protoName),
-                               .string(src), .string(dst), .num(pk.length), .string(detail)])
+                               .string(src), .string(dst), .num(pk.length), .string(detail), .string(raw)])
     }
 
     static func endpoint(_ ip: String, _ port: Int, v6: Bool) -> String {

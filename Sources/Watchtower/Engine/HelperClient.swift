@@ -22,6 +22,32 @@ struct PacketEvent: Identifiable, Sendable {
     var dst: String
     var length: Int
     var info: String
+    /// The IP packet as captured (headers + up to 1 KB of payload); nil from older helpers.
+    var raw: Data?
+
+    var srcPort: Int { Self.port(src) }
+    var dstPort: Int { Self.port(dst) }
+    var srcHost: String { Self.address(src) }
+    var dstHost: String { Self.address(dst) }
+    /// The far end of the packet (the remote side for this Mac).
+    var remote: String { direction == "in" ? src : dst }
+    var remoteAddress: String { direction == "in" ? srcHost : dstHost }
+    var localPort: Int { direction == "in" ? dstPort : srcPort }
+    var remotePort: Int { direction == "in" ? srcPort : dstPort }
+
+    static func port(_ endpoint: String) -> Int {
+        guard let i = endpoint.lastIndex(of: ":"), !endpoint.hasSuffix("]") else { return 0 }
+        if !endpoint.hasPrefix("[") && endpoint.filter({ $0 == ":" }).count > 1 { return 0 }
+        return Int(endpoint[endpoint.index(after: i)...]) ?? 0
+    }
+
+    static func address(_ endpoint: String) -> String {
+        if endpoint.hasPrefix("["), let close = endpoint.firstIndex(of: "]") {
+            return String(endpoint[endpoint.index(after: endpoint.startIndex)..<close])
+        }
+        if endpoint.filter({ $0 == ":" }).count == 1, let i = endpoint.lastIndex(of: ":") { return String(endpoint[..<i]) }
+        return endpoint
+    }
 }
 
 struct FSActivityEvent: Identifiable, Sendable {
@@ -62,7 +88,14 @@ final class HelperClient {
     var captureError: String?
     var dnsLog: [DNSQueryEvent] = []
     var packetLog: [PacketEvent] = []
-    var watchingPid: Int32?
+    /// The app (NetAppUsage id) whose packets are streamed, and its processes.
+    var watchingApp: String?
+    var watchingPids: [Int32] = []
+    @ObservationIgnored private var watchSince = Date.distantPast
+    /// Packet lists show plain-language descriptions instead of raw header summaries.
+    var readablePackets: Bool = UserDefaults.standard.object(forKey: "readablePackets") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(readablePackets, forKey: "readablePackets") }
+    }
     var fsEvents: [FSActivityEvent] = []
     var fsWatching = false
 
@@ -163,10 +196,15 @@ final class HelperClient {
             if dnsLog.count > 2000 { dnsLog.removeFirst(dnsLog.count - 2000) }
         case HelperEvent.packets:
             for item in data["p"]?.arrayValue ?? [] {
-                guard let a = item.arrayValue, a.count >= 9 else { continue }
-                packetLog.append(PacketEvent(time: Date(timeIntervalSince1970: a[0].doubleValue ?? 0), pid: Int32(a[1].intValue ?? 0),
+                guard watchingApp != nil, let a = item.arrayValue, a.count >= 9 else { continue }
+                let time = Date(timeIntervalSince1970: a[0].doubleValue ?? 0)
+                // A batch flushed just before a switch belongs to the previous app.
+                guard time >= watchSince else { continue }
+                let raw = a.count >= 10 ? a[9].stringValue.flatMap { $0.isEmpty ? nil : Data(base64Encoded: $0) } : nil
+                packetLog.append(PacketEvent(time: time, pid: Int32(a[1].intValue ?? 0),
                                              process: a[2].stringValue ?? "", direction: a[3].stringValue ?? "", proto: a[4].stringValue ?? "",
-                                             src: a[5].stringValue ?? "", dst: a[6].stringValue ?? "", length: a[7].intValue ?? 0, info: a[8].stringValue ?? ""))
+                                             src: a[5].stringValue ?? "", dst: a[6].stringValue ?? "", length: a[7].intValue ?? 0, info: a[8].stringValue ?? "",
+                                             raw: raw))
             }
             if packetLog.count > 3000 { packetLog.removeFirst(packetLog.count - 3000) }
         case HelperEvent.fs:
@@ -307,6 +345,9 @@ final class HelperClient {
 
     // MARK: Convenience
     func setPolicy(_ policy: NetPolicy) async throws {
+        // An outdated helper does not know newer rule fields (e.g. `remoteAddrs`) and would read a rule for one
+        // target as a rule for the whole app; it gets the policy once it has been updated and connects.
+        guard isConnected else { throw HelperError(message: "Yardımcı servis bağlı değil veya güncel değil") }
         _ = try await request(HelperCmd.setPolicy, ["policy": .from(policy)])
     }
 
@@ -314,10 +355,15 @@ final class HelperClient {
         _ = try await request(HelperCmd.signal, ["pid": .num(pid), "signal": .num(signal)])
     }
 
-    func watchPackets(pid: Int32?) async {
-        watchingPid = pid
-        packetLog.removeAll()
-        _ = try? await request(HelperCmd.watchPackets, ["pid": pid.map { .num($0) } ?? .null])
+    /// Streams the packets of every process of one app (nil stops). Switching apps clears the log.
+    func watchPackets(app key: String?, pids: [Int32]) async {
+        let list = key == nil ? [] : Array(Set(pids)).sorted()
+        if key != watchingApp { packetLog.removeAll() }
+        watchingApp = list.isEmpty ? nil : key
+        watchingPids = list
+        watchSince = Date().addingTimeInterval(-0.05)
+        if list.isEmpty { packetLog.removeAll() }
+        _ = try? await request(HelperCmd.watchPackets, ["pids": .array(list.map { .num($0) }), "pid": list.first.map { .num($0) } ?? .null])
     }
 
     func setFSWatch(_ on: Bool) async {

@@ -67,6 +67,8 @@ struct ParsedPacket {
     var payloadStart: Int
     var payloadEnd: Int
     var length: Int
+    /// Offset of the IP header in the captured record (after pktap + link headers).
+    var ipStart: Int = 0
 
     /// The app the traffic belongs to: the "effective" (delegating) process when the kernel recorded one,
     /// e.g. the app behind an mDNSResponder DNS query or an nsurlsessiond download.
@@ -156,7 +158,7 @@ enum PacketParser {
         let outbound = (flags & 0x2) != 0 || (flags & 0x1) == 0
         return ParsedPacket(pid: pid, epid: epid, proc: comm, eproc: ecomm, outbound: outbound, proto: proto, isV6: version == 6,
                             src: src, dst: dst, sport: sport, dport: dport, tcpFlags: tflags,
-                            payloadStart: payloadStart, payloadEnd: ipEnd, length: length)
+                            payloadStart: payloadStart, payloadEnd: ipEnd, length: length, ipStart: off)
     }
 
     private static func looksLikeIP(_ b: PacketBytes, _ off: Int) -> Bool {

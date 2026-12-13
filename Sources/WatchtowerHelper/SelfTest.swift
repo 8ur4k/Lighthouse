@@ -93,7 +93,18 @@ enum SelfTest {
         let rules = Enforcer.render([
             RuleSockets(action: .block, tcp: [50_001, 50_002], udp: [50_003], upPipe: nil, downPipe: nil),
             RuleSockets(action: .limit, tcp: [50_010], udp: [50_011, 50_012], upPipe: 61_001, downPipe: 61_002),
+            RuleSockets(action: .limit, tcp: [50_020], udp: [50_021], upPipe: nil, downPipe: 61_004, upBlocked: true, downBlocked: false),
+            RuleSockets(action: .limit, tcp: [50_030], udp: [], upPipe: 61_005, downPipe: nil, upBlocked: false, downBlocked: true),
         ])
+        check("Sıfır hız yönü engel kuralına döner", rules.contains("block return out quick on ! lo0 proto tcp from any port 50020")
+              && rules.contains("block drop in quick on lo0 inet proto tcp from ! 127.0.0.0/8 to any port 50030"))
+        let scoped = Enforcer.sanitize(NetPolicy(rules: [
+            NetPolicyRule(appName: "x", matchPaths: ["/Applications/X.app"], action: .block, remoteAddrs: ["1.2.3.4", "bad;rule"]),
+            NetPolicyRule(appName: "y", matchPaths: ["/Applications/Y.app"], action: .block, remoteAddrs: ["not-an-ip"]),
+            NetPolicyRule(appName: "z", matchPaths: ["/Applications/Z.app"], action: .limit, downKbps: 0, upKbps: 3),
+        ]))
+        check("Adres kapsamı temizlenir, geçersiz kapsam uygulama geneline yayılmaz",
+              scoped.rules.count == 2 && scoped.rules[0].remoteAddrs == ["1.2.3.4"] && scoped.rules[1].downKbps == 0 && scoped.rules[1].upKbps == 3)
         let r = WatchtowerHelper_run("/sbin/pfctl", ["-n", "-f", "-"], input: rules)
         check("pf kural sözdizimi (pfctl -n)", r.status == 0, Enforcer.pfMessages(r.err))
 

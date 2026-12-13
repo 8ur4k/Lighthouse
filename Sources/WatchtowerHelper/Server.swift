@@ -131,7 +131,7 @@ final class HelperServer: @unchecked Sendable {
         let empty = clients.isEmpty
         lock.unlock()
         if empty {
-            capture.setWatch(nil)
+            capture.setWatch([])
             fs.stop()
         }
     }
@@ -249,9 +249,11 @@ final class HelperServer: @unchecked Sendable {
             respond(c, id, background: true) { try self.captureFile(args) }
         case HelperCmd.watchPackets:
             respond(c, id) {
-                let pid = args["pid"]?.int32Value
-                self.capture.setWatch(pid)
-                return ["watching": pid.map { .num($0) } ?? .null]
+                // "pids": every process of an app (Chrome helpers, …); "pid" kept for older apps.
+                var pids = Set((args["pids"]?.arrayValue ?? []).compactMap(\.int32Value).filter { $0 > 0 })
+                if let pid = args["pid"]?.int32Value, pid > 0 { pids.insert(pid) }
+                self.capture.setWatch(Set(pids.prefix(64)))
+                return ["watching": .array(pids.sorted().map { .num($0) })]
             }
         case HelperCmd.fsUsage:
             respond(c, id) {

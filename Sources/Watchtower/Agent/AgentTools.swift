@@ -524,14 +524,14 @@ enum AgentTools {
                 return done("\(name) için internet engellendi.", note: r.note)
             },
             AgentTool(name: "limit_app_network", title: "Hız sınırlama isteği",
-                      description: "Limits an app's download/upload speed in kilobits per second (e.g. 2000 = 2 Mbit/s).",
+                      description: "Limits an app's download/upload speed in kilobits per second (e.g. 2000 = 2 Mbit/s). 0 stops that direction entirely.",
                       schema: J.schema(["app": J.str("App id or name"), "down_kbps": J.int("Download limit in kbit/s"), "up_kbps": J.int("Upload limit in kbit/s"), "reason": J.str("Why")], required: ["app"]), kind: .action) { args, ctx in
                 let a = netApp(ctx.app, args.str("app"))
                 let g = group(ctx.app, args.str("app"))
                 guard let name = a?.name ?? g?.name else { throw ToolError(message: "Uygulama bulunamadı.") }
                 let d = args.int("down_kbps"), u = args.int("up_kbps")
                 guard d != nil || u != nil else { throw ToolError(message: "down_kbps veya up_kbps gerekli.") }
-                let r = await ctx.approve("\(name) hızı sınırlansın mı?", "İndirme: \(d.map { Fmt.rate(Double($0) * 125) } ?? "sınırsız") · Yükleme: \(u.map { Fmt.rate(Double($0) * 125) } ?? "sınırsız")" + (args.str("reason").map { "\nGerekçe: \($0)" } ?? ""), risk: 0, symbol: "gauge.with.dots.needle.33percent")
+                let r = await ctx.approve("\(name) hızı sınırlansın mı?", "İndirme: \(LimitText.kbps(d)) · Yükleme: \(LimitText.kbps(u))" + (args.str("reason").map { "\nGerekçe: \($0)" } ?? ""), risk: 0, symbol: "gauge.with.dots.needle.33percent")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.limitApp(key: a?.id ?? name, name: name, paths: [a?.path ?? g?.path].compactMap { $0 }, downKbps: d, upKbps: u, actor: ctx.agentName)
                 return done("\(name) için hız sınırı uygulandı.", note: r.note)

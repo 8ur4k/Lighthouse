@@ -32,6 +32,16 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `BPF.swift`. `pcap_set_pktap_hdr_v` is not exported on arm64 — do not call it.
 - Per-app block/limit = pf rules on each socket's local port, refreshed every second in anchor `com.apple/250.Watchtower`
   (loopback untouched); limits use dummynet pipes 61001+. Domain blocks live in a marked /etc/hosts section.
+- Helper protocol 5: `watchPackets` takes `pids` (every process of an app; `pid` kept for old apps) and each packet event
+  carries a 10th element, base64 of the IP packet (headers + up to 1 KB payload). The app decodes it
+  (`Network/PacketDecoder`: IP/TCP/UDP/ICMP, DNS, TLS handshake (SNI, ALPN, versions), QUIC long header, plain HTTP,
+  readable strings, hex; `Watchtower --packet-selftest`). Encrypted content stays encrypted — never claim otherwise.
+  The AI only gets packet header metadata, never payload text. Switching the watched app clears the log; packets older
+  than the switch are dropped client-side.
+- Rules: `remoteAddrs` scopes a rule to IPs (with `hostSuffixes`, either matches; `isAppWide` = no scope). Per-connection
+  rules in the Connections tab are app + target rules (`AppModel.setTargetRule`). A limit of 0 kbps blocks that
+  direction (dummynet reads bw 0 as unlimited, so the helper renders block rules). The app never sends the policy to an
+  outdated helper: an old one would read a target rule as an app-wide one.
 - Root daemons are subject to TCC: the helper never writes into user folders; e.g. captures go to its own folder and
   the app copies them.
 
