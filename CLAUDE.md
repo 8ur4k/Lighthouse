@@ -182,8 +182,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   AVAssetWriter leaves a `.sb-…` scratch file a moment later: cleaned up 3 s after. `--hud-snapshot <folder>` renders the notice.
   The notice (`ReplayAgent.hudView`) must hold its `ClipJob` strongly: once saved nothing else does (1.4.3 held it weakly:
   QuickCut vanished and Düzenle did nothing when the clip became ready; selftest "Hazır bildirimde…").
-- Kayıtlar: click plays full screen in Watchtower (`ReplayPlayerWindow`, Esc closes), the scissors button edits, the
-  top-right boxes select for bulk Trash.
+- Kayıtlar (first card of the Replay screen, big 16:9 tiles): click plays inside the Watchtower window
+  (`ReplayPlayerOverlay`, `replay.playing`; AVPlayerView's own button at the bottom right goes really full screen; Esc
+  closes), the scissors button edits, the square boxes select for bulk Trash.
+- Editor 1.4.6: "Kes" (was Böl). "Kaydet" saves at once with the remembered settings (`ExportSettings`, gear button,
+  `editor-save.json` in the support folder) and closes the window; its arrow offers "Bu kayda özel ayarlarla kaydet…"
+  (asked once, not remembered). The clip is written by `ReplayBackgroundSaves` to a hidden `.<name>.saving-edit-….<ext>`;
+  the editor process stays without a Dock icon until done (`quitWhenIdle`), posts progress (distributed
+  `io.watchtower.replay.saveProgress`) and Watchtower shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
+  "Sesleri ayır" is part of the undo history. An open gap (removed, not closed, between kept parts) stays in the result
+  black and silent (`ReplayEdit.isBlankIndex`), in the preview and the saved file; a closed gap and trimmed ends are
+  left out.
 - `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
   live denoiser (cost) → censor (a real on-screen window by folder; the overlay with made-up window lists: covers,
   Cmd+Tab switcher, a window in front; cost) → voice isolation on synthetic data. Measure costs with

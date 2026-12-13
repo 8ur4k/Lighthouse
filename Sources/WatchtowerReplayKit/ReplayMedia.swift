@@ -152,10 +152,21 @@ public struct ReplayEdit: Codable, Hashable, Sendable {
         return lo
     }
 
-    /// The parts of the source that end up in the result, in order.
+    /// Removed picture parts that stay in the result as black, silent time: a gap that was not closed, between the
+    /// first and the last kept part. A removed part before the first / after the last kept one is trimmed off, and a
+    /// closed gap is left out.
+    /// Picture part `i` is an open gap (no allocation: the pipeline asks for every sound sample).
+    public func isBlankIndex(_ i: Int) -> Bool {
+        let segs = lanes[Self.video]
+        guard segs.indices.contains(i), segs[i].removed, !segs[i].collapsed,
+              let f = segs.firstIndex(where: { !$0.removed }), let l = segs.lastIndex(where: { !$0.removed }) else { return false }
+        return i > f && i < l
+    }
+
+    /// The parts of the source that end up in the result, in order (open gaps included: they come out black).
     public var keptRanges: [ClosedRange<Double>] {
         var out: [ClosedRange<Double>] = []
-        for s in lanes[Self.video] where !s.removed && s.length > 0.005 {
+        for (i, s) in lanes[Self.video].enumerated() where (!s.removed || isBlankIndex(i)) && s.length > 0.005 {
             if let last = out.last, abs(last.upperBound - s.start) < 0.0005 {
                 out[out.count - 1] = last.lowerBound...s.end
             } else {
@@ -179,6 +190,23 @@ public struct ReplayEdit: Codable, Hashable, Sendable {
         return lanes[Self.video][i].removed
     }
 
+    /// `t` lies in an open gap: black picture and silence in the preview and the saved file.
+    public func isBlank(at t: Double) -> Bool {
+        guard let i = index(lane: Self.video, at: t) else { return false }
+        return isBlankIndex(i)
+    }
+
+    /// 0 inside an open gap, 1 elsewhere, with short ramps at its edges (no clicks).
+    func blankLevel(at t: Double) -> Double {
+        let segs = lanes[Self.video]
+        guard let i = index(lane: Self.video, at: t) else { return 1 }
+        if isBlankIndex(i) { return 0 }
+        var g = 1.0
+        if i > 0, isBlankIndex(i - 1) { g *= min(1, max(0, (t - segs[i].start) / Self.ramp)) }
+        if i + 1 < segs.count, isBlankIndex(i + 1) { g *= min(1, max(0, (segs[i].end - t) / Self.ramp)) }
+        return g
+    }
+
     static let ramp = 0.012
 
     /// Gain of sound `lane` (1 system, 2 mic) at source time `t`: layer volume × segment volume × fades, with short
@@ -200,17 +228,18 @@ public struct ReplayEdit: Codable, Hashable, Sendable {
             let w = 0.5 + max(0, s.end - t) / (2 * r)
             g = next * (1 - w) + g * w
         }
-        return Float(g * laneGain[lane])
+        return Float(g * laneGain[lane] * blankLevel(at: t))
     }
 
     public var hasVideoEffects: Bool {
-        lanes[Self.video].contains { !$0.removed && ($0.look != .none || $0.fadeIn > 0 || $0.fadeOut > 0) }
+        lanes[Self.video].contains { !$0.removed && ($0.look != .none || $0.fadeIn > 0 || $0.fadeOut > 0) } || lanes[Self.video].indices.contains { isBlankIndex($0) }
     }
 
     /// How the picture looks at `t`: the effect and how much of it is faded to black (0…1).
     public func look(at t: Double) -> (look: ReplayLook, dim: Double) {
         guard let i = index(lane: Self.video, at: t) else { return (.none, 0) }
         let s = lanes[Self.video][i]
+        if isBlankIndex(i) { return (.black, 0) }
         return (s.look, 1 - s.level(at: t, gainOf: false))
     }
 }

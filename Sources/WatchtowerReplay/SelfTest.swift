@@ -192,6 +192,26 @@ enum SelfTest {
                   && closed.length == 8 && closed.position(6) == 4 && closed.position(4) == 3 && closed.time(3.5) == 5.5
                   && lead.length == 5 && lead.position(5) == 0 && lead.time(0) == 5 && e.keptRanges == [5...10],
                   String(format: "%.1f / %.1f / %.1f", open.length, closed.length, lead.length))
+            // An open gap in the middle stays in the result, black and silent; a closed one is left out.
+            var g = ReplayEdit(duration: 10)
+            var g1 = ReplaySegment(start: 3, end: 5)
+            g1.removed = true
+            g.lanes[ReplayEdit.video] = [ReplaySegment(start: 0, end: 3), g1, ReplaySegment(start: 5, end: 10)]
+            let openKept = g.keptRanges, openLook = g.look(at: 4).look, openSound = g.audioGain(lane: ReplayEdit.system, at: 4)
+            let edgeSound = g.audioGain(lane: ReplayEdit.system, at: 2.5), effects = g.hasVideoEffects
+            g.lanes[ReplayEdit.video][1].collapsed = true
+            check("Boşluk siyah ve sessiz kalır", openKept == [0...10] && openLook == .black && openSound == 0 && edgeSound == 1 && effects
+                  && g.keptRanges == [0...3, 5...10] && g.audioGain(lane: ReplayEdit.system, at: 4) > 0.99 && g.look(at: 4).look == .none,
+                  "\(openKept) \(g.keptRanges)")
+            MainActor.assumeIsolated {
+                let m = ReplayEditorModel(url: tmp.appendingPathComponent("yok.mp4"))
+                m.toggleAudioSplit()
+                let split = m.audioSplit && m.canUndo
+                m.undo()
+                let undone = !m.audioSplit
+                m.redo()
+                check("Sesleri ayır geri alınır", split && undone && m.audioSplit)
+            }
             check("QuickCut seçenekleri", ReplayQuickCut.choices(forSeconds: 300) == [1, 3] && ReplayQuickCut.choices(forSeconds: 30).isEmpty
                   && ReplayQuickCut.choices(forSeconds: 1500) == [1, 3, 5, 10, 15, 20],
                   ReplayQuickCut.choices(forSeconds: 1500).map(String.init).joined(separator: ","))

@@ -54,25 +54,20 @@ public final class ReplayEditorModel {
     public var waveMic: [Float] = []
 
     // History
-    @ObservationIgnored private var undoStack: [ReplayEdit] = []
-    @ObservationIgnored private var redoStack: [ReplayEdit] = []
+    /// One step of the history: the edit and whether the sound rows were split off ("Sesleri ayır" is undoable too).
+    private struct Snapshot: Equatable {
+        var edit: ReplayEdit
+        var audioSplit: Bool
+    }
+    @ObservationIgnored private var undoStack: [Snapshot] = []
+    @ObservationIgnored private var redoStack: [Snapshot] = []
+    private var snapshot: Snapshot { Snapshot(edit: edit, audioSplit: audioSplit) }
     public var canUndo = false
     public var canRedo = false
 
-    // Export
-    public var exporting = false
-    public var exportProgress = 0.0
-    public var exportError: String?
-    public var exportedURL: URL?
-    @ObservationIgnored private var cancelFlag = CancelFlag()
-    /// Called after the original was replaced: the window reopens the new file.
-    @ObservationIgnored public var onReplacedOriginal: ((URL) -> Void)?
-
-    final class CancelFlag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
-        func set() { lock.lock(); value = true; lock.unlock() }
+    /// Settings of "Kaydet", remembered across clips (the gear button changes them).
+    public var exportSettings = ExportSettings.load() {
+        didSet { if exportSettings != oldValue { exportSettings.save() } }
     }
 
     public init(url: URL) {
@@ -96,6 +91,7 @@ public final class ReplayEditorModel {
 
     /// Shows the sound layers as their own rows, or folds them back into the video row.
     public func toggleAudioSplit() {
+        checkpoint()
         audioSplit.toggle()
         if !audioSplit { selection.removeAll { $0.lane != ReplayEdit.video } }
     }
@@ -254,7 +250,6 @@ public final class ReplayEditorModel {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         player.replaceCurrentItem(with: nil)
-        cancelFlag.set()
     }
 
     // MARK: Playback
@@ -332,7 +327,7 @@ public final class ReplayEditorModel {
 
     /// Records the state before a change (for undo).
     public func checkpoint() {
-        if undoStack.last != edit { undoStack.append(edit) }
+        if undoStack.last != snapshot { undoStack.append(snapshot) }
         if undoStack.count > 300 { undoStack.removeFirst() }
         redoStack.removeAll()
         canUndo = !undoStack.isEmpty
@@ -341,20 +336,24 @@ public final class ReplayEditorModel {
 
     public func undo() {
         guard let s = undoStack.popLast() else { return }
-        redoStack.append(edit)
-        commit(s)
-        selection = []
+        redoStack.append(snapshot)
+        restore(s)
         canUndo = !undoStack.isEmpty
         canRedo = true
     }
 
     public func redo() {
         guard let s = redoStack.popLast() else { return }
-        undoStack.append(edit)
-        commit(s)
-        selection = []
+        undoStack.append(snapshot)
+        restore(s)
         canUndo = true
         canRedo = !redoStack.isEmpty
+    }
+
+    private func restore(_ s: Snapshot) {
+        commit(s.edit)
+        audioSplit = s.audioSplit
+        selection = []
     }
 
     // MARK: Selection
@@ -473,9 +472,7 @@ public final class ReplayEditorModel {
             s.removed = removed
             if !removed { s.collapsed = false }
         }
-        if removed, edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
-            seek(next.lowerBound)
-        }
+        if removed { keepPlayheadInResult() }
     }
 
     /// "Delete": a picture part is cut out of the video (with its sound) and leaves an empty gap; a sound part (sound
@@ -488,9 +485,7 @@ public final class ReplayEditorModel {
         apply(audio: false, record: false) { $0.removed = true }
         if edit == before { undoStack.removeLast(); canUndo = !undoStack.isEmpty }
         if selection.contains(where: { $0.lane == ReplayEdit.video }) { selection = [] }
-        if edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
-            seek(next.lowerBound)
-        }
+        keepPlayheadInResult()
     }
 
     /// Mutes the selected sound parts, or turns them back on when all are already muted.
@@ -511,9 +506,14 @@ public final class ReplayEditorModel {
         checkpoint()
         commit(e)
         selection.removeAll { $0.lane == ReplayEdit.video && $0.start >= segs[index].start - 0.0005 && $0.end <= segs[index].end + 0.0005 }
-        if edit.isRemoved(at: currentTime), let next = keptRanges.first(where: { $0.lowerBound >= currentTime }) ?? keptRanges.last {
-            seek(next.lowerBound)
-        }
+        keepPlayheadInResult()
+    }
+
+    /// The playhead sits in a part that is not in the result (trimmed, or a closed gap): moves it to the next part.
+    private func keepPlayheadInResult() {
+        let kept = keptRanges
+        guard !kept.contains(where: { currentTime >= $0.lowerBound - 0.0005 && currentTime <= $0.upperBound }) else { return }
+        if let next = kept.first(where: { $0.lowerBound >= currentTime }) ?? kept.last { seek(next.lowerBound) }
     }
 
     /// Removed picture parts that still leave a gap (not the one after the end: nothing follows it).
@@ -644,8 +644,8 @@ public final class ReplayEditorModel {
 
     // MARK: Export
 
-    public struct ExportSettings: Equatable {
-        public enum Quality: String, CaseIterable, Identifiable {
+    public struct ExportSettings: Equatable, Codable, Sendable {
+        public enum Quality: String, CaseIterable, Identifiable, Codable, Sendable {
             case source, high, medium, low
             public var id: String { rawValue }
             public var title: String {
@@ -667,12 +667,22 @@ public final class ReplayEditorModel {
         /// Apple's machine-learning voice isolation on the microphone (only while exporting: heavy).
         public var cleanMic = false
         public init() {}
+
+        static var fileURL: URL { Replay.supportDir.appendingPathComponent("editor-save.json") }
+
+        /// The remembered "Kaydet" settings (defaults when none were saved or the file is unreadable).
+        public static func load() -> ExportSettings {
+            guard let d = try? Data(contentsOf: fileURL), let s = try? JSONDecoder().decode(ExportSettings.self, from: d) else { return ExportSettings() }
+            return s
+        }
+
+        func save() {
+            try? FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let d = try? JSONEncoder().encode(self) { try? d.write(to: Self.fileURL, options: .atomic) }
+        }
     }
 
-    public var exportSettings = ExportSettings()
-
-    public func estimatedBytes() -> Double {
-        let s = exportSettings
+    public func estimatedBytes(_ s: ExportSettings) -> Double {
         let size = s.resolution.size(forSource: Int(videoSize.width), Int(videoSize.height))
         let fps = Int(min(Double(s.maxFPS ?? 240), sourceFPS).rounded())
         let bps: Double
@@ -686,20 +696,14 @@ public final class ReplayEditorModel {
         return (bps + audio) / 8 * resultDuration
     }
 
-    public func export() {
-        guard !exporting, resultDuration > 0.1 else { return }
+    public var canSave: Bool { loaded && resultDuration > 0.1 }
+
+    /// "Kaydet": hands the result to a background job and returns at once (the window closes; the recordings list
+    /// shows the clip as being saved until it is written).
+    @discardableResult
+    public func save(_ s: ExportSettings) -> Bool {
+        guard canSave else { return false }
         if isPlaying { togglePlay() }
-        let s = exportSettings
-        let dir = url.deletingLastPathComponent()
-        let target: URL
-        let temp: URL
-        if s.replaceOriginal {
-            target = url.deletingPathExtension().appendingPathExtension(s.container.ext)
-            temp = dir.appendingPathComponent(".\(name).editing.\(s.container.ext)")
-        } else {
-            target = ReplayLibrary.uniqueURL(in: dir, name: "\(name) (düzenlendi)", ext: s.container.ext)
-            temp = target
-        }
         let size = s.resolution.size(forSource: Int(videoSize.width), Int(videoSize.height))
         let bitrate: Int? = s.quality == .source && sourceBitrate > 0
             ? Int(sourceBitrate * Double(size.width * size.height) / Double(max(1, videoSize.width * videoSize.height)) * (s.codec == .h264 ? 1.3 : 1))
@@ -712,53 +716,112 @@ public final class ReplayEditorModel {
             ReplayPiece(url: url, range: CMTimeRange(start: CMTime(seconds: $0.lowerBound, preferredTimescale: 90_000),
                                                      end: CMTime(seconds: $0.upperBound, preferredTimescale: 90_000)))
         }
-        let gains = ReplayGains(edit: edit)
-        let flag = CancelFlag()
-        cancelFlag = flag
-        exporting = true
-        exportProgress = 0
-        exportError = nil
-        exportedURL = nil
-        let source = url
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let pipeline = ReplayPipeline(pieces: pieces, output: temp, options: output, gains: gains, progress: { p in
-                DispatchQueue.main.async { MainActor.assumeIsolated { if let self, p - self.exportProgress > 0.004 || p >= 1 { self.exportProgress = p } } }
-            }, isCancelled: { flag.isSet })
-            var result: Result<URL, Error>
+        ReplayBackgroundSaves.start(source: url, name: name, replaceOriginal: s.replaceOriginal, container: s.container,
+                                    pieces: pieces, output: output, gains: ReplayGains(edit: edit))
+        return true
+    }
+}
+
+/// Edited clips being written after their editor window closed. The editor process stays (without a Dock icon) until
+/// they are done; the recordings list shows each as "Kaydediliyor" with its progress.
+@MainActor
+public enum ReplayBackgroundSaves {
+    public private(set) static var running = 0
+    private static var reserved: Set<String> = []
+    /// The editor process quits once no window is open and nothing is being written.
+    public static var quitWhenIdle = false
+    /// Distributed: userInfo "file" (the final file name) and "progress" (0…1).
+    public static let progressNotification = Notification.Name("io.watchtower.replay.saveProgress")
+
+    /// Marker in the hidden file a clip is written to before it gets its name (the service uses the same).
+    public static let savingMarker = ".saving-"
+
+    final class Throttle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var last = -1.0
+        func pass(_ p: Double) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard p - last >= 0.01 || (p >= 1 && last < 1) else { return false }
+            last = p
+            return true
+        }
+    }
+
+    static func start(source: URL, name: String, replaceOriginal: Bool, container: ReplayContainer,
+                      pieces: [ReplayPiece], output: ReplayOutput, gains: ReplayGains) {
+        let dir = source.deletingLastPathComponent()
+        var target: URL
+        if replaceOriginal {
+            target = source.deletingPathExtension().appendingPathExtension(container.ext)
+        } else {
+            target = ReplayLibrary.uniqueURL(in: dir, name: "\(name) (düzenlendi)", ext: container.ext)
+            var n = 2
+            while reserved.contains(target.path) {
+                target = ReplayLibrary.uniqueURL(in: dir, name: "\(name) (düzenlendi \(n))", ext: container.ext)
+                n += 1
+            }
+        }
+        let final = target
+        let temp = dir.appendingPathComponent(".\(final.deletingPathExtension().lastPathComponent)\(savingMarker)edit-\(UUID().uuidString.prefix(6)).\(container.ext)")
+        running += 1
+        reserved.insert(final.path)
+        let file = final.lastPathComponent
+        let throttle = Throttle()
+        let note = progressNotification
+        let post: @Sendable (Double) -> Void = { p in
+            guard throttle.pass(p) else { return }
+            DistributedNotificationCenter.default().postNotificationName(note, object: nil,
+                                                                         userInfo: ["file": file, "progress": p], deliverImmediately: true)
+        }
+        Task.detached(priority: .userInitiated) {
+            post(0)
+            let pipeline = ReplayPipeline(pieces: pieces, output: temp, options: output, gains: gains, progress: { post($0) }, isCancelled: { false })
+            var failure: Error?
             do {
                 try await pipeline.run()
-                if s.replaceOriginal {
-                    let fm = FileManager.default
-                    if target.path == source.path {
+                let fm = FileManager.default
+                if replaceOriginal {
+                    if final.path == source.path {
                         _ = try fm.replaceItemAt(source, withItemAt: temp)
                     } else {
-                        try? fm.removeItem(at: target)
-                        try fm.moveItem(at: temp, to: target)
+                        try? fm.removeItem(at: final)
+                        try fm.moveItem(at: temp, to: final)
                         try fm.trashItem(at: source, resultingItemURL: nil)
                     }
+                } else {
+                    try fm.moveItem(at: temp, to: final)
                 }
-                result = .success(target)
             } catch {
                 try? FileManager.default.removeItem(at: temp)
-                result = .failure(error)
+                failure = error
             }
-            let finalResult = result
+            let failed = failure.map { "\($0.localizedDescription)" }
             await MainActor.run {
-                guard let self else { return }
-                self.exporting = false
-                switch finalResult {
-                case .success(let u):
-                    self.exportedURL = u
-                    ReplayLibrary.notifyChanged()
-                    if s.replaceOriginal { self.onReplacedOriginal?(u) }
-                case .failure(let e):
-                    if !(e is CancellationError) { self.exportError = "Kaydedilemedi: \(e.localizedDescription)" }
+                running -= 1
+                reserved.remove(final.path)
+                ReplayLibrary.notifyChanged()
+                if let failed {
+                    let a = NSAlert()
+                    a.alertStyle = .warning
+                    a.messageText = "“\(final.deletingPathExtension().lastPathComponent)” kaydedilemedi"
+                    a.informativeText = failed
+                    NSApp.activate()
+                    a.runModal()
                 }
+                quitIfIdle()
             }
         }
     }
 
-    public func cancelExport() {
-        cancelFlag.set()
+    /// Quits the editor process when nothing is left to do (only there: `quitWhenIdle`).
+    public static func quitIfIdle() {
+        guard quitWhenIdle else { return }
+        if ReplayEditorWindows.hasOpenWindows { return }
+        if running == 0 {
+            NSApp.terminate(nil)
+        } else {
+            // Still writing: no Dock icon, no menu bar of its own.
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 }

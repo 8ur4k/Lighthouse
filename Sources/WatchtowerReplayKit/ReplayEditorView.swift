@@ -73,8 +73,15 @@ public enum ReplayEditorWindows {
                 ReplayEditorWindows.windows[key] = nil
                 ReplayEditorWindows.delegates[key] = nil
                 ReplayEditorWindows.holders[key] = nil
+                // The editor process quits with its last window, unless an edited clip is still being written.
+                DispatchQueue.main.async { MainActor.assumeIsolated { ReplayBackgroundSaves.quitIfIdle() } }
             }
         }
+    }
+
+    /// Closes the window of `url` (after "Kaydet": the clip is written in the background).
+    public static func close(_ url: URL) {
+        windows[url.standardizedFileURL.path]?.close()
     }
 
     public static var hasOpenWindows: Bool { !windows.isEmpty }
@@ -161,34 +168,19 @@ public enum ReplayEditorWindows {
         w.delegate = closer
         windows[key] = w
         delegates[key] = closer
-        holder.onReplace = { newURL in
-            w.title = newURL.deletingPathExtension().lastPathComponent
-        }
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()
         NSApp.activate()
     }
 }
 
-/// Keeps the model of a window; after "replace original" the new file is loaded into a fresh model.
+/// Keeps the model of a window.
 @MainActor
 @Observable
 final class EditorHolder {
     var model: ReplayEditorModel
-    @ObservationIgnored var onReplace: ((URL) -> Void)?
     init(url: URL) {
         model = ReplayEditorModel(url: url)
-        hook()
-    }
-    private func hook() {
-        model.onReplacedOriginal = { [weak self] u in
-            guard let self else { return }
-            self.model.teardown()
-            self.model = ReplayEditorModel(url: u)
-            self.model.exportedURL = u
-            self.hook()
-            self.onReplace?(u)
-        }
     }
 }
 
@@ -302,13 +294,15 @@ struct EdCard<Content: View>: View {
 
 public struct ReplayEditorView: View {
     var model: ReplayEditorModel
-    @ViewState private var showExport = false
+    /// The save settings sheet: nil hidden; `.remembered` changes what "Kaydet" uses, `.once` saves this clip once
+    /// with other settings (not remembered).
+    @ViewState private var sheet: SaveSheetMode?
 
     public init(model: ReplayEditorModel) { self.model = model }
 
     public var body: some View {
         VStack(spacing: 0) {
-            TopBar(model: model, showExport: $showExport)
+            TopBar(model: model, sheet: $sheet)
             if let err = model.loadError {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
@@ -335,16 +329,16 @@ public struct ReplayEditorView: View {
         .frame(minWidth: 1000, minHeight: 680)
         .background(EdTheme.bg)
         .ignoresSafeArea(.container, edges: .top)
-        .background(KeyCommands(model: model, showExport: $showExport))
+        .background(KeyCommands(model: model, sheetOpen: sheet != nil))
         .task { if !model.loaded { await model.load() } }
-        .sheet(isPresented: $showExport) { ExportSheet(model: model) }
+        .sheet(item: $sheet) { mode in SaveSettingsSheet(model: model, mode: mode) }
     }
 }
 
 /// Keyboard shortcuts of the whole window (hidden buttons).
 struct KeyCommands: View {
     var model: ReplayEditorModel
-    @Binding var showExport: Bool
+    var sheetOpen: Bool
     var body: some View {
         ZStack {
             Button("") { model.togglePlay() }.keyboardShortcut(.space, modifiers: [])
@@ -361,12 +355,12 @@ struct KeyCommands: View {
             Button("") { model.selectAll() }.keyboardShortcut("a", modifiers: [.command])
             Button("") { model.undo() }.keyboardShortcut("z", modifiers: [.command])
             Button("") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
-            Button("") { showExport = true }.keyboardShortcut("s", modifiers: [.command])
+            Button("") { saveAndClose(model, model.exportSettings) }.keyboardShortcut("s", modifiers: [.command])
         }
         .opacity(0)
         .frame(width: 0, height: 0)
         .allowsHitTesting(false)
-        .disabled(!model.loaded || showExport)
+        .disabled(!model.loaded || sheetOpen)
     }
 }
 
@@ -374,7 +368,7 @@ struct KeyCommands: View {
 
 struct TopBar: View {
     var model: ReplayEditorModel
-    @Binding var showExport: Bool
+    @Binding var sheet: SaveSheetMode?
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "play.rectangle.fill").font(.system(size: 18)).foregroundStyle(EdTheme.accent)
@@ -388,19 +382,14 @@ struct TopBar: View {
                 }
             }
             Spacer(minLength: 20)
-            if let u = model.exportedURL, !model.exporting {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([u])
-                } label: { Label("Kaydedildi — Finder'da göster", systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .medium)) }
-                    .buttonStyle(.plain).foregroundStyle(.green)
-            }
             EdIconButton(symbol: "arrow.uturn.backward", size: 30, help: "Geri al (⌘Z)") { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
             EdIconButton(symbol: "arrow.uturn.forward", size: 30, help: "Yinele (⇧⌘Z)") { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
             if model.isEdited {
                 EdToolButton(title: "Sıfırla", symbol: "arrow.counterclockwise", help: "Tüm düzenlemeleri kaldır") { model.resetAll() }
             }
-            EdToolButton(title: "Dışa aktar", symbol: "square.and.arrow.up", prominent: true, help: "Videoyu kaydet (⌘S)") { showExport = true }
-                .disabled(!model.loaded)
+            EdIconButton(symbol: "gearshape", size: 30, help: "Kaydetme ayarları (hatırlanır)") { sheet = .remembered }
+                .disabled(!model.loaded).opacity(model.loaded ? 1 : 0.4)
+            SaveButton(model: model, sheet: $sheet)
             ExitButton()
         }
         .padding(.leading, 86).padding(.trailing, 16)
@@ -468,7 +457,15 @@ struct PreviewPane: View {
 struct CutBadge: View {
     var model: ReplayEditorModel
     var body: some View {
-        if model.edit.isRemoved(at: model.currentTime) {
+        if model.edit.isBlank(at: model.currentTime) {
+            if !model.isPlaying {
+                Label("Boşluk: kayıtta siyah ve sessiz görünür", systemImage: "rectangle.dashed")
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color.white.opacity(0.18)))
+                    .padding(12)
+            }
+        } else if model.edit.isRemoved(at: model.currentTime) {
             Label("Bu bölüm videodan çıkarıldı", systemImage: "scissors")
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -953,7 +950,7 @@ struct TimelinePanel: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            EdToolButton(title: "Böl", symbol: "scissors", help: "Oynatma çizgisinden ikiye böl (S)") { model.splitAtPlayhead() }
+            EdToolButton(title: "Kes", symbol: "scissors", help: "Oynatma çizgisinden ikiye kes (S)") { model.splitAtPlayhead() }
             EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger, help: "Seçili parçayı sil (⌫)") { model.deleteSelection() }
                 .disabled(model.selection.isEmpty)
             if model.hasAudio {
@@ -1493,88 +1490,202 @@ struct Playhead: View {
     }
 }
 
-// MARK: - Export sheet
+// MARK: - Saving
 
-struct ExportSheet: View {
+enum SaveSheetMode: String, Identifiable {
+    case remembered, once
+    var id: String { rawValue }
+}
+
+/// Starts writing the result in the background and closes the editor at once.
+@MainActor
+func saveAndClose(_ model: ReplayEditorModel, _ settings: ReplayEditorModel.ExportSettings) {
+    guard model.save(settings) else { return }
+    ReplayEditorWindows.close(model.url)
+}
+
+/// "Kaydet" with the remembered settings, and a small arrow beside it: save this clip once with other settings.
+struct SaveButton: View {
     var model: ReplayEditorModel
+    @Binding var sheet: SaveSheetMode?
+    @ViewState private var hoverMain = false
+    @ViewState private var hoverArrow = false
+    @ViewState private var showMenu = false
+    var body: some View {
+        let enabled = model.canSave
+        HStack(spacing: 0) {
+            Button { saveAndClose(model, model.exportSettings) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.and.arrow.down").font(.system(size: 12, weight: .semibold))
+                    Text("Kaydet").font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.leading, 12).padding(.trailing, 10).frame(height: 30)
+                .background(Color.white.opacity(hoverMain && enabled ? 0.12 : 0))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hoverMain = $0 }
+            .help("Ayarlardaki seçeneklerle kaydet ve kapat (⌘S)")
+            Rectangle().fill(Color.white.opacity(0.28)).frame(width: 1, height: 18)
+            Button { showMenu = true } label: {
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    .frame(width: 26, height: 30)
+                    .background(Color.white.opacity(hoverArrow && enabled ? 0.12 : 0))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hoverArrow = $0 }
+            .help("Bu kayda özel ayarlarla kaydet")
+            .popover(isPresented: $showMenu, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SaveMenuRow(symbol: "slider.horizontal.3", tint: EdTheme.accent, title: "Bu kayda özel ayarlarla kaydet…",
+                            detail: "Ayarlar sorulur; yalnızca bu kayıt için geçerli, hatırlanmaz") {
+                        showMenu = false
+                        sheet = .once
+                    }
+                    SaveMenuRow(symbol: "gearshape", tint: .white.opacity(0.8), title: "Kaydetme ayarları…",
+                            detail: "Kaydet düğmesinin her seferinde kullandığı ayarlar") {
+                        showMenu = false
+                        sheet = .remembered
+                    }
+                }
+                .padding(6)
+                .frame(width: 330)
+                .preferredColorScheme(.dark)
+            }
+        }
+        .foregroundStyle(Color.white.opacity(enabled ? 1 : 0.5))
+        .background(RoundedRectangle(cornerRadius: 8).fill(EdTheme.accent.opacity(enabled ? 0.88 : 0.4)))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .disabled(!enabled)
+    }
+}
+
+private struct SaveMenuRow: View {
+    var symbol: String
+    var tint: Color
+    var title: String
+    var detail: String
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint).frame(width: 20).padding(.top, 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .medium))
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(hover ? 0.1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+/// The save settings: remembered (gear button; every "Kaydet" uses them) or for this one save only.
+struct SaveSettingsSheet: View {
+    var model: ReplayEditorModel
+    var mode: SaveSheetMode
     @Environment(\.dismiss) private var dismiss
+    @ViewState private var draft = ReplayEditorModel.ExportSettings()
+    @ViewState private var ready = false
 
     var body: some View {
-        @Bindable var model = model
         VStack(alignment: .leading, spacing: 16) {
-            Text("Videoyu kaydet").font(.title2.weight(.semibold))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(mode == .remembered ? "Kaydetme ayarları" : "Bu kaydı şu ayarlarla kaydet").font(.title2.weight(.semibold))
+                Text(mode == .remembered
+                     ? "Kaydet düğmesi her seferinde bu ayarlarla kaydeder. Değişiklikler hatırlanır."
+                     : "Bu ayarlar yalnızca bu kayıt için kullanılır; hatırlanmaz. Sonraki kayıtlar yine ayarlardakiyle kaydedilir.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Form {
-                Picker("Kaydetme şekli", selection: $model.exportSettings.replaceOriginal) {
+                Picker("Kaydetme şekli", selection: $draft.replaceOriginal) {
                     Text("Kopya olarak kaydet").tag(false)
                     Text("Orijinal kaydın yerine kaydet").tag(true)
                 }
                 .pickerStyle(.radioGroup)
-                Picker("Dosya biçimi", selection: $model.exportSettings.container) {
+                Picker("Dosya biçimi", selection: $draft.container) {
                     Text("MP4 (her yerde açılır)").tag(ReplayContainer.mp4)
                     Text("MOV (QuickTime)").tag(ReplayContainer.mov)
                 }
-                Picker("Codec", selection: $model.exportSettings.codec) {
+                Picker("Codec", selection: $draft.codec) {
                     ForEach(ReplayCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("Kalite", selection: $model.exportSettings.quality) {
+                Picker("Kalite", selection: $draft.quality) {
                     ForEach(ReplayEditorModel.ExportSettings.Quality.allCases) { Text($0.title).tag($0) }
                 }
-                Picker("Çözünürlük", selection: $model.exportSettings.resolution) {
-                    Text("Kaynakla aynı (\(String(Int(model.videoSize.width)))×\(String(Int(model.videoSize.height))))").tag(ReplayResolution.native)
+                Picker("Çözünürlük", selection: $draft.resolution) {
+                    Text(mode == .remembered ? "Kaynakla aynı" : "Kaynakla aynı (\(String(Int(model.videoSize.width)))×\(String(Int(model.videoSize.height))))").tag(ReplayResolution.native)
                     ForEach([ReplayResolution.p1440, .p1080, .p720, .p480], id: \.self) { r in
-                        if let h = r.maxHeight, Double(h) < model.videoSize.height { Text(r.title).tag(r) }
+                        // Remembered settings serve every clip: all sizes are offered (a bigger one keeps the source size).
+                        if mode == .remembered || r == draft.resolution || (r.maxHeight.map { Double($0) < model.videoSize.height } ?? false) { Text(r.title).tag(r) }
                     }
                 }
-                Picker("Kare hızı", selection: $model.exportSettings.maxFPS) {
-                    Text("Kaynakla aynı (\(String(Int(model.sourceFPS.rounded()))) FPS)").tag(Int?.none)
+                Picker("Kare hızı", selection: $draft.maxFPS) {
+                    Text(mode == .remembered ? "Kaynakla aynı" : "Kaynakla aynı (\(String(Int(model.sourceFPS.rounded()))) FPS)").tag(Int?.none)
                     ForEach([60, 30, 24], id: \.self) { f in
-                        if Double(f) < model.sourceFPS - 1 { Text("\(String(f)) FPS").tag(Int?.some(f)) }
+                        if mode == .remembered || f == draft.maxFPS || Double(f) < model.sourceFPS - 1 { Text("\(String(f)) FPS").tag(Int?.some(f)) }
                     }
                 }
-                Toggle("Sistem sesi ve mikrofonu ayrı izler olarak da sakla (sonradan yeniden düzenlemek için)", isOn: $model.exportSettings.keepLanes)
-                if model.hasMic && VoiceIsolation.isAvailable {
+                Toggle("Sistem sesi ve mikrofonu ayrı izler olarak da sakla (sonradan yeniden düzenlemek için)", isOn: $draft.keepLanes)
+                if VoiceIsolation.isAvailable && (mode == .remembered || model.hasMic) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Toggle("Mikrofonu yapay zekâ ile temizle (Apple ses ayrıştırma)", isOn: $model.exportSettings.cleanMic)
+                        Toggle("Mikrofonu yapay zekâ ile temizle (Apple ses ayrıştırma)", isOn: $draft.cleanMic)
                         Text("Konuşmanızı ayırır; klavye, fan, oda sesini siler. Yalnızca kaydederken çalışır (1 dakikalık klip için birkaç saniye).")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
             .formStyle(.grouped)
-            .disabled(model.exporting)
-            HStack {
-                Text("Süre \(ReplayFormat.clock(model.resultDuration)) · tahmini boyut ~\(ByteCountFormatter.string(fromByteCount: Int64(model.estimatedBytes()), countStyle: .file))")
+            if mode == .once {
+                Text("Süre \(ReplayFormat.clock(model.resultDuration)) · tahmini boyut ~\(ByteCountFormatter.string(fromByteCount: Int64(model.estimatedBytes(draft)), countStyle: .file))")
                     .font(.callout).foregroundStyle(.secondary)
-                Spacer()
             }
-            if model.exportSettings.replaceOriginal {
-                Label("Orijinal kayıt düzenlenmiş haliyle değiştirilir; bu geri alınamaz.", systemImage: "exclamationmark.triangle.fill")
+            if draft.replaceOriginal {
+                Label(mode == .remembered
+                      ? "Kaydet her seferinde orijinal kaydı düzenlenmiş haliyle değiştirir; bu geri alınamaz."
+                      : "Orijinal kayıt düzenlenmiş haliyle değiştirilir; bu geri alınamaz.", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
-            if model.exporting {
-                ProgressView(value: model.exportProgress) { Text("Kaydediliyor… %\(Int(model.exportProgress * 100))").font(.caption) }
-            }
-            if let e = model.exportError { Text(e).font(.caption).foregroundStyle(.red) }
-            if let u = model.exportedURL, !model.exporting {
-                Label("Kaydedildi: \(u.lastPathComponent)", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout)
-            }
             HStack {
-                if let u = model.exportedURL, !model.exporting {
-                    Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+                if mode == .remembered {
+                    Button("Varsayılanlara dön") { draft = ReplayEditorModel.ExportSettings() }
                 }
                 Spacer()
-                if model.exporting {
-                    Button("Vazgeç") { model.cancelExport() }
+                Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
+                if mode == .remembered {
+                    Button("Tamam") {
+                        model.exportSettings = draft
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Kapat") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Kaydet") { model.export() }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(model.resultDuration < 0.1)
+                    Button("Kaydet") {
+                        let s = draft
+                        dismiss()
+                        // After the sheet is gone, so the window (not the sheet) is closed.
+                        DispatchQueue.main.async { MainActor.assumeIsolated { saveAndClose(model, s) } }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!model.canSave)
                 }
             }
         }
         .padding(22)
         .frame(width: 560)
+        .onAppear {
+            if !ready {
+                draft = model.exportSettings
+                ready = true
+            }
+        }
     }
 }
