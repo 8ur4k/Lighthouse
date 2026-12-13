@@ -223,6 +223,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   properties only when the value changed (an equal write still redraws its readers), and don't animate values that
   change every second (a width/trim animation redraws the window every frame).
 
+## Sidebar update buttons
+- `SectionUpdate.for(section)` (UI/MainView): when a service behind a section is outdated or has a newer bundled build,
+  the sidebar row shows a round orange button (spinner while installing) that opens the section and installs it:
+  Ağ + Kurallar → privileged helper (`helper.status == .outdated`), DPI Bypass → `dpi.updateAvailable/.outdated`,
+  Replay Buffer → `replay.updateAvailable/.outdated`. A new service tied to a section should be added there.
+
 ## Layout
 - `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
   sockets), Nettop parser/runner, HelperProtocol (commands/events, NetPolicy), CodeSign, ProcCounters, Fmt.
