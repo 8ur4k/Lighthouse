@@ -30,6 +30,7 @@ let package = Package(
                 .linkedFramework("CoreWLAN"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("CoreMediaIO"),
+                .linkedFramework("DiskArbitration"),
                 .linkedFramework("CoreLocation"),
                 .linkedFramework("Quartz"),
                 .linkedFramework("QuickLookThumbnailing"),

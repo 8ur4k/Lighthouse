@@ -114,11 +114,13 @@ struct Sidebar: View {
                 row(.performance)
                 row(.storage)
                 row(.devices)
+                row(.sound)
             }
             Section("Koruma") {
                 row(.security, badge: app.security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count + app.security.posture.filter { $0.status == .bad }.count)
                 row(.rules, badge: 0)
                 row(.activity)
+                row(.installs, badge: app.installs.isRecording ? 1 : 0)
             }
             Section("Erişim") {
                 row(.dpi, badge: app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0)
@@ -349,6 +351,8 @@ struct DetailRouter: View {
             case .performance: PerformanceView()
             case .storage: StorageView()
             case .devices: DevicesView()
+            case .sound: SoundView()
+            case .installs: InstallsView()
             case .security: SecurityView()
             case .rules: RulesView()
             case .activity: ActivityView()
@@ -412,7 +416,7 @@ struct SectionUpdate {
     static func `for`(_ s: AppSection) -> SectionUpdate? {
         let app = AppModel.shared
         switch s {
-        case .network, .rules:
+        case .network, .rules, .installs:
             // The privileged helper (blocking, speed limits, packet log). Installing asks for the Mac password.
             let h = app.helper
             guard h.status == .outdated || h.status == .installing else { return nil }

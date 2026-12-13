@@ -258,7 +258,23 @@ final class HelperServer: @unchecked Sendable {
         case HelperCmd.fsUsage:
             respond(c, id) {
                 try self.requireRoot()
-                if args["enabled"]?.boolValue == true { self.fs.start() } else { self.fs.stop() }
+                if args["enabled"]?.boolValue == true {
+                    // Helper 7: an optional focus for the install detective (see FSWatcher.Focus).
+                    if let f = args["focus"], f.objectValue != nil {
+                        func list(_ k: String, _ maxCount: Int) -> [String] {
+                            (f[k]?.arrayValue ?? []).prefix(maxCount).compactMap(\.stringValue).filter { $0.hasPrefix("/") && $0.count < 512 }
+                        }
+                        let names = (f["exclude"]?.arrayValue ?? []).prefix(60).compactMap(\.stringValue).filter { FSWatcher.excludable.contains($0) }
+                        self.fs.configure(FSWatcher.Focus(exclude: names, drop: list("drop", 300), focus: list("prefixes", 300),
+                                                          cap: f["cap"]?.intValue ?? 400))
+                    } else {
+                        self.fs.configure(nil)
+                    }
+                    self.fs.start()
+                } else {
+                    self.fs.stop()
+                    self.fs.configure(nil)
+                }
                 return ["enabled": .bool(args["enabled"]?.boolValue == true)]
             }
         case HelperCmd.disableLaunchItem:
