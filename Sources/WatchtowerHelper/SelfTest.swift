@@ -119,6 +119,11 @@ enum SelfTest {
         let e2 = FSUsageParser.parse(l2)
         check("fs_usage boşluklu yol/süreç", e2?.path == "/Applications/Google Chrome.app/Contents/Info.plist" && e2?.process == "Google Chrome H",
               String(describing: e2))
+        let l3 = "12:34:56.810000  open              F=3        (_WC_T______)  /Users/someone/Library/Application Support/New/a.json   0.000040   sh.4321"
+        let e3 = FSUsageParser.parse(l3)
+        check("fs_usage yazmak için açma = değişiklik", e3?.op == "open_c" && FSUsageParser.isImportant(e3?.op ?? "")
+              && e3?.path == "/Users/someone/Library/Application Support/New/a.json", String(describing: e3))
+        check("fs_usage okumak için açma değişiklik değil", FSUsageParser.parse(l2).map { !FSUsageParser.isImportant($0.op) } ?? false)
         check("fs_usage hatalı çağrı atlanır", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
 
         // A flood of output (like unfocused fs_usage): memory stays bounded, focused writes get through, stop is instant.

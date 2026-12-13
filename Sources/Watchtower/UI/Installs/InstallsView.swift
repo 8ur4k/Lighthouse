@@ -90,6 +90,11 @@ private struct StartCard: View {
                             Task { _ = await app.helper.install() }
                         }
                         .disabled(app.helper.status == .installing)
+                    } else if app.helper.helperImprovementAvailable {
+                        Label("İsteğe bağlı: yardımcı servis güncellenirse dosyaları hangi sürecin yazdığı daha sık görünür (şifre ister).",
+                              systemImage: "sparkles")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Button("Şimdi Güncelle") { Task { _ = await app.helper.install() } }.controlSize(.small)
                     } else if !app.helper.isConnected {
                         Label("Yardımcı servis kurulu değil: canlı dosya kaydı olmadan, yalnızca önce/sonra karşılaştırması yapılır.", systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.orange).lineLimit(2)
@@ -207,7 +212,7 @@ private struct EventRow: View {
             Text(InstallPaths.display(event.path)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
                 .help(event.path)
             Spacer(minLength: 6)
-            Text(event.process).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160, alignment: .trailing)
+            Text(event.process.isEmpty ? "—" : event.process).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160, alignment: .trailing)
         }
         .padding(.vertical, 3)
     }

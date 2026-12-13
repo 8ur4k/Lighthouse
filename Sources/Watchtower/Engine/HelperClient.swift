@@ -80,6 +80,12 @@ final class HelperClient {
 
     var status: Status = .connecting
     var helperVersion: Int?
+    /// The running helper's build (nil = before builds were reported, i.e. build 1).
+    var helperBuild: Int?
+    /// A newer helper build is bundled but not required: offered quietly, installed with the next required update.
+    var helperImprovementAvailable: Bool { status == .connected && (helperBuild ?? 1) < WT.helperBuild }
+    /// Why the last install did not finish (nil after success).
+    var installError: String?
     var helperInfo: JSONValue = .null
     var blockedFlows = 0
     var limitedFlows = 0
@@ -157,6 +163,7 @@ final class HelperClient {
                 let hello = try await request(HelperCmd.hello, timeout: 6)
                 helperInfo = hello
                 helperVersion = hello["version"]?.intValue
+                helperBuild = hello["build"]?.intValue
                 if (helperVersion ?? 0) < WT.helperVersion {
                     // Updating a root service always goes through the administrator prompt (Settings › Reinstall).
                     status = .outdated
@@ -298,6 +305,14 @@ final class HelperClient {
         set -e
         mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Watchtower
         launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
+        # bootout returns before a busy old helper has exited; bootstrapping before that fails ("Input/output error").
+        i=0
+        while launchctl print system/\(WT.helperLabel) >/dev/null 2>&1; do
+          i=$((i+1))
+          if [ $i -eq 20 ]; then launchctl kill SIGKILL system/\(WT.helperLabel) 2>/dev/null || true; fi
+          if [ $i -ge 40 ]; then break; fi
+          sleep 0.5
+        done
         cp -f '\(bundledHelperPath)' '\(WT.helperInstallPath).new'
         chown root:wheel '\(WT.helperInstallPath).new'
         chmod 755 '\(WT.helperInstallPath).new'
@@ -312,10 +327,25 @@ final class HelperClient {
         WTPLIST
         chown root:wheel '\(WT.helperPlistPath)'
         chmod 644 '\(WT.helperPlistPath)'
-        launchctl bootstrap system '\(WT.helperPlistPath)'
+        n=0
+        until launchctl bootstrap system '\(WT.helperPlistPath)' 2>/dev/null; do
+          n=$((n+1))
+          if [ $n -ge 8 ]; then echo "Watchtower: servis başlatılamadı" >&2; exit 5; fi
+          launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
+          sleep 1
+        done
         launchctl enable system/\(WT.helperLabel) 2>/dev/null || true
         """
-        let ok = await runPrivileged(script: script, prompt: "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor.")
+        let result = await runPrivilegedResult(script: script, prompt: "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor.")
+        let ok = result.status == 0
+        installError = nil
+        if !ok {
+            let cancelled = result.err.contains("-128")
+            installError = cancelled ? nil
+                : (result.err.components(separatedBy: "Watchtower: ").last.map { String($0.prefix { !$0.isNewline }) } ?? "Kurulum tamamlanamadı")
+            status = cancelled ? (isInstalled ? .failed("Kurulum iptal edildi") : .notInstalled)
+                               : .failed(installError ?? "Kurulum tamamlanamadı")
+        }
         if ok {
             status = .connecting
             for _ in 0..<20 {
@@ -323,8 +353,6 @@ final class HelperClient {
                 connect()
                 if conn != nil { break }
             }
-        } else {
-            status = isInstalled ? .failed("Kurulum iptal edildi") : .notInstalled
         }
         return ok
     }
@@ -346,11 +374,15 @@ final class HelperClient {
     /// Runs a shell script as root through the standard macOS administrator prompt. The script travels inside
     /// osascript's own arguments (base64), never through a file another process could rewrite before root runs it.
     func runPrivileged(script: String, prompt: String) async -> Bool {
+        await runPrivilegedResult(script: script, prompt: prompt).status == 0
+    }
+
+    func runPrivilegedResult(script: String, prompt: String) async -> (status: Int32, out: String, err: String) {
         let encoded = Data(script.utf8).base64EncodedString()
         let safePrompt = prompt.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "'")
         let apple = "do shell script \"/bin/echo \(encoded) | /usr/bin/base64 -D | /bin/sh\" with administrator privileges with prompt \"\(safePrompt)\""
         let result = await Task.detached { Shell.runFull("/usr/bin/osascript", ["-e", apple], timeout: 300) }.value
-        return result.status == 0
+        return (result.status, result.out, result.err)
     }
 
     // MARK: Convenience

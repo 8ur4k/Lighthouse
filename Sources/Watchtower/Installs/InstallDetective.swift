@@ -43,6 +43,10 @@ final class InstallDetective {
     @ObservationIgnored private var resumedReport = false
     @ObservationIgnored private var tickTimer: Timer?
     @ObservationIgnored private var dirty = false
+    /// App-side FSEvents (what changed, no root needed) and the paths fs_usage already named a process for.
+    @ObservationIgnored private var fsWatch: InstallFSEvents?
+    @ObservationIgnored private var pendingFS: [FSActivityEvent] = []
+    @ObservationIgnored private var seenByHelper: [String: Date] = [:]
 
     // Watchers
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -70,7 +74,7 @@ final class InstallDetective {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         load()
         prune()
-        app.helper.fsSink = { [weak self] batch in self?.ingest(batch) }
+        app.helper.fsSink = { [weak self] batch in self?.ingest(batch, fromHelper: true) }
         configureWatchers()
     }
 
@@ -132,6 +136,8 @@ final class InstallDetective {
                 self.startRecording(trigger: .newApp, title: name, detail: InstallPaths.display(first), auto: true) {
                     false
                 }
+                // Its arrival started the recording, so the before listing already holds it: it is new all the same.
+                for p in fresh { self.markArrived(p) }
             }
         }
     }
@@ -203,6 +209,20 @@ final class InstallDetective {
         }
     }
 
+    /// An item that appeared just before the recording started (it was the trigger).
+    private func markArrived(_ path: String) {
+        guard var r = live else { return }
+        before[path] = nil
+        if !r.items.contains(where: { $0.path == path }) {
+            let t = InstallPaths.birth(path)
+            r.items.append(InstallItem(path: path, category: .app, status: .created, touches: 0, processes: [],
+                                       firstSeen: max(t, r.started.addingTimeInterval(-60)), lastSeen: max(t, r.started.addingTimeInterval(-60))))
+        }
+        addSubject(path, to: &r)
+        addSubjectNames(path)
+        live = r
+    }
+
     /// Opens a file (disk image, package, app, archive) and records what it does.
     func openAndRecord(_ url: URL) {
         let name = url.deletingPathExtension().lastPathComponent
@@ -238,6 +258,17 @@ final class InstallDetective {
             if let d = FileManager.default.contents(atPath: f), d.count < 200_000, let s = String(data: d, encoding: .utf8) { shellBefore[f] = s }
         }
         btmBefore = nil
+        pendingFS = []
+        seenByHelper = [:]
+        fsWatch?.stop()
+        let w = InstallFSEvents { [weak self] evs in
+            MainActor.assumeIsolated {
+                guard let self, self.live != nil, !self.finalizing else { return }
+                if self.pendingFS.count < 20_000 { self.pendingFS.append(contentsOf: evs) }
+            }
+        }
+        w.start()
+        fsWatch = w
         Task { [weak self] in
             await self?.app.helper.setDetectiveFS(true)
             if let items = await self?.loginItems() { self?.btmBefore = items }
@@ -250,7 +281,10 @@ final class InstallDetective {
 
     /// Ends the recording and writes the report.
     func finish(reason: String? = nil) {
-        guard var r = live, !finalizing else { return }
+        guard live != nil, !finalizing else { return }
+        drainFSEvents(all: true)
+        stopFSEvents()
+        guard var r = live else { return }
         finalizing = true
         tickTimer?.invalidate()
         tickTimer = nil
@@ -304,10 +338,35 @@ final class InstallDetective {
         live = nil
         sessionAlive = nil
         resumedReport = false
+        stopFSEvents()
         Task { await app.helper.setDetectiveFS(false) }
     }
 
+    private func stopFSEvents() {
+        fsWatch?.stop()
+        fsWatch = nil
+        pendingFS = []
+        seenByHelper = [:]
+    }
+
+    /// FSEvents arrive before the helper's batch for the same write: they wait ~2 s, and a path the helper reported
+    /// (with its process) in the meantime is not counted twice.
+    private func drainFSEvents(all: Bool = false) {
+        guard !pendingFS.isEmpty else { return }
+        let now = Date()
+        let ready = all ? pendingFS : pendingFS.filter { now.timeIntervalSince($0.time) >= 2 }
+        guard !ready.isEmpty else { return }
+        pendingFS.removeFirst(ready.count)
+        let fresh = ready.filter { e in
+            guard let seen = seenByHelper[InstallPaths.normalize(e.path)] else { return true }
+            return abs(seen.timeIntervalSince(e.time)) > 6
+        }
+        seenByHelper = seenByHelper.filter { now.timeIntervalSince($0.value) < 20 }
+        if !fresh.isEmpty { ingest(fresh, fromHelper: false) }
+    }
+
     private func tick() {
+        drainFSEvents()
         guard var r = live, !finalizing else { return }
         let now = Date()
         quietFor = now.timeIntervalSince(lastRelevant)
@@ -340,29 +399,32 @@ final class InstallDetective {
 
     // MARK: File events
 
-    private func ingest(_ batch: [FSActivityEvent]) {
+    private func ingest(_ batch: [FSActivityEvent], fromHelper: Bool) {
         guard var r = live, !finalizing else { return }
         var any = false
+        let now = Date()
         for e in batch {
             guard FSUsageOp.isChange(e.op) else { continue }
             let path = InstallPaths.normalize(e.path)
             guard path.hasPrefix("/"), !InstallPaths.isNoise(path) else { continue }
             if e.process == "Watchtower" || e.process.hasPrefix("WatchtowerHelp") || e.process == "watchtower-mcp" { continue }
-            guard isRelevant(process: e.process, path: path) else {
+            if path.hasPrefix(InstallPaths.normalize(WT.userDataDir.path)) { continue }   // our own reports
+            let (key, category, _) = InstallPaths.classify(path)
+            if fromHelper && seenByHelper.count < 50_000 { seenByHelper[path] = now }
+            guard isRelevant(process: e.process, path: path, key: key, category: category, items: r.items) else {
                 r.otherEventCount += 1
                 continue
             }
             any = true
-            let (key, category, _) = InstallPaths.classify(path)
             r.eventCount += 1
-            r.processes[e.process, default: 0] += 1
+            if !e.process.isEmpty { r.processes[e.process, default: 0] += 1 }
             if r.events.count < InstallReport.maxEvents {
                 r.events.append(InstallEvent(t: e.time, process: e.process, op: e.op, path: path, item: key))
             }
             if let i = r.items.firstIndex(where: { $0.path == key }) {
                 r.items[i].touches += 1
                 r.items[i].lastSeen = e.time
-                if !r.items[i].processes.contains(e.process) && r.items[i].processes.count < 8 { r.items[i].processes.append(e.process) }
+                if !e.process.isEmpty && !r.items[i].processes.contains(e.process) && r.items[i].processes.count < 8 { r.items[i].processes.append(e.process) }
                 if FSUsageOp.isDelete(e.op) && path == key { r.items[i].status = .deleted }
                 else if r.items[i].status == .deleted && !FSUsageOp.isDelete(e.op) { r.items[i].status = before[key] == nil ? .created : .modified }
             } else {
@@ -370,7 +432,7 @@ final class InstallDetective {
                                                      && InstallPaths.exists(key))
                 let status: InstallItemStatus = category == .temp ? .temporary
                     : (FSUsageOp.isDelete(e.op) && path == key ? .deleted : (existed ? .modified : .created))
-                r.items.append(InstallItem(path: key, category: category, status: status, touches: 1, processes: [e.process],
+                r.items.append(InstallItem(path: key, category: category, status: status, touches: 1, processes: e.process.isEmpty ? [] : [e.process],
                                            firstSeen: e.time, lastSeen: e.time))
                 if category == .app && key.hasSuffix(".app") && status == .created { addSubject(key, to: &r) }
             }
@@ -383,11 +445,29 @@ final class InstallDetective {
         live = r
     }
 
-    private func isRelevant(process: String, path: String) -> Bool {
+    /// The installer itself: its writes count anywhere.
+    static let coreInstallers: Set<String> = ["Installer", "installer", "installd", "system_installd", "package_script_service",
+                                              "package_script_s", "shove", "PackageKit", "Installer Progress"]
+
+    private func isRelevant(process: String, path: String, key: String, category: InstallCategory, items: [InstallItem]) -> Bool {
         if InstallPaths.isSensitive(path) { return true }
-        if relevantNames.contains(process) { return true }
         let short = String(process.prefix(15))
-        if relevantNames.contains(short) { return true }
+        let named = !process.isEmpty && (relevantNames.contains(process) || relevantNames.contains(short))
+        let installerName = Self.installerNames.contains(process) || Self.installerNames.contains(short)
+        // The recorded app (and its helpers) may write anywhere, e.g. a dot folder in the home folder.
+        if named && !installerName { return true }
+        if Self.coreInstallers.contains(process) || Self.coreInstallers.contains(short) { return true }
+        // Everything else only counts in the places installs use (a shell or git writing in a project folder does not).
+        guard category != .other, category != .temp || named else { return false }
+        if named { return true }
+        // Something new appeared in an install place during the recording (whoever wrote it: an installer's script,
+        // a just-launched app's child process…). Apple's own new folders are left out.
+        let name = (key as NSString).lastPathComponent
+        if InstallPaths.isUnderSnapshotRoot(key) && before[key] == nil && !name.hasPrefix("com.apple.") {
+            return true
+        }
+        // A later change to an item this recording already found new.
+        if items.contains(where: { $0.path == key && $0.status == .created }) { return true }
         // Preferences written on an app's behalf.
         if process == "cfprefsd", path.contains("/Preferences/"), subjectIDs.contains(where: { path.contains($0) }) { return true }
         return false
@@ -439,9 +519,19 @@ final class InstallDetective {
         func flush() {
             guard !ident.isEmpty || !url.isEmpty else { return }
             let key = ident + "|" + url
-            let display = name.isEmpty || name == "(null)" ? (ident.isEmpty ? url : ident) : name
+            // Legacy agents have no name and an identifier made from the program ("16.true" for /usr/bin/true): their
+            // plist's file name says what they are.
+            // sfltool writes the URL either as file:// or as a plain path.
+            let filePath: String? = url.hasPrefix("/") ? url : (URL(string: url).flatMap { $0.isFileURL ? $0.path : nil })
+            var display = name
+            if let fp = filePath, fp.hasSuffix(".plist") {
+                display = ((fp as NSString).lastPathComponent as NSString).deletingPathExtension
+            } else if display.isEmpty || display == "(null)" {
+                display = ident.isEmpty ? url : ident
+                if let dot = display.firstIndex(of: "."), display[..<dot].allSatisfy(\.isNumber) { display = String(display[display.index(after: dot)...]) }
+            }
             var detail = type
-            if !url.isEmpty && url != "(null)" { detail += (detail.isEmpty ? "" : " · ") + (URL(string: url)?.path ?? url) }
+            if !url.isEmpty && url != "(null)" { detail += (detail.isEmpty ? "" : " · ") + (filePath ?? url) }
             out[key] = InstallLoginItem(name: display, detail: detail)
         }
         for raw in text.split(separator: "\n") {
@@ -752,7 +842,7 @@ final class InstallDetective {
 
 /// fs_usage operation names, grouped.
 enum FSUsageOp {
-    static let changes: Set<String> = ["write", "pwrite", "writev", "rename", "renameat", "renamex_np", "renameatx_np", "unlink", "unlinkat",
+    static let changes: Set<String> = ["open_w", "open_c", "write", "pwrite", "writev", "rename", "renameat", "renamex_np", "renameatx_np", "unlink", "unlinkat",
                                        "rmdir", "mkdir", "mkdirat", "truncate", "ftruncate", "exchangedata", "clonefile", "clonefileat",
                                        "fclonefileat", "link", "linkat", "symlink", "symlinkat", "chmod", "fchmod", "chmodat", "chown", "fchown",
                                        "lchown", "creat", "copyfile", "fcopyfile", "setattrlist", "fsetattrlist", "setxattr", "fsetxattr",
@@ -763,7 +853,8 @@ enum FSUsageOp {
     static func title(_ op: String) -> String {
         switch op {
         case "mkdir", "mkdirat": return "Klasör oluşturdu"
-        case "creat", "clonefile", "clonefileat", "fclonefileat", "copyfile", "fcopyfile": return "Kopyaladı"
+        case "creat", "open_c": return "Oluşturdu"
+        case "clonefile", "clonefileat", "fclonefileat", "copyfile", "fcopyfile": return "Kopyaladı"
         case "rename", "renameat", "renamex_np", "renameatx_np", "exchangedata": return "Taşıdı / adını değiştirdi"
         case "unlink", "unlinkat": return "Sildi"
         case "rmdir": return "Klasör sildi"

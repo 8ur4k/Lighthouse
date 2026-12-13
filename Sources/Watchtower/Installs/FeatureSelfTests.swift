@@ -139,9 +139,14 @@ enum FeatureSelfTests {
                          Type: legacy daemon (0x10010)
                    Identifier: com.bar.daemon
                           URL: file:///Library/LaunchDaemons/com.bar.daemon.plist
+         #3:
+                         Name: true
+                         Type: legacy agent (0x10010)
+                   Identifier: 8.io.example.agent
+                          URL: /Users/501/Library/LaunchAgents/io.example.agent.plist
         """
         let parsed = InstallDetective.parseBTM(btm)
-        check("BTM ayrıştırma", parsed.count == 2 && parsed.values.contains { $0.name == "Foo Helper" && $0.detail.hasPrefix("login item") }
+        check("BTM ayrıştırma", parsed.count == 3 && parsed.values.contains { $0.name == "io.example.agent" } && parsed.values.contains { $0.name == "Foo Helper" && $0.detail.hasPrefix("login item") }
               && parsed.values.contains { $0.name == "com.bar.daemon" }, parsed.values.map(\.name).joined(separator: ", "))
 
         // A made-up install: a support folder and a preferences file appear between the two listings.
