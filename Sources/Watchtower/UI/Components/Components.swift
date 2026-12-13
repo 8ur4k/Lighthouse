@@ -121,6 +121,48 @@ struct TabStrip<T: Hashable & Identifiable>: View {
     }
 }
 
+/// Segmented choice with equal-width segments that always stays inside its frame. The system segmented picker sizes
+/// segments to their text and ignored a fixed width: longer labels ("En yüksek") overflowed the row and pushed it out
+/// of line. Labels here shrink a little or truncate instead.
+struct SegPicker<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(value: T, title: String)]
+
+    init(_ selection: Binding<T>, _ options: [(T, String)]) {
+        _selection = selection
+        self.options = options.map { (value: $0.0, title: $0.1) }
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { i in
+                let o = options[i]
+                let on = o.value == selection
+                Button {
+                    selection = o.value
+                } label: {
+                    Text(o.title)
+                        .font(.system(size: 12, weight: on ? .semibold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                        .foregroundStyle(on ? Color.black : Color.primary)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.wtAccent : Color.clear))
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help(o.title)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.06)))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 // MARK: - Stats & charts
 
 /// A small trend line with a soft fill. Drawn as plain shapes: Swift Charts built two marks per sample (≈240 views
@@ -522,13 +564,71 @@ struct TightLabelStyle: LabelStyle {
     }
 }
 
-struct LiveDot: View {
+/// Pulsing "live" dot. The pulse is a Core Animation layer animation: a SwiftUI `repeatForever` animation re-rendered
+/// the whole window every frame (the DPI screen used ~29% CPU for this dot alone).
+struct LiveDot: NSViewRepresentable {
     var color: Color = .green
-    @ViewState private var on = false
-    var body: some View {
-        Circle().fill(color).frame(width: 7, height: 7)
-            .overlay(Circle().stroke(color.opacity(0.5), lineWidth: 6).scaleEffect(on ? 1.6 : 0.6).opacity(on ? 0 : 0.8))
-            .onAppear { withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { on = true } }
+    func makeNSView(context: Context) -> LiveDotView { LiveDotView() }
+    func updateNSView(_ v: LiveDotView, context: Context) { v.setColor(NSColor(color)) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: LiveDotView, context: Context) -> CGSize? { CGSize(width: 7, height: 7) }
+}
+
+final class LiveDotView: NSView {
+    private let dot = CALayer()
+    private let ring = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 7, height: 7))
+        wantsLayer = true
+        layer?.masksToBounds = false
+        dot.frame = bounds
+        dot.cornerRadius = 3.5
+        ring.frame = bounds
+        ring.path = CGPath(ellipseIn: bounds, transform: nil)
+        ring.fillColor = nil
+        ring.lineWidth = 6
+        layer?.addSublayer(ring)
+        layer?.addSublayer(dot)
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = 0.6
+        scale.toValue = 1.6
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.8
+        fade.toValue = 0
+        let g = CAAnimationGroup()
+        g.animations = [scale, fade]
+        g.duration = 1.4
+        g.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        g.repeatCount = .infinity
+        g.isRemovedOnCompletion = false
+        ring.opacity = 0
+        pulse = g
+        ensurePulse()
+    }
+
+    private var pulse: CAAnimation?
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// AppKit drops layer animations when the view leaves its window (screen switches): add it back.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ensurePulse()
+    }
+
+    private func ensurePulse() {
+        guard let pulse, ring.animation(forKey: "pulse") == nil else { return }
+        ring.add(pulse, forKey: "pulse")
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 7, height: 7) }
+
+    func setColor(_ c: NSColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.backgroundColor = c.cgColor
+        ring.strokeColor = c.withAlphaComponent(0.5).cgColor
+        CATransaction.commit()
     }
 }
 
@@ -633,6 +733,7 @@ struct AgentHighlight: ViewModifier {
                     .strokeBorder(LinearGradient(colors: [.pink, .purple, .wtAccent], startPoint: .leading, endPoint: .trailing), lineWidth: 2)
                     .opacity(pulse ? 1 : 0.35)
                     .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever()) { pulse = true } }
+                    .onDisappear { pulse = false }
                     .allowsHitTesting(false)
             }
         }
@@ -715,3 +816,37 @@ enum TR {
 /// The macOS 27 SDK declares `@State` as a macro whose plugin ships only with Xcode. This alias selects the
 /// classic property wrapper so the app builds with the Command Line Tools alone. Use `@ViewState` in views.
 typealias ViewState = SwiftUI.State
+
+// MARK: - Positional table rows
+
+/// A table row identified by its place in the list, not by the item it shows. The live tables (processes, apps,
+/// network apps) re-sort every second; keyed by the item's own id, NSTableView removed and re-inserted every row that
+/// moved and measured each one's height again (most of the app's CPU on Performans › Tüm Süreçler). Keyed by position,
+/// only the cells' contents change. Keep every row of such a table the same height.
+struct Slot<Item>: Identifiable {
+    let id: Int
+    let item: Item
+}
+
+extension Array {
+    /// Sorts with the table's comparators and numbers the rows by position.
+    func slots(sortedBy sort: [KeyPathComparator<Slot<Element>>]) -> [Slot<Element>] {
+        var s = enumerated().map { Slot(id: $0.offset, item: $0.element) }
+        s.sort(using: sort)
+        for i in s.indices { s[i] = Slot(id: i, item: s[i].item) }
+        return s
+    }
+}
+
+extension Binding where Value == Int? {
+    /// Selection of a positional table, stored as the item's own key so it follows the item when it moves.
+    static func slotSelection<Item, Key: Hashable>(_ rows: [Slot<Item>], key: KeyPath<Item, Key>,
+                                                    get: @escaping () -> Key?, set: @escaping (Key?) -> Void) -> Binding<Int?> {
+        Binding(get: {
+            guard let k = get() else { return nil }
+            return rows.first { $0.item[keyPath: key] == k }?.id
+        }, set: { i in
+            set(i.flatMap { $0 < rows.count ? rows[$0].item[keyPath: key] : nil })
+        })
+    }
+}

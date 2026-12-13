@@ -106,7 +106,7 @@ private struct ThroughputHeader: View {
 
 struct NetworkAppsTab: View {
     private var app: AppModel { AppModel.shared }
-    @ViewState private var sort = [KeyPathComparator(\NetAppUsage.todayTotal, order: .reverse)]
+    @ViewState private var sort = [KeyPathComparator(\Slot<NetAppUsage>.item.todayTotal, order: .reverse)]
     @ViewState private var search = ""
     @ViewState private var showInactive = true
 
@@ -115,8 +115,8 @@ struct NetworkAppsTab: View {
         let total = Double(max(1, all.filter { !$0.isVPNCarrier }.reduce(Int64(0)) { $0 + $1.todayTotal }))
         let rows = all.filter { a in
             (search.isEmpty || a.name.localizedCaseInsensitiveContains(search)) && (showInactive || a.totalRate > 0)
-        }.sorted(using: sort)
-        let selection = Binding<String?>(get: { app.selectedNetApp }, set: { app.selectedNetApp = $0 })
+        }.slots(sortedBy: sort)
+        let selection = Binding.slotSelection(rows, key: \NetAppUsage.id, get: { app.selectedNetApp }, set: { app.selectedNetApp = $0 })
         HStack(spacing: 14) {
             VStack(spacing: 8) {
                 HStack {
@@ -126,7 +126,7 @@ struct NetworkAppsTab: View {
                     Text("\(rows.count) uygulama").font(.caption).foregroundStyle(.secondary)
                 }
                 Table(rows, selection: selection, sortOrder: $sort) {
-                    TableColumn("Uygulama", value: \.name) { a in
+                    TableColumn("Uygulama", value: \.item.name) { r in let a = r.item;
                         HStack(spacing: 8) {
                             AppIconView(path: a.path, size: 22)
                             VStack(alignment: .leading, spacing: 1) {
@@ -136,19 +136,19 @@ struct NetworkAppsTab: View {
                                     if a.bypassFlows > 0 && app.network.vpn.active { Pill(text: "VPN dışı", color: .orange, symbol: "exclamationmark.triangle.fill") }
                                     if let r = app.rules.rule(forApp: a.path ?? a.id) { Pill(text: r.action == .block ? "Engelli" : "Sınırlı", color: r.action == .block ? .red : .yellow) }
                                 }
-                                if let c = a.categories.first {
-                                    Text(c.category.title + (c.topLabel.map { " · \($0)" } ?? "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }
+                                // Always two lines: rows are positional (`Slot`) and must keep one height.
+                                Text(a.categories.first.map { c in c.category.title + (c.topLabel.map { " · \($0)" } ?? "") } ?? " ")
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                         .agentHighlight(a.id)
                     }
                     .width(min: 220, ideal: 280)
-                    TableColumn("İndirme", value: \.inRate) { a in Text(a.inRate > 0 ? Fmt.rate(a.inRate) : "—").monospacedDigit().foregroundStyle(a.inRate > 0 ? Color.wtDown : .secondary) }
+                    TableColumn("İndirme", value: \.item.inRate) { r in let a = r.item; Text(a.inRate > 0 ? Fmt.rate(a.inRate) : "—").monospacedDigit().foregroundStyle(a.inRate > 0 ? Color.wtDown : .secondary) }
                         .width(90)
-                    TableColumn("Yükleme", value: \.outRate) { a in Text(a.outRate > 0 ? Fmt.rate(a.outRate) : "—").monospacedDigit().foregroundStyle(a.outRate > 0 ? Color.wtUp : .secondary) }
+                    TableColumn("Yükleme", value: \.item.outRate) { r in let a = r.item; Text(a.outRate > 0 ? Fmt.rate(a.outRate) : "—").monospacedDigit().foregroundStyle(a.outRate > 0 ? Color.wtUp : .secondary) }
                         .width(90)
-                    TableColumn("Bugün", value: \.todayTotal) { a in
+                    TableColumn("Bugün", value: \.item.todayTotal) { r in let a = r.item;
                         VStack(alignment: .leading, spacing: 1) {
                             Text(a.todayTotal > 0 ? Fmt.bytes(a.todayTotal) : "—").monospacedDigit().foregroundStyle(a.todayTotal > 0 ? .primary : .secondary)
                             if a.todayLocal >= 1_000_000 {
@@ -158,14 +158,14 @@ struct NetworkAppsTab: View {
                         }
                     }
                     .width(96)
-                    TableColumn("Pay") { a in
+                    TableColumn("Pay") { r in let a = r.item;
                         HStack(spacing: 6) {
                             UsageBar(fraction: a.isVPNCarrier ? 0 : Double(a.todayTotal) / total, tint: .blue, height: 5).frame(width: 60)
                             Text(a.isVPNCarrier ? "—" : TR.percent(Double(a.todayTotal) / total * 100)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
                     .width(110)
-                    TableColumn("Bağlantı", value: \.connectionCount) { a in Text("\(a.connectionCount)").monospacedDigit().foregroundStyle(.secondary) }
+                    TableColumn("Bağlantı", value: \.item.connectionCount) { r in let a = r.item; Text("\(a.connectionCount)").monospacedDigit().foregroundStyle(.secondary) }
                         .width(64)
                 }
                 .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -289,12 +289,7 @@ private struct RuleControl: View {
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
                 CardHeader(title: "İnternet erişimi", symbol: "slider.horizontal.3", tint: .indigo)
-                Picker("", selection: $mode) {
-                    Text("Serbest").tag(0)
-                    Text("Hız sınırı").tag(1)
-                    Text("Engelli").tag(2)
-                }
-                .pickerStyle(.segmented)
+                SegPicker($mode, [(0, "Serbest"), (1, "Hız sınırı"), (2, "Engelli")])
                 .labelsHidden()
                 if mode == 1 {
                     limitSlider("İndirme", $down)
