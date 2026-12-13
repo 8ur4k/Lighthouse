@@ -4,7 +4,7 @@ import Foundation
 public enum WT {
     public static let appBundleID = "io.watchtower.app"
     public static let helperLabel = "io.watchtower.helper"
-    public static let helperVersion = 5
+    public static let helperVersion = 6
 
     /// Installed helper locations (root owned).
     public static let helperInstallPath = "/Library/PrivilegedHelperTools/io.watchtower.helper"

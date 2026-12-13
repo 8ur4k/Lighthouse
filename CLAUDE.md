@@ -42,6 +42,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   rules in the Connections tab are app + target rules (`AppModel.setTargetRule`). A limit of 0 kbps blocks that
   direction (dummynet reads bw 0 as unlimited, so the helper renders block rules). The app never sends the policy to an
   outdated helper: an old one would read a target rule as an app-wide one.
+- Dummynet rules must be `quick` (helper 6). Measured 2026-12-13 on macOS 27: a non-quick `dummynet` rule counts the
+  packets (pfctl -vv) but the pipe never queues them (`dnctl pipe show`: 0 queues) and nothing slows down; the same rule
+  with `quick` held 800 Kbit/s to ~90 KB/s, also with `on ! lo0` and with the anchor reloaded every second. Because
+  the first match wins, target-scoped rules are rendered before app-wide ones.
 - Root daemons are subject to TCC: the helper never writes into user folders; e.g. captures go to its own folder and
   the app copies them.
 

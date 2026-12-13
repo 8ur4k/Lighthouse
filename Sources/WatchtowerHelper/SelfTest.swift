@@ -96,6 +96,8 @@ enum SelfTest {
             RuleSockets(action: .limit, tcp: [50_020], udp: [50_021], upPipe: nil, downPipe: 61_004, upBlocked: true, downBlocked: false),
             RuleSockets(action: .limit, tcp: [50_030], udp: [], upPipe: 61_005, downPipe: nil, upBlocked: false, downBlocked: true),
         ])
+        check("Hız sınırı kuralları quick (quick'siz dummynet macOS'ta yavaşlatmıyor)",
+              rules.split(separator: "\n").filter { $0.hasPrefix("dummynet") }.allSatisfy { $0.hasPrefix("dummynet out quick") || $0.hasPrefix("dummynet in quick") })
         check("Sıfır hız yönü engel kuralına döner", rules.contains("block return out quick on ! lo0 proto tcp from any port 50020")
               && rules.contains("block drop in quick on lo0 inet proto tcp from ! 127.0.0.0/8 to any port 50030"))
         let scoped = Enforcer.sanitize(NetPolicy(rules: [
