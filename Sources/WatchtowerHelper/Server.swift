@@ -72,7 +72,7 @@ final class HelperServer: @unchecked Sendable {
         t.setEventHandler { [weak self] in self?.pushStatus() }
         t.resume()
         statusTimer = t
-        Log.write("Watchtower helper v\(WT.helperVersion) started — pid \(getpid()), uid \(allowedUID), signed: \(leafHash != nil), privileged: \(privileged)")
+        Log.write("Watchtower helper v\(WT.helperVersion) (build \(WT.helperBuild)) started — pid \(getpid()), uid \(allowedUID), signed: \(leafHash != nil), privileged: \(privileged)")
         return true
     }
 
@@ -294,7 +294,7 @@ final class HelperServer: @unchecked Sendable {
 
     private func helloInfo() -> JSONValue {
         let cap = capture.status()
-        return ["version": .num(WT.helperVersion), "pid": .num(getpid()), "uid": .num(allowedUID), "signed": .bool(leafHash != nil),
+        return ["version": .num(WT.helperVersion), "build": .num(WT.helperBuild), "pid": .num(getpid()), "uid": .num(allowedUID), "signed": .bool(leafHash != nil),
                 "privileged": .bool(privileged), "capture": ["running": .bool(cap.running), "error": .str(cap.error)],
                 "fs": .bool(fs.isRunning)]
     }

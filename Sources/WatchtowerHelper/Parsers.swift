@@ -324,7 +324,7 @@ enum FSUsageParser {
     private static let importantOps: Set<String> = ["write", "pwrite", "writev", "rename", "renameat", "renamex_np", "unlink", "unlinkat",
                                                     "rmdir", "mkdir", "mkdirat", "truncate", "ftruncate", "exchangedata", "clonefile",
                                                     "clonefileat", "fclonefileat", "link", "symlink", "chmod", "chown", "fsync",
-                                                    "creat", "copyfile", "fcopyfile"]
+                                                    "creat", "copyfile", "fcopyfile", "open_w", "open_c"]
 
     static func isImportant(_ op: String) -> Bool {
         importantOps.contains(op) || op.hasPrefix("WrData") || op.hasPrefix("WrMeta")
@@ -342,7 +342,7 @@ enum FSUsageParser {
         guard tokens.count >= 4 else { return nil }
         let timeParts = tokens[0].split(separator: ":")
         guard timeParts.count == 3, let h = Double(timeParts[0]), let m = Double(timeParts[1]), let s = Double(timeParts[2]) else { return nil }
-        let op = String(tokens[1])
+        var op = String(tokens[1])
         var elapsedIndex = -1
         var i = tokens.count - 2
         while i >= 2 {
@@ -366,6 +366,11 @@ enum FSUsageParser {
             pathIndex = later
         }
         let path = middle[pathIndex...].joined(separator: " ")
+        // A write happens through a file descriptor (`write F=3`, no path): the path is only on the open. An open for
+        // writing ("(_WC_T___)": W = write, C = create) is therefore reported as a change of its own (helper build 2).
+        if op == "open", let mode = middle[..<pathIndex].first(where: { $0.hasPrefix("(") && $0.hasSuffix(")") }), mode.contains("W") {
+            op = mode.contains("C") ? "open_c" : "open_w"
+        }
         var time = dayStart + h * 3600 + m * 60 + s
         if time > Date().timeIntervalSince1970 + 120 { time -= 86_400 }
         return Event(time: time, op: op, path: path, bytes: bytes, process: process)

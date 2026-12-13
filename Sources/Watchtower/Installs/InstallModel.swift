@@ -402,6 +402,7 @@ enum InstallPaths {
     }
 
     static func isNoise(_ p: String) -> Bool {
+        if p.contains("/.git/") { return true }
         if p.hasSuffix("/.DS_Store") || p.contains("/.Spotlight-V100") || p.contains("/.TemporaryItems") { return true }
         if p.hasPrefix("/Applications/") || p.hasPrefix("/Library/Application Support/") && !p.hasPrefix("/Library/Application Support/Apple") {
             return false

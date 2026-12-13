@@ -49,6 +49,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Root daemons are subject to TCC: the helper never writes into user folders; e.g. captures go to its own folder and
   the app copies them.
 
+- `WT.helperBuild` (hello `build`, absent = 1): raise it when helper code changes without a protocol change. A lower build is
+  only an optional, quiet offer (Settings, detective start card); only a lower `helperVersion` is "outdated" (orange sidebar
+  button, required). The user asked not to be asked for the password needlessly; root changes always need it (no
+  password-free self-update, see above). The install script waits for `bootout` to finish and retries `bootstrap`: a busy
+  old helper made the first install fail with "Input/output error" (2026-12-14).
+- fs_usage shows a write's path only on the `open` (writes go through the descriptor; path-bearing WrData come from
+  kernel_task): helper build 2 reports opens for writing as `open_w` / `open_c` (create).
+- Install detective also runs app-side FSEvents (`Installs/InstallFSEvents`, no root, nothing lost) over the install places;
+  fs_usage only adds who did it (paths it reported within ~6 s are not counted twice). Relevance: sensitive places,
+  the recorded app anywhere, the installer anywhere, and in install places only: installer tools, anything new (not in
+  the before listing, not com.apple.*), later changes to such new items. Shells/git in other folders are ignored.
 - Helper 7: `fsUsage` takes an optional `focus` {exclude, drop, prefixes, cap} (install detective). Excluded process names
   come only from `FSWatcher.excludable`; focused paths are sent first with a higher cap. Without it, a recording lost the
   installer's writes: unfocused fs_usage gives thousands of kernel/Spotlight writes a second and only 400/s are sent.
@@ -269,7 +280,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 ## Sidebar update buttons
 - `SectionUpdate.for(section)` (UI/MainView): when a service behind a section is outdated or has a newer bundled build,
   the sidebar row shows a round orange button (spinner while installing) that opens the section and installs it:
-  Ağ + Kurallar + Kurulum Dedektifi → privileged helper (`helper.status == .outdated`), DPI Bypass → `dpi.updateAvailable/.outdated`,
+  Ağ + Kurallar + Kurulum Dedektifi → privileged helper (`helper.status == .outdated`; one helper behind all three, so one install clears all three buttons), DPI Bypass → `dpi.updateAvailable/.outdated`,
   Replay Buffer → `replay.updateAvailable/.outdated`. A new service tied to a section should be added there.
 
 ## Layout

@@ -284,7 +284,7 @@ private struct TimelineRow: View {
             Text(FSUsageOp.title(event.op)).font(.caption).frame(width: 140, alignment: .leading).lineLimit(1)
             Text(InstallPaths.display(event.path)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).help(event.path)
             Spacer(minLength: 6)
-            Text(event.process).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160, alignment: .trailing)
+            Text(event.process.isEmpty ? "—" : event.process).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 160, alignment: .trailing)
         }
         .padding(.vertical, 2)
     }

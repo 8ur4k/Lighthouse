@@ -73,7 +73,14 @@ struct HelperSettings: View {
                     Spacer()
                     if h.status == .installing { ProgressView().controlSize(.small) }
                 }
-                Text("Kurulum sırasında macOS sizden yönetici parolanızı ister; parolanız Watchtower'a iletilmez.").font(.caption).foregroundStyle(.secondary)
+                if h.helperImprovementAvailable {
+                    Label("İsteğe bağlı bir iyileştirme var (yardımcı servis \(String(h.helperBuild ?? 1)) → \(String(WT.helperBuild))). Gerekmedikçe sormuyoruz: bir sonraki zorunlu güncellemeyle kendiliğinden gelir.",
+                          systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
+                }
+                if let err = h.installError {
+                    Label("Son kurulum tamamlanamadı: \(err)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                }
+                Text("Yardımcı servis kök yetkisiyle çalıştığı için onu değiştirmek her zaman yönetici parolası ister. Bu, Mac'teki başka bir programın Watchtower üzerinden sessizce yönetici yetkisi almasını engeller; parolanız Watchtower'a iletilmez. Yalnızca yardımcı servisin kendisi değiştiğinde sorulur, uygulama güncellemelerinin çoğu sormaz.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

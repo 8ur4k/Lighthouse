@@ -5,6 +5,9 @@ public enum WT {
     public static let appBundleID = "io.watchtower.app"
     public static let helperLabel = "io.watchtower.helper"
     public static let helperVersion = 7
+    /// The helper's own build: raised when its code changes without a protocol change. A lower build is an optional
+    /// update (no orange button, no forced password prompt); only a lower `helperVersion` makes an update required.
+    public static let helperBuild = 2
 
     /// Installed helper locations (root owned).
     public static let helperInstallPath = "/Library/PrivilegedHelperTools/io.watchtower.helper"
