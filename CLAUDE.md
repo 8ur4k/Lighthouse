@@ -262,6 +262,11 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
   not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
+- Mikrofon Önceliği (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
+  On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
+  connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
+  AirPods a moment after they appear, so a one-shot set would lose. Outside the window a hand-picked mic is left alone;
+  picking one in the app closes the window. None of the list connected → the system input is not touched.
 
 ## Kurulum Dedektifi (1.5) notes
 - `Installs/InstallDetective`: auto triggers cost nothing (NSWorkspace mount / launch notifications, a vnode watch on
