@@ -118,6 +118,12 @@ final class UpdateManager {
 
     func install() {
         guard let rel = available, let feed = feedURL else { return }
+        // Never restart while a module (root service) is being installed: it could be left unloaded.
+        guard !AppModel.shared.modules.anyBusy else { return }
+        switch state {
+        case .downloading, .verifying, .installing: return
+        default: break
+        }
         Task { await performInstall(rel, feed: feed) }
     }
 

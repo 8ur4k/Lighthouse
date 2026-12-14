@@ -138,7 +138,7 @@ struct Sidebar: View {
     }
 
     private func row(_ s: AppSection, badge: Int = 0) -> some View {
-        let update = SectionUpdate.for(s)
+        let m = app.modules.module(for: s)
         return HStack(spacing: 6) {
             Label {
                 Text(s.title)
@@ -146,9 +146,11 @@ struct Sidebar: View {
                 Image(systemName: s.symbol).foregroundStyle(s.tint)
             }
             Spacer(minLength: 4)
-            if let update { SidebarUpdateButton(update: update) { app.section = s } }
+            if let m {
+                SidebarUpdateMark(module: m, busy: app.modules.running && app.modules.current == m, required: app.modules.isRequired(m))
+            }
         }
-        .badge(update == nil ? badge : 0)
+        .badge(m == nil ? badge : 0)
         .tag(s)
     }
 
@@ -266,10 +268,10 @@ struct SidebarStatus: View {
                     app.updater.install()
                 } label: {
                     HStack {
-                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(.green)
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(app.modules.anyBusy ? Color.secondary : Color.green)
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Güncelleme hazır: \(rel.version)").font(.caption.weight(.semibold))
-                            Text(updateStateText).font(.caption2).foregroundStyle(.secondary)
+                            Text(app.modules.anyBusy ? "Modüller güncellenince kurulabilir" : updateStateText).font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
@@ -277,8 +279,10 @@ struct SidebarStatus: View {
                     .background(RoundedRectangle(cornerRadius: 9).fill(Color.green.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
+                .disabled(app.modules.anyBusy)
                 .help(rel.notes.joined(separator: "\n"))
             }
+            ModuleUpdateStrip()
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     RateLabel(down: app.network.snapshot.appsInRate, up: app.network.snapshot.appsOutRate, compact: true)
@@ -404,65 +408,95 @@ struct WhatsNewView: View {
     }
 }
 
-/// A service behind a section has a newer build in this app (or the installed one is too old): the sidebar shows a
-/// button next to the section that installs it.
-struct SectionUpdate {
-    var title: String
-    var help: String
+/// The orange "update" mark at the end of a sidebar row: shows that a module behind the section has an update and what
+/// it brings. Display only: the yellow strip at the bottom left installs (all modules at once).
+struct SidebarUpdateMark: View {
+    var module: ModuleUpdates.Module
     var busy: Bool
-    var run: @MainActor () async -> Void
-
-    @MainActor
-    static func `for`(_ s: AppSection) -> SectionUpdate? {
-        let app = AppModel.shared
-        switch s {
-        case .network, .rules, .installs:
-            // The privileged helper (blocking, speed limits, packet log). Installing asks for the Mac password.
-            let h = app.helper
-            guard h.status == .outdated || h.status == .installing || h.helperImprovementAvailable else { return nil }
-            return SectionUpdate(title: "Yardımcı servis", help: "Yardımcı servisin yeni sürümü var. Güncellemek için tıklayın (Mac şifreniz bir kez sorulur).",
-                                 busy: h.status == .installing) { _ = await h.install() }
-        case .dpi:
-            let d = app.dpi
-            guard d.state == .outdated || d.updateAvailable else { return nil }
-            return SectionUpdate(title: "DPI servisi", help: "DPI Bypass servisinin yeni sürümü var. Güncellemek için tıklayın.",
-                                 busy: d.state == .installing || d.busy) { _ = await d.install() }
-        case .replay:
-            let r = app.replay
-            guard r.state == .outdated || r.updateAvailable else { return nil }
-            return SectionUpdate(title: "Replay servisi", help: "Replay Buffer servisinin yeni sürümü var. Güncellemek için tıklayın.",
-                                 busy: r.state == .installing || r.busy) { _ = await r.install() }
-        default:
-            return nil
-        }
-    }
-}
-
-/// The round orange "update" button at the end of a sidebar row; a spinner while it installs.
-struct SidebarUpdateButton: View {
-    var update: SectionUpdate
-    var select: () -> Void
-    @ViewState private var hover = false
+    var required: Bool
     var body: some View {
-        if update.busy {
-            ProgressView().controlSize(.small).frame(width: 22, height: 22).help("\(update.title) güncelleniyor…")
-        } else {
-            Button {
-                select()
-                Task { await update.run() }
-            } label: {
+        Group {
+            if busy {
+                ProgressView().controlSize(.small).frame(width: 20, height: 20)
+            } else {
                 Image(systemName: "arrow.down")
                     .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(Color.orange.opacity(hover ? 1 : 0.9)))
+                    .background(Circle().fill(Color.orange.opacity(0.9)))
                     .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                    .scaleEffect(hover ? 1.1 : 1)
-                    .contentShape(Circle())
+            }
+        }
+        .help(helpText)
+        .allowsHitTesting(true)
+    }
+
+    private var helpText: String {
+        if busy { return "\(module.title) güncelleniyor…" }
+        let shared = module.sections.count > 1
+            ? "Bu bölüm \(module.sections.map(\.title).joined(separator: ", ")) ile ortak olan \(module.title.lowercased())i kullanır.\n"
+            : ""
+        return "\(module.title) için \(required ? "gerekli bir" : "yeni bir") güncelleme var.\n\(shared)Yenilikler: \(module.notes)\nSol alttaki sarı \"Modül güncellemesi\" ile kurabilirsiniz."
+    }
+}
+
+/// Yellow strip under the app update: one or more modules (services behind sections) have an update. One click
+/// installs all of them (one Mac password for the root services).
+struct ModuleUpdateStrip: View {
+    private var app: AppModel { AppModel.shared }
+    @ViewState private var hover = false
+
+    var body: some View {
+        let mu = app.modules
+        let list = mu.pending
+        if mu.running || !list.isEmpty {
+            Button {
+                mu.installAll()
+            } label: {
+                HStack(spacing: 8) {
+                    if mu.running {
+                        ProgressView().controlSize(.small).frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: list.isEmpty ? "exclamationmark.triangle.fill" : "shippingbox.and.arrow.backward.fill")
+                            .foregroundStyle(.yellow)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title(list)).font(.caption.weight(.semibold)).lineLimit(1)
+                        Text(subtitle(list)).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.yellow.opacity(hover && !mu.running ? 0.2 : 0.13)))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.yellow.opacity(0.25), lineWidth: 1))
             }
             .buttonStyle(.plain)
+            .disabled(mu.anyBusy || list.isEmpty || mu.appUpdateBusy)
             .onHover { hover = $0 }
-            .help(update.help)
+            .help(helpText(list))
         }
+    }
+
+    private func title(_ list: [ModuleUpdates.Module]) -> String {
+        let mu = app.modules
+        if mu.running { return "Modüller güncelleniyor…" }
+        if list.isEmpty { return "Modül güncellemesi tamamlanamadı" }
+        return list.count == 1 ? "Modül güncellemesi: \(list[0].title)" : "Modül güncellemesi: \(String(list.count)) modül"
+    }
+
+    private func subtitle(_ list: [ModuleUpdates.Module]) -> String {
+        let mu = app.modules
+        if mu.running { return mu.current.map { "\($0.title) kuruluyor" } ?? "Hazırlanıyor" }
+        if list.isEmpty { return mu.lastError ?? "" }
+        if mu.appUpdateBusy { return "Uygulama güncellemesi bitince kurulabilir" }
+        if mu.anyBusy { return "Bir servis şu an kuruluyor; bitince kurulabilir" }
+        if let err = mu.lastError { return "Son deneme: \(err). Yeniden denemek için tıklayın." }
+        return mu.needsPassword ? "Güncellemek için tıklayın (Mac şifreniz bir kez sorulur)" : "Güncellemek için tıklayın"
+    }
+
+    private func helpText(_ list: [ModuleUpdates.Module]) -> String {
+        list.map { m in
+            "• \(m.title) (\(m.sections.map(\.title).joined(separator: ", "))): \(m.notes)"
+        }.joined(separator: "\n")
     }
 }

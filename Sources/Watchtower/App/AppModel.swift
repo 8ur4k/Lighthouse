@@ -145,6 +145,7 @@ final class AppModel {
     let ai = AIService()
     let agent = AgentCenter()
     let updater = UpdateManager()
+    let modules = ModuleUpdates()
     let assistant = AssistantModel()
     let dpi = DPIClient()
     let replay = ReplayClient()
