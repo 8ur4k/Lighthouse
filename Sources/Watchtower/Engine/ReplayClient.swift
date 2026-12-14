@@ -415,6 +415,7 @@ final class ReplayClient {
     /// Installs (or updates, or enables again) the service. Settings and recordings are kept.
     @discardableResult
     func install() async -> Bool {
+        guard !busy else { return false }
         let src = bundledServiceURL
         guard FileManager.default.fileExists(atPath: src.path) else {
             actionError = "Uygulama paketinde Replay Buffer servisi bulunamadı."

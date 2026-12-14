@@ -267,23 +267,34 @@ final class HelperClient {
     // MARK: Install / uninstall
     var bundledHelperPath: String { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/WatchtowerHelper").path }
 
+    static let installPrompt = "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor."
+
     func install() async -> Bool {
+        guard let script = await prepareInstall() else { return false }
+        let result = await runPrivilegedResult(script: script, prompt: Self.installPrompt)
+        return await finishInstall(status: result.status, err: result.err)
+    }
+
+    /// Checks the bundled helper and returns the root install script (nil = cannot install; `status` says why).
+    /// `ModuleUpdates` joins it with other services' scripts so one password prompt updates them all.
+    func prepareInstall() async -> String? {
+        guard status != .installing else { return nil }
         guard FileManager.default.fileExists(atPath: bundledHelperPath) else {
             status = .failed("Uygulama paketinde yardımcı bulunamadı")
-            return false
+            return nil
         }
         // Never install a helper build that does not report a compatible protocol version.
         let helperPath = bundledHelperPath
         let probe = await Task.detached { Shell.runFull(helperPath, ["--version"], timeout: 5) }.value
         guard (Int(probe.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) >= WT.helperVersion else {
             status = .failed("Yönetici servisi bu sürümde henüz hazır değil")
-            return false
+            return nil
         }
         // Root re-checks its own copy against our certificate before installing it, so a binary swapped inside the
         // (user-writable) app bundle in the meantime is never run as root.
         guard let leaf = CodeSign.ownLeafCertificateHash() else {
             status = .failed("Watchtower'ın imzası okunamadı; servis kurulamaz")
-            return false
+            return nil
         }
         let requirement = "identifier \"\(WT.helperLabel)\" and certificate leaf = H\"\(leaf)\""
         status = .installing
@@ -336,7 +347,12 @@ final class HelperClient {
         done
         launchctl enable system/\(WT.helperLabel) 2>/dev/null || true
         """
-        let result = await runPrivilegedResult(script: script, prompt: "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor.")
+        return script
+    }
+
+    /// Applies the outcome of the install script (also when it ran as part of a joint update).
+    func finishInstall(status exitStatus: Int32, err: String) async -> Bool {
+        let result = (status: exitStatus, err: err)
         let ok = result.status == 0
         installError = nil
         if !ok {
@@ -345,6 +361,13 @@ final class HelperClient {
                 : (result.err.components(separatedBy: "Watchtower: ").last.map { String($0.prefix { !$0.isNewline }) } ?? "Kurulum tamamlanamadı")
             status = cancelled ? (isInstalled ? .failed("Kurulum iptal edildi") : .notInstalled)
                                : .failed(installError ?? "Kurulum tamamlanamadı")
+            // The old helper is usually still running (always when the prompt was cancelled): keep working with it, so
+            // its update stays offered instead of the helper looking broken.
+            if let c = conn, !c.isClosed, helperVersion != nil {
+                status = (helperVersion ?? 0) < WT.helperVersion ? .outdated : .connected
+            } else if isInstalled {
+                connect()
+            }
         }
         if ok {
             status = .connecting

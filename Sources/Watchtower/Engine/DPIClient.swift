@@ -400,29 +400,39 @@ final class DPIClient {
     // MARK: Install / update / enable
 
     /// Installs (or updates, or enables again) the service. Settings in its own folder are kept.
+    static let installPrompt = "Watchtower, DPI Bypass servisini kurmak istiyor. Servis Watchtower kapalıyken de çalışır ve bilgisayar açılınca kendiliğinden başlar."
+    private var installPrevious: ServiceState = .connecting
+
     @discardableResult
     func install() async -> Bool {
+        guard let script = await prepareInstall() else { return false }
+        let ok = await runPrivileged(script: script, prompt: Self.installPrompt)
+        return await finishInstall(ok: ok)
+    }
+
+    /// Checks the bundled service and returns the root install script (nil = cannot; `actionError` says why).
+    func prepareInstall() async -> String? {
+        guard !busy else { return nil }
         guard FileManager.default.fileExists(atPath: bundledServicePath) else {
             actionError = "Uygulama paketinde DPI Bypass servisi bulunamadı."
-            return false
+            return nil
         }
         let path = bundledServicePath
         let probe = await Task.detached { Shell.runFull(path, ["--version"], timeout: 5) }.value
         guard (Int(probe.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) >= DPI.version else {
             actionError = "Bu sürümdeki DPI Bypass servisi kullanılamıyor."
-            return false
+            return nil
         }
         // Root checks its own copy against our certificate, so a binary swapped in the (user-writable) app bundle in the
         // meantime never runs as root.
         guard let leaf = CodeSign.ownLeafCertificateHash() else {
             actionError = "Watchtower'ın imzası okunamadı; servis kurulamaz."
-            return false
+            return nil
         }
         let requirement = "identifier \"\(DPI.label)\" and certificate leaf = H\"\(leaf)\""
-        let previous = state
+        installPrevious = state
         state = .installing
         busy = true
-        defer { busy = false }
         let uid = getuid()
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -462,7 +472,13 @@ final class DPIClient {
         launchctl enable system/\(DPI.label) 2>/dev/null || true
         launchctl bootstrap system '\(DPI.plistPath)' || { sleep 1; launchctl bootstrap system '\(DPI.plistPath)'; }
         """
-        let ok = await runPrivileged(script: script, prompt: "Watchtower, DPI Bypass servisini kurmak istiyor. Servis Watchtower kapalıyken de çalışır ve bilgisayar açılınca kendiliğinden başlar.")
+        return script
+    }
+
+    /// Applies the outcome of the install script (also when it ran as part of a joint update).
+    func finishInstall(ok: Bool) async -> Bool {
+        let previous = installPrevious
+        defer { busy = false }
         if ok {
             conn?.close()
             conn = nil

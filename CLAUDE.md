@@ -277,11 +277,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Trash, root-owned ones via `deletePaths` (its allowed roots). Pre-existing files are never touched; shell files can be
   restored from the kept copy. `Watchtower --install-selftest` checks classification, BTM parsing and a made-up install.
 
-## Sidebar update buttons
-- `SectionUpdate.for(section)` (UI/MainView): when a service behind a section is outdated or has a newer bundled build,
-  the sidebar row shows a round orange button (spinner while installing) that opens the section and installs it:
-  Ağ + Kurallar + Kurulum Dedektifi → privileged helper (`helper.status == .outdated`; one helper behind all three, so one install clears all three buttons), DPI Bypass → `dpi.updateAvailable/.outdated`,
-  Replay Buffer → `replay.updateAvailable/.outdated`. A new service tied to a section should be added there.
+## Module updates (sidebar marks + yellow strip)
+- `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Ağ + Kurallar + Kurulum Dedektifi,
+  DPI → DPI Bypass, Replay → Replay Buffer. `pending` = outdated or a newer bundled build (`helperImprovementAvailable`,
+  `dpi/replay.updateAvailable`). The sidebar row shows an orange mark that only informs (tooltip: shared sections and
+  `Module.notes`); the yellow strip under the green app-update strip installs all pending modules at once: the root
+  scripts of helper and DPI (`prepareInstall()` → joined, each part may fail alone, `WTFAIL:<module>` on stderr →
+  `finishInstall`) go through ONE administrator prompt, then the Replay agent. Update `Module.notes` with every build bump.
+- Overlap: one run at a time (`anyBusy` also covers installs started from Settings/DPI/Replay screens, and each client's
+  install refuses to run twice); the app update waits while a module installs and modules wait while the app update runs.
+  A cancelled/failed helper install falls back to the still-running old helper's status, so the update stays offered.
+  A new service tied to a section must be added to `ModuleUpdates.Module`.
 
 ## Layout
 - `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
