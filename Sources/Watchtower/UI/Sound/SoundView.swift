@@ -21,6 +21,7 @@ struct SoundView: View {
                     systemCard
                     devicesCard
                 }
+                micPriorityCard
                 appsCard
                 infoCard
             }
@@ -68,6 +69,64 @@ struct SoundView: View {
                     Picker("", selection: Binding(get: { m.defaultInputUID }, set: { m.setDefaultInput($0) })) {
                         ForEach(m.inputs) { d in Label(d.name, systemImage: d.symbol).tag(d.uid) }
                     }.labelsHidden()
+                }
+            }
+        }
+    }
+
+    private var micPriorityCard: some View {
+        let m = app.mixer
+        let p = m.micPriority
+        let preferred = m.preferredInput()
+        return Card {
+            VStack(alignment: .leading, spacing: 10) {
+                CardHeader(title: "Mikrofon Önceliği", symbol: "mic.badge.plus", tint: .red,
+                           subtitle: "Bir mikrofon takıldığında ya da çıkarıldığında sistem mikrofonu bu sıraya göre seçilir") {
+                    Toggle("Otomatik", isOn: Binding(get: { p.enabled }, set: { m.setMicPriorityEnabled($0) }))
+                        .toggleStyle(.switch).controlSize(.small)
+                }
+                if p.list.isEmpty {
+                    Text("Henüz liste boş. Önce en çok istediğiniz mikrofonu ekleyin, sonra ikinciyi. Listede olmayan bir mikrofon (ör. AirPods) bağlandığında sistem ona geçmeye çalışsa bile listedeki bağlı mikrofon seçili kalır.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(p.list.enumerated()), id: \.element.id) { i, e in
+                    let connected = m.isConnected(e)
+                    let isPreferred = preferred.map { $0.uid == e.uid || $0.name == e.name } ?? false
+                    let inUse = m.inputs.first { $0.uid == m.defaultInputUID }.map { $0.uid == e.uid || $0.name == e.name } ?? false
+                    HStack(spacing: 10) {
+                        Text("\(String(i + 1)).").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22, alignment: .trailing)
+                        Image(systemName: e.symbol).frame(width: 20).foregroundStyle(connected ? Color.primary : Color.secondary)
+                        Circle().fill(connected ? Color.green : Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
+                        Text(e.name).font(.callout).foregroundStyle(connected ? Color.primary : Color.secondary).lineLimit(1)
+                        if inUse { Pill(text: "Sistem mikrofonu", color: .red, symbol: "mic.fill") }
+                        else if !connected { Text("bağlı değil").font(.caption).foregroundStyle(.tertiary) }
+                        else if isPreferred && p.enabled { Text("bir sonraki takma/çıkarmada seçilecek").font(.caption).foregroundStyle(.secondary) }
+                        Spacer()
+                        Button { m.moveMicPriority(i, by: -1) } label: { Image(systemName: "chevron.up") }.disabled(i == 0).help("Yukarı taşı")
+                        Button { m.moveMicPriority(i, by: 1) } label: { Image(systemName: "chevron.down") }.disabled(i == p.list.count - 1).help("Aşağı taşı")
+                        Button { m.removeMicPriority(at: i) } label: { Image(systemName: "minus.circle.fill") }.foregroundStyle(.secondary).help("Listeden çıkar")
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.vertical, 2)
+                }
+                let addable = m.inputs.filter { d in !p.list.contains { $0.uid == d.uid } }
+                HStack {
+                    Menu {
+                        if addable.isEmpty { Text("Eklenecek başka bağlı mikrofon yok") }
+                        ForEach(addable) { d in Button { m.addMicPriority(d) } label: { Label(d.name, systemImage: d.symbol) } }
+                    } label: { Label("Mikrofon ekle", systemImage: "plus.circle.fill") }
+                        .menuStyle(.borderlessButton).fixedSize()
+                    Spacer()
+                    if let last = m.lastMicSwitch {
+                        Text("Son otomatik geçiş: \(last.name), \(last.at.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !p.list.isEmpty {
+                    Text(p.enabled
+                         ? "Listedekilerin hiçbiri bağlı değilse sistem mikrofonuna dokunulmaz. Elle başka bir mikrofon seçerseniz, bir sonraki takma/çıkarmaya kadar o kalır. Yalnızca Watchtower açıkken çalışır."
+                         : "Kapalı: sistem mikrofonu kendiliğinden değiştirilmiyor.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

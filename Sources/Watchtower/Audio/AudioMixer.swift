@@ -44,6 +44,20 @@ struct MixerDevice: Identifiable, Hashable, Sendable {
     }
 }
 
+/// One microphone in the user's priority list (kept by Core Audio UID; the name is shown while it is not connected and
+/// is the fallback match when a USB device comes back with a different UID on another port).
+struct MicPriorityEntry: Codable, Hashable, Identifiable, Sendable {
+    var id: String { uid }
+    var uid: String
+    var name: String
+    var symbol: String
+}
+
+struct MicPrioritySettings: Codable, Equatable, Sendable {
+    var enabled = true
+    var list: [MicPriorityEntry] = []
+}
+
 /// An app that plays (or recently played) sound; all of its processes (helpers, WebKit/Chromium audio services) fold in.
 struct MixerApp: Identifiable, Equatable, Sendable {
     var id: String { key }
@@ -76,6 +90,10 @@ final class AudioMixer {
     /// Keys of apps whose sound currently goes through Watchtower.
     var routedKeys: Set<String> = []
     var started = false
+    /// Automatic system microphone by priority (Sound tab only).
+    var micPriority = MicPrioritySettings()
+    /// Last automatic switch, shown under the list.
+    var lastMicSwitch: (name: String, at: Date)?
 
     @ObservationIgnored private let engine = MixerEngine()
     @ObservationIgnored private var lastPlayed: [String: Date] = [:]
@@ -83,6 +101,13 @@ final class AudioMixer {
     @ObservationIgnored private var permissionAsked = false
     @ObservationIgnored private var meterTimer: Timer?
     @ObservationIgnored private var settingsFile: URL { WT.userDataDir.appendingPathComponent("mixer.json") }
+    @ObservationIgnored private var micFile: URL { WT.userDataDir.appendingPathComponent("mic-priority.json") }
+    /// Connected inputs at the last scan (nil before the first): a change opens the enforcement window.
+    @ObservationIgnored private var knownInputUIDs: Set<String>?
+    /// The priority is applied only for a short while after a microphone comes or goes (macOS itself switches to a newly
+    /// connected Bluetooth mic a moment after it appears, so the window outlasts that); outside it a hand-picked
+    /// microphone is left alone until the next connect/disconnect.
+    @ObservationIgnored private var micEnforceUntil = Date.distantPast
 
     var showsMenuBarItem: Bool = UserDefaults.standard.object(forKey: "mixerMenuBar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsMenuBarItem, forKey: "mixerMenuBar") }
@@ -93,6 +118,9 @@ final class AudioMixer {
         started = true
         if let d = try? Data(contentsOf: settingsFile), let s = try? JSONDecoder().decode([String: MixerAppSetting].self, from: d) {
             settings = s.filter { !$0.value.isDefault }
+        }
+        if let d = try? Data(contentsOf: micFile), let s = try? JSONDecoder().decode(MicPrioritySettings.self, from: d) {
+            micPriority = s
         }
         permission = AudioCapturePermission.current()
         engine.onScan = { [weak self] scan in
@@ -127,6 +155,66 @@ final class AudioMixer {
         if routeErrors != scan.errors { routeErrors = scan.errors }
         if routedKeys != scan.routed { routedKeys = scan.routed }
         readMaster()
+        let uids = Set(scan.inputs.map(\.uid))
+        if knownInputUIDs != uids {
+            knownInputUIDs = uids
+            micEnforceUntil = now.addingTimeInterval(10)
+        }
+        enforceMicPriority()
+    }
+
+    // MARK: Microphone priority
+
+    /// The highest connected microphone of the list (UID first, then the same name), nil = none connected.
+    func preferredInput() -> MixerDevice? {
+        for e in micPriority.list {
+            if let d = inputs.first(where: { $0.uid == e.uid }) ?? inputs.first(where: { $0.name == e.name }) { return d }
+        }
+        return nil
+    }
+
+    func isConnected(_ e: MicPriorityEntry) -> Bool {
+        inputs.contains { $0.uid == e.uid || $0.name == e.name }
+    }
+
+    private func enforceMicPriority() {
+        guard micPriority.enabled, Date() < micEnforceUntil, let want = preferredInput(), want.uid != defaultInputUID else { return }
+        // A device that is not ready yet refuses; the next scan (≤ 2 s) tries again within the window.
+        guard CAProp.set(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, want.objectID) else { return }
+        defaultInputUID = want.uid
+        lastMicSwitch = (want.name, Date())
+        AppModel.shared.log(.device, "Sistem mikrofonu \(want.name) yapıldı", detail: "Mikrofon önceliği (Ses Mikseri)")
+    }
+
+    private func micChanged() {
+        try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(micPriority) { try? d.write(to: micFile, options: .atomic) }
+        micEnforceUntil = Date().addingTimeInterval(10)
+        enforceMicPriority()
+    }
+
+    func setMicPriorityEnabled(_ on: Bool) {
+        micPriority.enabled = on
+        micChanged()
+    }
+
+    func addMicPriority(_ d: MixerDevice) {
+        guard !micPriority.list.contains(where: { $0.uid == d.uid }) else { return }
+        micPriority.list.append(MicPriorityEntry(uid: d.uid, name: d.name, symbol: d.symbol))
+        micChanged()
+    }
+
+    func removeMicPriority(at i: Int) {
+        guard micPriority.list.indices.contains(i) else { return }
+        micPriority.list.remove(at: i)
+        micChanged()
+    }
+
+    func moveMicPriority(_ i: Int, by delta: Int) {
+        let j = i + delta
+        guard micPriority.list.indices.contains(i), micPriority.list.indices.contains(j) else { return }
+        micPriority.list.swapAt(i, j)
+        micChanged()
     }
 
     // MARK: User actions
@@ -236,6 +324,8 @@ final class AudioMixer {
 
     func setDefaultInput(_ uid: String) {
         guard let d = inputs.first(where: { $0.uid == uid }) else { return }
+        // A hand-picked microphone stays until the next connect/disconnect.
+        micEnforceUntil = .distantPast
         defaultInputUID = uid
         CAProp.set(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, d.objectID)
     }
