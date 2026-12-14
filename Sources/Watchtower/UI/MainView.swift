@@ -72,17 +72,22 @@ struct Sidebar: View {
     var body: some View {
         let inChat = app.section == .assistant && app.ai.isAvailable
         // Slides like a navigation push: the chat history comes in from the right, the menu back from the left.
-        ZStack {
-            if inChat {
-                chatList.transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
-                menuList.transition(.move(edge: .leading).combined(with: .opacity))
+        // Header, list and status are stacked, not insets: under an inset the list scrolled beneath the text and
+        // faded out there (scroll edge effect), so titles showed through. Now the list ends where they begin.
+        VStack(spacing: 0) {
+            SidebarBrand()
+            ZStack {
+                if inChat {
+                    chatList.transition(.move(edge: .trailing).combined(with: .opacity))
+                } else {
+                    menuList.transition(.move(edge: .leading).combined(with: .opacity))
+                }
             }
+            .scrollEdgeEffectHidden(true, for: .vertical)
+            .clipped()
+            .animation(.smooth(duration: 0.35), value: inChat)
+            SidebarStatus()
         }
-        .clipped()
-        .animation(.smooth(duration: 0.35), value: inChat)
-        .safeAreaInset(edge: .top, spacing: 0) { brand }
-        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarStatus() }
         .onChange(of: app.section) { old, new in
             if new == .assistant && old != .assistant { previous = old }
         }
@@ -153,17 +158,50 @@ struct Sidebar: View {
         .badge(m == nil ? badge : 0)
         .tag(s)
     }
+}
 
-    private var brand: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Watchtower").font(.headline)
-                Text("Gözlem Kulesi").font(.caption).foregroundStyle(.secondary)
+/// The sidebar's header: the app icon on a soft tile, a wordmark and a quiet spaced subtitle, the version on the
+/// right and a hairline under it (replaces the plain icon + headline, which looked unfinished).
+struct SidebarBrand: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 11) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 30, height: 30)
+                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1.5)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Watchtower")
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.2)
+                    Text("GÖZLEM KULESİ")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 4)
+                Text(UpdateManager.currentVersion)
+                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.primary.opacity(0.07)))
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .help("Watchtower \(UpdateManager.currentVersion) (\(String(UpdateManager.currentBuild)))")
             }
-            Spacer()
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
+            SidebarHairline()
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
+/// A thin line that fades out toward both ends; separates the header and the status from the list.
+struct SidebarHairline: View {
+    var body: some View {
+        LinearGradient(colors: [.clear, Color.primary.opacity(0.12), Color.primary.opacity(0.12), .clear],
+                       startPoint: .leading, endPoint: .trailing)
+            .frame(height: 1)
+            .padding(.horizontal, 12)
     }
 }
 
@@ -310,9 +348,8 @@ struct SidebarStatus: View {
             }
         }
         .padding(12)
-        // Opaque: the list scrolls under this inset, and a see-through background let titles show through the text.
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        // Same colour as the sidebar: it sits under the list (not over it), so nothing shows through.
+        .overlay(alignment: .top) { SidebarHairline() }
     }
 
     var helperColor: Color {
