@@ -419,7 +419,7 @@ struct SectionUpdate {
         case .network, .rules, .installs:
             // The privileged helper (blocking, speed limits, packet log). Installing asks for the Mac password.
             let h = app.helper
-            guard h.status == .outdated || h.status == .installing else { return nil }
+            guard h.status == .outdated || h.status == .installing || h.helperImprovementAvailable else { return nil }
             return SectionUpdate(title: "Yardımcı servis", help: "Yardımcı servisin yeni sürümü var. Güncellemek için tıklayın (Mac şifreniz bir kez sorulur).",
                                  busy: h.status == .installing) { _ = await h.install() }
         case .dpi:
