@@ -74,7 +74,7 @@ struct HelperSettings: View {
                     if h.status == .installing { ProgressView().controlSize(.small) }
                 }
                 if h.helperImprovementAvailable {
-                    Label("İsteğe bağlı bir iyileştirme var (yardımcı servis \(String(h.helperBuild ?? 1)) → \(String(WT.helperBuild))). Gerekmedikçe sormuyoruz: bir sonraki zorunlu güncellemeyle kendiliğinden gelir.",
+                    Label("Yardımcı servisin yeni sürümü var (\(String(h.helperBuild ?? 1)) → \(String(WT.helperBuild))). Kenar çubuğundaki turuncu düğmeyle ya da \"Yeniden Kur / Güncelle\" ile kurabilirsiniz.",
                           systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
                 }
                 if let err = h.installError {

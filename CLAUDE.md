@@ -49,10 +49,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Root daemons are subject to TCC: the helper never writes into user folders; e.g. captures go to its own folder and
   the app copies them.
 
-- `WT.helperBuild` (hello `build`, absent = 1): raise it when helper code changes without a protocol change. A lower build is
-  only an optional, quiet offer (Settings, detective start card); only a lower `helperVersion` is "outdated" (orange sidebar
-  button, required). The user asked not to be asked for the password needlessly; root changes always need it (no
-  password-free self-update, see above). The install script waits for `bootout` to finish and retries `bootstrap`: a busy
+- `WT.helperBuild` (hello `build`, absent = 1): raise it when helper code changes without a protocol change. A lower build shows
+  the same orange sidebar button as an outdated helper (the user wants every update visible, 2026-12-14), but the app keeps
+  working with it; only a lower `helperVersion` is "outdated" (required: features wait for it). Root changes always need
+  the password (no password-free self-update, see above), so bump the helper only when it really changed. The install script waits for `bootout` to finish and retries `bootstrap`: a busy
   old helper made the first install fail with "Input/output error" (2026-12-14).
 - fs_usage shows a write's path only on the `open` (writes go through the descriptor; path-bearing WrData come from
   kernel_task): helper build 2 reports opens for writing as `open_w` / `open_c` (create).
