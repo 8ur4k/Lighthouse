@@ -118,7 +118,7 @@ struct SelfSummaryCard: View {
     var body: some View {
         let sc = app.selfControl
         let total = sc.total
-        let rated = sc.totalRated
+        let rated = sc.rate(total, feature: nil)   // with the explanations: one rating, shown here
         Card {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -310,7 +310,7 @@ struct SelfFeatureList: View {
         let list = sortByLoad
             ? all.sorted { (sc.rated[$0]?.level ?? .none, sc.reading($0).cpu) > (sc.rated[$1]?.level ?? .none, sc.reading($1).cpu) }
             : all
-        VStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Click a feature for its details, charts and what each mode changes.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -405,6 +405,7 @@ struct SelfFeatureCard: View {
         let sc = app.selfControl
         let f = feature
         let h = sc.history[f] ?? SelfHistory()
+        let rated = sc.rate(r, feature: f)   // with the explanations, only for an open card
         Divider().opacity(0.5)
         Text(f.about).font(.callout).fixedSize(horizontal: false, vertical: true)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
@@ -536,7 +537,7 @@ struct SelfProcessList: View {
         let sc = app.selfControl
         let procs = sc.snapshot.processes
         Card(padding: 12) {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 row(header: true, name: String(localized: "Process"), feature: String(localized: "Feature"), pid: "PID",
                     cells: [String(localized: "CPU"), String(localized: "Memory"), String(localized: "GPU"), String(localized: "Network"), String(localized: "Disk"), String(localized: "Energy")],
                     level: nil, symbol: nil, tint: .secondary, root: false)
@@ -545,7 +546,7 @@ struct SelfProcessList: View {
                     Text("Measuring…").font(.callout).foregroundStyle(.secondary).padding(.vertical, 12)
                 }
                 ForEach(procs) { p in
-                    let rated = sc.rate(SelfReading(process: p), feature: p.feature)
+                    let rated = sc.rate(SelfReading(process: p), feature: p.feature, explain: false)
                     row(header: false, name: p.name, feature: p.kind == .app ? String(localized: "All in-app features") : p.feature.title, pid: String(p.pid),
                         cells: p.measured ? [TR.percent(p.cpu), Fmt.memory(p.memory), p.gpu >= 0.1 ? TR.percent(p.gpu) : "—",
                                              p.netIn + p.netOut > 0 ? Fmt.rate(p.netIn + p.netOut) : "—", p.disk > 0 ? Fmt.rate(p.disk) : "—",

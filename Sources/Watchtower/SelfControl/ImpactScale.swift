@@ -77,60 +77,84 @@ enum ImpactScale {
 
     struct Rating: Sendable, Equatable {
         var level: ImpactLevel
+        /// Empty when rated without the explanation (the live pass: texts are made only for what is on screen).
         var reason: String
     }
 
+    /// Collects the explanation only when asked for (`@autoclosure`: no text is built otherwise).
+    struct Why {
+        let on: Bool
+        var text = ""
+        mutating func add(_ s: @autoclosure () -> String) {
+            guard on else { return }
+            text += text.isEmpty ? s() : " " + s()
+        }
+    }
+
     /// `percentOfCore`: 100 = one core fully busy.
-    static func cpu(_ percentOfCore: Double, _ p: MachineProfile) -> Rating {
+    static func cpu(_ percentOfCore: Double, _ p: MachineProfile, explain: Bool = true) -> Rating {
         let share = percentOfCore / Double(p.cores)
         var l = step(share, cpuShare)
-        var why = String(localized: "\(TR.percent(share)) of this Mac's total CPU power (\(p.cores) cores).")
+        var why = Why(on: explain)
+        why.add(String(localized: "\(TR.percent(share)) of this Mac's total CPU power (\(p.cores) cores)."))
         // One feature keeping a core (or more) busy hurts responsiveness and heat whatever the core count.
-        if percentOfCore >= 150 && l < .veryHigh { l = .veryHigh; why += " " + String(localized: "It keeps more than one core busy.") }
-        else if percentOfCore >= 80 && l < .high { l = .high; why += " " + String(localized: "It keeps a whole core busy.") }
+        if percentOfCore >= 150 && l < .veryHigh { l = .veryHigh; why.add(String(localized: "It keeps more than one core busy.")) }
+        else if percentOfCore >= 80 && l < .high { l = .high; why.add(String(localized: "It keeps a whole core busy.")) }
         if let busy = p.cpuBusy, busy >= 85, l >= .low {
-            l = l.raised(1); why += " " + String(localized: "One step more: the Mac is already busy (\(TR.percent(busy))).")
+            l = l.raised(1); why.add(String(localized: "One step more: the Mac is already busy (\(TR.percent(busy)))."))
         }
-        return Rating(level: l, reason: why)
+        return Rating(level: l, reason: why.text)
     }
 
-    static func memory(_ bytes: UInt64, _ p: MachineProfile) -> Rating {
+    static func memory(_ bytes: UInt64, _ p: MachineProfile, explain: Bool = true) -> Rating {
         let share = Double(bytes) / Double(max(1, p.memory)) * 100
         var l = step(share, memShare)
-        var why = String(localized: "\(TR.percent(share)) of this Mac's \(Fmt.memory(p.memory, decimals: 0)) memory.")
-        if p.memoryPressure >= 4, l >= .low { l = l.raised(2); why += " " + String(localized: "Two steps more: memory pressure is critical.") }
-        else if p.memoryPressure >= 2, l >= .low { l = l.raised(1); why += " " + String(localized: "One step more: memory is under pressure.") }
-        return Rating(level: l, reason: why)
+        var why = Why(on: explain)
+        why.add(String(localized: "\(TR.percent(share)) of this Mac's \(Fmt.memory(p.memory, decimals: 0)) memory."))
+        if p.memoryPressure >= 4, l >= .low { l = l.raised(2); why.add(String(localized: "Two steps more: memory pressure is critical.")) }
+        else if p.memoryPressure >= 2, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: memory is under pressure.")) }
+        return Rating(level: l, reason: why.text)
     }
 
-    static func gpu(_ percent: Double) -> Rating {
-        Rating(level: step(percent, gpuShare), reason: String(localized: "Uses the GPU \(TR.percent(percent)) of the time."))
+    static func gpu(_ percent: Double, explain: Bool = true) -> Rating {
+        var why = Why(on: explain)
+        why.add(String(localized: "Uses the GPU \(TR.percent(percent)) of the time."))
+        return Rating(level: step(percent, gpuShare), reason: why.text)
     }
 
-    static func network(down: Double, up: Double, _ p: MachineProfile) -> Rating {
-        if down + up < 1024 { return Rating(level: down + up > 0 ? .veryLow : .none, reason: String(localized: "Less than 1 KB/s.")) }
+    static func network(down: Double, up: Double, _ p: MachineProfile, explain: Bool = true) -> Rating {
+        var why = Why(on: explain)
+        if down + up < 1024 {
+            why.add(String(localized: "Less than 1 KB/s."))
+            return Rating(level: down + up > 0 ? .veryLow : .none, reason: why.text)
+        }
         let ds = down / max(1, p.netDown) * 100, us = up / max(1, p.netUp) * 100
         let share = max(ds, us)
         var l = step(share, netShare)
-        let line = p.netMeasured ? String(localized: "the fastest speed measured on this line") : String(localized: "an assumed modest line (not measured yet)")
-        var why = us > ds
-            ? String(localized: "\(TR.percent(us)) of the upload capacity (\(Fmt.rate(p.netUp)), \(line)).")
-            : String(localized: "\(TR.percent(ds)) of the download capacity (\(Fmt.rate(p.netDown)), \(line)).")
-        if p.lineUse >= 0.7, l >= .low { l = l.raised(1); why += " " + String(localized: "One step more: the line is nearly full.") }
-        return Rating(level: l, reason: why)
+        if explain {
+            let line = p.netMeasured ? String(localized: "the fastest speed measured on this line") : String(localized: "an assumed modest line (not measured yet)")
+            why.add(us > ds
+                ? String(localized: "\(TR.percent(us)) of the upload capacity (\(Fmt.rate(p.netUp)), \(line)).")
+                : String(localized: "\(TR.percent(ds)) of the download capacity (\(Fmt.rate(p.netDown)), \(line))."))
+        }
+        if p.lineUse >= 0.7, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: the line is nearly full.")) }
+        return Rating(level: l, reason: why.text)
     }
 
-    static func disk(_ rate: Double) -> Rating {
-        Rating(level: step(rate, diskRate), reason: String(localized: "Reads and writes \(Fmt.rate(rate)) on the disk."))
+    static func disk(_ rate: Double, explain: Bool = true) -> Rating {
+        var why = Why(on: explain)
+        why.add(String(localized: "Reads and writes \(Fmt.rate(rate)) on the disk."))
+        return Rating(level: step(rate, diskRate), reason: why.text)
     }
 
-    static func energy(_ mw: Double, _ p: MachineProfile) -> Rating {
+    static func energy(_ mw: Double, _ p: MachineProfile, explain: Bool = true) -> Rating {
         // Without a battery energy costs only power and warmth: the steps are twice as wide.
         let v = p.hasBattery ? mw : mw / 2
         var l = step(v, energy)
-        var why = String(localized: "About \(Self.watts(mw)) of power.")
-        if p.onBattery, l >= .low { l = l.raised(1); why += " " + String(localized: "One step more: the Mac runs on battery.") }
-        return Rating(level: l, reason: why)
+        var why = Why(on: explain)
+        why.add(String(localized: "About \(Self.watts(mw)) of power."))
+        if p.onBattery, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: the Mac runs on battery.")) }
+        return Rating(level: l, reason: why.text)
     }
 
     static func watts(_ mw: Double) -> String {

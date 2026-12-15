@@ -154,7 +154,7 @@ struct Sidebar: View {
                 row(.replay, badge: app.replay.needsAttention ? 1 : 0)
             }
             Section("Watchtower") {
-                row(.selfControl, badge: app.selfControl.totalRated.level >= .veryHigh ? 1 : 0)
+                row(.selfControl, badge: app.selfControl.alarm ? 1 : 0)
             }
             if app.ai.isAvailable {
                 Section("Assistant") {
