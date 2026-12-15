@@ -323,6 +323,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   ≤ 2 GB an item / 4 GB a call). Restore never overwrites and only copies what the helper saved itself (ownership kept), so it
   is no arbitrary root write. "Remove Without Leftovers" puts them back (current version first to the Trash / helper delete);
   changed ones only when ticked. Report deleted → copies deleted (helper copies of vanished reports pruned at start).
+  Measured 2026-12-16: the helper's `mount_apfs -s` fails with "Operation not permitted" even as root (most likely the
+  helper lacks Full Disk Access), so no undo copy has been made live yet; the report shows it in `backupNote`.
   New helper commands are additive, so `helperBuild` 3 (not `helperVersion`): the app gates them on build ≥ 3.
 - Following (1.7, `Installs/InstallFollowUp`): a report follows its app for `installFollowDays` (default 7) after it ends —
   one FSEvents stream on a background queue, no root. Counts only what is plainly the app's: writes in items it added
@@ -449,5 +451,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   freed (the duplicate finder reached 14 GB and filled the disk with swap). Use `FileHash` (POSIX read, one buffer).
 - Per-process GPU time: the AGXDeviceUserClient entries are not registered services, so IOServiceGetMatching finds
   none; walk the children of each IOAccelerator (`SystemSampler.gpuTimeByPid`).
+- Never compare a fixed token with `localizedCaseInsensitiveContains` / `localizedLowercase` / `lowercased(with:)`: with
+  the Turkish interface "I" folds to dotless "ı", so "Disk Image" never matched "disk image" and no disk image started an
+  Install Detective recording (found 2026-12-16). Use `range(of:options:.caseInsensitive, locale: nil)`; localized
+  matching is only for what the user types into a search field.
 - Segmented choices use `SegPicker` (UI/Components), not `.pickerStyle(.segmented)`: the system control sizes segments
   to their text and ignores a fixed width, so longer labels ("Highest") overflowed and broke the row's alignment.
