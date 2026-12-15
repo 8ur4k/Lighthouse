@@ -193,8 +193,13 @@ final class InstallDetective {
         guard let session = DASessionCreate(kCFAllocatorDefault),
               let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
               let desc = DADiskCopyDescription(disk) as? [String: Any] else { return false }
-        let model = (desc[kDADiskDescriptionDeviceModelKey as String] as? String) ?? ""
-        return model.localizedCaseInsensitiveContains("disk image")
+        return Self.isDiskImageModel((desc[kDADiskDescriptionDeviceModelKey as String] as? String) ?? "")
+    }
+
+    /// Not a localized comparison: with a Turkish locale "Image" folds to "ımage" (dotless ı) and never matched,
+    /// so disk images started no recording at all while the interface was Turkish.
+    nonisolated static func isDiskImageModel(_ model: String) -> Bool {
+        model.range(of: "disk image", options: .caseInsensitive, locale: nil) != nil
     }
 
     private func appLaunched(bundleID: String?, path: String?, name: String?) {

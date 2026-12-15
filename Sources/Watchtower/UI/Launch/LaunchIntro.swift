@@ -133,7 +133,7 @@ final class LaunchIntro {
         let id = w.identifier?.rawValue ?? ""
         if id == "main" || id.hasPrefix("main-") { return true }
         // SwiftUI's own naming may change: any other ordinary titled window but Settings counts too.
-        return !id.localizedCaseInsensitiveContains("settings") && !id.hasPrefix("wt-")
+        return id.range(of: "settings", options: .caseInsensitive, locale: nil) == nil && !id.hasPrefix("wt-")
     }
 
     private func consider(_ w: NSWindow) {
