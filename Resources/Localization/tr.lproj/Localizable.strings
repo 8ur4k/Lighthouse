@@ -2607,7 +2607,7 @@
 "The “Host:” header is written as “hoSt:”, without a space." = "“Host:” başlığı “hoSt:” olarak, boşluksuz yazılır.";
 "There are important security issues" = "Önemli güvenlik sorunları var";
 "There are no rules for this app." = "Bu uygulama için kural yok.";
-"There is %@ update for %@.\n%@What's new: %@\nYou can install it with the yellow \"Module update\" at the bottom left." = "%2$@ için %1$@ güncelleme var.\n%3$@Yenilikler: %4$@\nSol alttaki sarı \"Modül güncellemesi\" ile kurabilirsiniz.";
+"There is %@ update for %@.\n%@What's new: %@\nYou can install it from the strip at the top of the section." = "%2$@ için %1$@ güncelleme var.\n%3$@Yenilikler: %4$@\nBölümün üstündeki şeritten kurabilirsiniz.";
 "There may be a short slowdown; it temporarily lowers memory pressure." = "Kısa süreli yavaşlama olabilir; bellek baskısını geçici olarak azaltır.";
 "Thermal monitoring" = "Isı izleme";
 "Thermal state" = "Isı durumu";
@@ -3240,3 +3240,14 @@
 "↓ Today" = "↓ Bugün";
 "⌥F10 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor." = "Varsayılan ⌥F10. Basınca tampondaki son dakikalar kaydedilir ve bir bildirim çıkar; bildirime tıklarsanız düzenleyici açılır.";
 "⌫ clears · ⎋ cancels" = "⌫ temizler · ⎋ vazgeçer";
+
+"Not Now" = "Şimdi Değil";
+"Hide this reminder. The update stays available under the version at the top left." = "Bu hatırlatmayı gizle. Güncelleme sol üstte, sürümün altında durmaya devam eder.";
+"Updates you put off. Click to install." = "Ertelediğiniz güncellemeler. Kurmak için tıklayın.";
+"Module updates" = "Modül güncellemeleri";
+"Update Modules" = "Modülleri Güncelle";
+"%@ needs an update" = "%@ güncellenmeli";
+"Update for %@" = "%@ için güncelleme";
+"Installing, this takes a few seconds" = "Kuruluyor, birkaç saniye sürer";
+"Other module updates are installed with it." = "Diğer modül güncellemeleri de birlikte kurulur.";
+"Your Mac password is asked once." = "Mac şifreniz bir kez sorulur.";

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AppKit
 import CryptoKit
+import WatchtowerKit
 
 /// In-app updates. The feed (`appcast.json`) lives next to the release zips; for local releases it is a file URL that
 /// is watched, so a new build published by `scripts/release.sh` appears in the app within a second or two.
@@ -37,6 +38,16 @@ final class UpdateManager {
     var history: [Release] = []
     var lastCheck: Date?
     var justUpdated: Release?
+    /// "Not Now": the build the user put off. The green strip hides; a small mark under the version stays. A newer
+    /// build shows the strip again.
+    private(set) var dismissedBuild = WT.isDemo ? 0 : UserDefaults.standard.integer(forKey: "updateDismissedBuild")
+    var isDismissed: Bool { available.map { $0.build <= dismissedBuild } ?? false }
+    func dismiss() {
+        guard let b = available?.build else { return }
+        dismissedBuild = b
+        if !WT.isDemo { UserDefaults.standard.set(b, forKey: "updateDismissedBuild") }
+    }
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored var onEvent: ((String, String?) -> Void)?
     @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
     @ObservationIgnored private var timer: Timer?
@@ -70,7 +81,20 @@ final class UpdateManager {
         guard auto else { return }
         check()
         watch()
-        timer = Timer.scheduledTimer(withTimeInterval: usesGitHub ? 3 * 3600 : 1800, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        // The feed is one small file: every 10 minutes while open, and again when the Mac wakes or the app comes
+        // to the front (at most once a minute), so a release reaches open copies within minutes.
+        timer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        let soon: (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let l = self.lastCheck, Date().timeIntervalSince(l) < 60 { return }
+                self.check()
+            }
+        }
+        observers = [
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: soon),
+            NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: soon),
+        ]
     }
     @ObservationIgnored private var pendingJustUpdated = false
 

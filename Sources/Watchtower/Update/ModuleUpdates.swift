@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import WatchtowerKit
+import WatchtowerReplayKit
 
 /// Updates of the services ("modules") behind sections: the privileged helper (Network, Rules, Install Detective), the DPI
 /// service and the Replay service. The sidebar only shows which sections have one; the yellow strip at the bottom left
@@ -31,6 +33,15 @@ final class ModuleUpdates {
             }
         }
 
+        /// The bundled build of this module; "Not Now" is remembered per build, so a newer one is offered again.
+        var bundledBuild: String {
+            switch self {
+            case .helper: return "helper:\(WT.helperVersion).\(WT.helperBuild)"
+            case .dpi: return "dpi:\(DPI.version).\(DPI.serviceBuild)"
+            case .replay: return "replay:\(Replay.serviceBuild)"
+            }
+        }
+
         /// What the newest bundled build brings. Update this text whenever `WT.helperBuild`/`helperVersion`,
         /// `DPI.serviceBuild` or `Replay.serviceBuild` is raised.
         var notes: String {
@@ -51,6 +62,16 @@ final class ModuleUpdates {
     private(set) var lastDone: Date?
 
     private var app: AppModel { AppModel.shared }
+
+    /// "Not Now": module builds the user put off. The yellow strip, the in-section strip and the sidebar marks hide;
+    /// a small mark under the version stays. A module with a newer build counts as pending again.
+    private(set) var dismissedBuilds = WT.isDemo ? [] : Set(UserDefaults.standard.stringArray(forKey: "moduleUpdatesDismissed") ?? [])
+    var visiblePending: [Module] { pending.filter { !dismissedBuilds.contains($0.bundledBuild) } }
+    var isDismissed: Bool { !pending.isEmpty && visiblePending.isEmpty }
+    func dismiss() {
+        dismissedBuilds.formUnion(pending.map(\.bundledBuild))
+        if !WT.isDemo { UserDefaults.standard.set(Array(dismissedBuilds), forKey: "moduleUpdatesDismissed") }
+    }
 
     /// Modules with a newer build in this app or too old to work with it. Only installed (or disabled) services count.
     var pending: [Module] {
@@ -73,8 +94,9 @@ final class ModuleUpdates {
         }
     }
 
+    /// The module behind a section that should be shown there (sidebar mark, strip at the top of the section).
     func module(for section: AppSection) -> Module? {
-        pending.first { $0.sections.contains(section) } ?? (running && current?.sections.contains(section) == true ? current : nil)
+        visiblePending.first { $0.sections.contains(section) } ?? (running && current?.sections.contains(section) == true ? current : nil)
     }
 
     var appUpdateBusy: Bool {
