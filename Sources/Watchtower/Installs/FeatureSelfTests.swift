@@ -125,6 +125,12 @@ enum FeatureSelfTests {
               && InstallPaths.normalize("/etc/hosts") == "/private/etc/hosts" && InstallPaths.normalize("/tmp/a") == "/private/tmp/a")
         check(String(localized: "noise is filtered out"), InstallPaths.isNoise(h + "/Library/Caches/com.apple.Safari/x") && InstallPaths.isNoise("/private/var/db/uuidtext/1")
               && !InstallPaths.isNoise("/Applications/Foo.app/x") && !InstallPaths.isNoise(h + "/Library/Application Support/Foo/x"))
+        check(String(localized: "macOS's own folders are never removable"), InstallPaths.isSystemManaged("/Library/SystemExtensions/.staging")
+              && InstallPaths.isSystemManaged("/Library/Receipts/.InstallHistory.FEeCTI") && !InstallPaths.isSystemManaged("/Library/LaunchDaemons/com.foo.plist")
+              && !InstallPaths.isSystemManaged(h + "/.zshrc"))
+        let sysRep = InstallReport(title: "x", trigger: .manual, started: Date(), items: [
+            InstallItem(path: "/Library/SystemExtensions/.staging", category: .systemExtension, status: .created, firstSeen: Date(), lastSeen: Date())])
+        check(String(localized: "a system extension folder is not in the removable list"), sysRep.removableItems.isEmpty)
         check("sensitive location", InstallPaths.isSensitive("/Library/LaunchAgents/x.plist") && !InstallPaths.isSensitive(h + "/Documents/x"))
 
         let btm = """
