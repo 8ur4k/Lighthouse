@@ -160,7 +160,17 @@ final class UpdateManager {
     /// Watches the local test folder, only where it exists (a Mac that builds Watchtower).
     private func watch() {
         let dir = UpdateManager.localDir.path
-        guard FileManager.default.fileExists(atPath: dir) else { return }
+        guard FileManager.default.fileExists(atPath: dir) else {
+            // Not there yet (no test build made on this Mac so far): look again every 30 s, a cheap existence check,
+            // and start watching as soon as the first test build creates it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.watcher == nil else { return }
+                    if FileManager.default.fileExists(atPath: dir) { self.check(); self.watch() } else { self.watch() }
+                }
+            }
+            return
+        }
         let fd = open(dir, O_EVTONLY)
         guard fd >= 0 else { return }
         let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .extend, .attrib], queue: .main)
