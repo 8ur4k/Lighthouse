@@ -360,6 +360,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Replay's modes are presets of resolution/fps/quality, the user's own values kept in `replayBaseline` and restored on
   NORMAL. A new feature or a new periodic job: add it to `SelfFeature` (texts for every mode) and measure its work.
 - Demo: `DemoSelfControl.swift`; `--demo-show selfControl/<features|processes>/<feature,…>` opens and scrolls to cards.
+- The screen must stay light (it measured itself as the heaviest feature in 1.6.5 (71)): ratings for the live pass are
+  made without texts (`explain: false`), explanations only for what is shown; the sidebar reads `alarm`, not the
+  ratings. Sampling runs on every n-th UIBeat (`beat()`), not a timer of its own: with two timers a window held one
+  UI update, then two, and the interface line zigzagged. Measured 2026-12-15 (demo): Self Control 5–6 % vs Overview 0.4 %
+  of a core (the rest is SwiftUI layout of the cards).
+- `LiveLanguage` answers `String(localized:)` from a table read once: the private lookup with an explicit localization
+  list reparses Localizable.strings on every call (1.6.5: over half of the main thread on the Self Control screen).
 
 ## Layout
 - `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix

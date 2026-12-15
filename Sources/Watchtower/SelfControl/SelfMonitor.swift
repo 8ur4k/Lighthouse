@@ -62,10 +62,12 @@ final class SelfMonitor {
     var stack: [[SelfFeature: Double]] = []
     var profile = MachineProfile()
     var lastSample: Date?
+    /// All of Watchtower is "Very much" or worse (the sidebar mark; changes rarely, so the sidebar is not redrawn
+    /// on every measurement).
+    var alarm = false
 
     @ObservationIgnored private let sampler = SelfSampler()
     @ObservationIgnored private let queue = DispatchQueue(label: "wt.self-monitor", qos: .utility)
-    @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var visible = 0
     @ObservationIgnored private var started = false
@@ -134,7 +136,7 @@ final class SelfMonitor {
     // MARK: Sampling
 
     /// The screen is open: measure at the open rate.
-    func screenAppeared() { visible += 1; reschedule(); if lastSample == nil || Date().timeIntervalSince(lastSample!) > 2 { tick() } }
+    func screenAppeared() { visible += 1; reschedule() }
     func screenDisappeared() { visible = max(0, visible - 1); reschedule() }
 
     func start() {
@@ -155,15 +157,26 @@ final class SelfMonitor {
         }
     }
 
+    /// Measures on the window's own beat (every n-th one): a measurement window then always holds the same number of
+    /// window updates. With a timer of its own the windows held one update, then two, and the interface's line
+    /// zigzagged between low and high although the work was even.
     func reschedule() {
-        timer?.invalidate()
-        timer = nil
-        guard started, !WT.isDemo, let iv = interval else { return }
-        let t = Timer(timeInterval: iv, repeats: true) { _ in MainActor.assumeIsolated { AppModel.shared.selfControl.tick() } }
-        t.tolerance = iv * 0.1
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        beatsLeft = 0
+        guard started, !WT.isDemo else { return }
+        if !beatHooked {
+            beatHooked = true
+            UIBeat.shared.repeating { AppModel.shared.selfControl.beat() }
+        }
     }
+
+    private func beat() {
+        guard started, !WT.isDemo, let iv = interval else { return }
+        if beatsLeft > 0 { beatsLeft -= 1; return }
+        beatsLeft = max(1, Int((iv / UIBeat.shared.interval).rounded(.up))) - 1
+        tick()
+    }
+    @ObservationIgnored private var beatsLeft = 0
+    @ObservationIgnored private var beatHooked = false
 
     func tick() {
         guard !busy, !WT.isDemo else { return }
@@ -242,18 +255,19 @@ final class SelfMonitor {
         if p != profile { profile = p }
     }
 
-    func rate(_ r: SelfReading, feature: SelfFeature?) -> SelfRated {
+    /// `explain`: also write why (only for what is on screen; the live pass rates everything without texts).
+    func rate(_ r: SelfReading, feature: SelfFeature?, explain: Bool = true) -> SelfRated {
         let p = profile
         var out = SelfRated()
-        out.ratings[.cpu] = ImpactScale.cpu(r.cpu, p)
-        if let m = r.memory { out.ratings[.memory] = ImpactScale.memory(m, p) }
-        if let g = r.gpu { out.ratings[.gpu] = ImpactScale.gpu(g) }
+        out.ratings[.cpu] = ImpactScale.cpu(r.cpu, p, explain: explain)
+        if let m = r.memory { out.ratings[.memory] = ImpactScale.memory(m, p, explain: explain) }
+        if let g = r.gpu { out.ratings[.gpu] = ImpactScale.gpu(g, explain: explain) }
         // The relay's traffic is other apps' traffic passing through: shown, not counted against it.
         if feature != .dpi, r.netIn + r.netOut > 0 || feature == nil || r.memory != nil {
-            out.ratings[.network] = ImpactScale.network(down: r.netIn, up: r.netOut, p)
+            out.ratings[.network] = ImpactScale.network(down: r.netIn, up: r.netOut, p, explain: explain)
         }
-        if let d = r.disk { out.ratings[.disk] = ImpactScale.disk(d) }
-        if let w = r.power { out.ratings[.energy] = ImpactScale.energy(w, p) }
+        if let d = r.disk { out.ratings[.disk] = ImpactScale.disk(d, explain: explain) }
+        if let w = r.power { out.ratings[.energy] = ImpactScale.energy(w, p, explain: explain) }
         return out
     }
 
@@ -267,12 +281,14 @@ final class SelfMonitor {
         var r: [SelfFeature: SelfRated] = [:]
         for f in SelfFeature.allCases {
             let reading = snap.features[f] ?? SelfReading()
-            let rr = rate(reading, feature: f)
+            let rr = rate(reading, feature: f, explain: false)
             r[f] = rr
             history[f, default: SelfHistory()].push(reading, level: rr.level)
         }
         rated = r
-        totalRated = rate(total, feature: nil)
+        totalRated = rate(total, feature: nil, explain: false)
+        let a = totalRated.level >= .veryHigh
+        if alarm != a { alarm = a }
         totalHistory.push(total, level: totalRated.level)
         stack.append(snap.features.mapValues(\.cpu))
         if stack.count > SelfHistory.length { stack.removeFirst(stack.count - SelfHistory.length) }
