@@ -54,6 +54,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { LaunchIntro.renderFrames(to: URL(fileURLWithPath: args[i + 1])) }
             exit(0)
         }
+        if let i = args.firstIndex(of: "--intro-video"), i + 2 < args.count {   // README animation frames
+            let fps = i + 3 < args.count ? Double(args[i + 3]) ?? 30 : 30
+            MainActor.assumeIsolated {
+                LaunchIntro.renderVideo(to: URL(fileURLWithPath: args[i + 1]), window: URL(fileURLWithPath: args[i + 2]), fps: fps)
+            }
+            exit(0)
+        }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
             let ok = MainActor.assumeIsolated { PacketDecoderSelfTest.run() }
             exit(ok ? 0 : 1)

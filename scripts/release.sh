@@ -77,3 +77,6 @@ ls -1t "$UPD"/Watchtower-*.zip 2>/dev/null | tail -n +6 | while read -r old; do 
 
 echo "✓ Yayınlandı: Watchtower $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
 echo "  Uygulama içindeki güncelleme bandından kurabilirsiniz."
+
+# GitHub'da da bir Release olarak yayınla (gh yoksa yalnızca uyarır)
+"$ROOT/scripts/github-release.sh" "$VERSION" || echo "⚠︎ GitHub Release yayınlanamadı; sonra elle: scripts/github-release.sh $VERSION"
