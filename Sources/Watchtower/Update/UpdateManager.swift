@@ -46,6 +46,10 @@ final class UpdateManager {
     /// build shows the strip again.
     private(set) var dismissedBuild = WT.isDemo ? 0 : UserDefaults.standard.integer(forKey: "updateDismissedBuild")
     var isDismissed: Bool { available.map { $0.build <= dismissedBuild } ?? false }
+    func undismiss() {
+        dismissedBuild = 0
+        if !WT.isDemo { UserDefaults.standard.removeObject(forKey: "updateDismissedBuild") }
+    }
     func dismiss() {
         guard let b = available?.build else { return }
         dismissedBuild = b

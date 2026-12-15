@@ -2,15 +2,24 @@ import SwiftUI
 import AppKit
 import WatchtowerKit
 
+enum SettingsTab: Hashable { case general, modules, ai, updates, data }
+
+/// Which Settings tab to show; the sidebar's gear button sets it before opening the window.
+@MainActor @Observable final class SettingsNav {
+    static let shared = SettingsNav()
+    var tab: SettingsTab = .general
+}
+
 struct SettingsView: View {
     private var app: AppModel { AppModel.shared }
     var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
-            HelperSettings().tabItem { Label("Helper Service", systemImage: "lock.shield") }
-            AISettings().tabItem { Label("AI and MCP", systemImage: "sparkles") }
-            UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.down.circle") }
-            DataSettings().tabItem { Label("Data", systemImage: "externaldrive") }
+        @Bindable var nav = SettingsNav.shared
+        TabView(selection: $nav.tab) {
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsTab.general)
+            ModulesSettings().tabItem { Label("Modules", systemImage: "shippingbox") }.tag(SettingsTab.modules)
+            AISettings().tabItem { Label("AI and MCP", systemImage: "sparkles") }.tag(SettingsTab.ai)
+            UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.down.circle") }.tag(SettingsTab.updates)
+            DataSettings().tabItem { Label("Data", systemImage: "externaldrive") }.tag(SettingsTab.data)
         }
         .frame(width: 640, height: 500)
     }
@@ -58,56 +67,6 @@ struct LanguageSection: View {
                 }
             }
         }
-    }
-}
-
-struct HelperSettings: View {
-    private var app: AppModel { AppModel.shared }
-    @ViewState private var confirmRemove = false
-    var body: some View {
-        let h = app.helper
-        Form {
-            Section {
-                HStack(spacing: 12) {
-                    Image(systemName: h.isConnected ? "checkmark.shield.fill" : "shield.slash").font(.title).foregroundStyle(h.isConnected ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(h.status.title).font(.headline)
-                        Text("The helper service is a small system component that does the jobs needing administrator rights.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section("What does it make possible?") {
-                Label("Per-app internet blocking and speed limits (macOS firewall)", systemImage: "network.badge.shield.half.filled")
-                Label("Which app connects to which site, even behind a VPN (DNS and packet watching)", systemImage: "eye")
-                Label("CPU/memory measurement and management of system processes", systemImage: "cpu")
-                Label("Live file activity and disabling system startup services", systemImage: "doc.text.magnifyingglass")
-            }
-            .font(.callout)
-            Section {
-                HStack {
-                    if h.isInstalled {
-                        Button("Reinstall / Update") { Task { _ = await h.install() } }
-                        Button("Remove…", role: .destructive) { confirmRemove = true }
-                    } else {
-                        Button("Install Helper Service") { Task { _ = await h.install() } }.buttonStyle(.borderedProminent)
-                    }
-                    Spacer()
-                    if h.status == .installing { ProgressView().controlSize(.small) }
-                }
-                if h.helperImprovementAvailable {
-                    Label("A new version of the helper service is available (\(String(h.helperBuild ?? 1)) → \(String(WT.helperBuild))). Install it with the orange button in the sidebar or with \"Reinstall / Update\".",
-                          systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
-                }
-                if let err = h.installError {
-                    Label("The last installation could not be completed: \(err)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                }
-                Text("Because the helper service runs with root rights, changing it always asks for the administrator password. This keeps other programs on the Mac from quietly gaining administrator rights through Watchtower; your password is not passed to Watchtower. It is asked only when the helper service itself changes; most app updates don't ask.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .confirmationDialog("Remove the helper service?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { _ = await h.uninstall() } }
-        } message: { Text("All internet rules and domain blocks stop working.") }
     }
 }
 
@@ -224,6 +183,34 @@ struct UpdateSettings: View {
                     }
                 }
                 Toggle("Check for updates automatically", isOn: $prefs.autoCheckUpdates)
+                Text("Every 10 minutes while Watchtower is open, and when the Mac wakes.").font(.caption).foregroundStyle(.secondary)
+            }
+            let mods = app.modules.pending
+            if !mods.isEmpty {
+                Section("Module updates") {
+                    ForEach(mods) { m in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.title).font(.callout.weight(.semibold))
+                            Text(m.notes).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    HStack {
+                        if app.modules.running { ProgressView().controlSize(.small) }
+                        Spacer()
+                        Button("Update Modules") { app.modules.installAll() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(app.modules.anyBusy || app.modules.appUpdateBusy)
+                    }
+                }
+            }
+            if u.isDismissed || app.modules.isDismissed {
+                Section {
+                    HStack {
+                        Text("You chose Not Now: the sidebar doesn't remind you of these updates.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Remind Me in the Sidebar") { u.undismiss(); app.modules.undismiss() }
+                    }
+                }
             }
             if !u.history.isEmpty {
                 Section("Release notes") {

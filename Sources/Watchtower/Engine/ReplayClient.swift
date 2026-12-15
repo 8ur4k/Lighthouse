@@ -102,6 +102,8 @@ final class ReplayClient {
     var configLoaded = false
     var updateAvailable = false
     var busy = false
+    /// Build reported by the running service (0 = unknown).
+    var installedBuild = 0
     var actionError: String?
     var recordings: [ReplayRecording] = []
     /// Clips being written (edited clips saved in the background, clips the service is saving).
@@ -205,6 +207,7 @@ final class ReplayClient {
                 let hello = try await request(ReplayCmd.hello, timeout: 6)
                 let version = hello["version"]?.intValue ?? 0
                 let build = hello["build"]?.intValue ?? 0
+                installedBuild = build
                 updateAvailable = build < Replay.serviceBuild
                 state = version < Replay.version ? .outdated : .running
                 if let cfg = try? await request(ReplayCmd.getConfig, timeout: 6).decode(ReplayConfig.self) {
