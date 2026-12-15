@@ -11,7 +11,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `scripts/release.sh "<notes>"` → bumps build number (VERSION file = marketing version), builds release,
   zips to `dist/updates/Watchtower-<ver>-<build>.zip`, writes `dist/updates/appcast.json`.
   The running app watches that feed file and shows the update banner instantly ("Update and restart").
-  **When the user asks for a change/update: edit code → run `scripts/release.sh "<English change note>"`.**
+  **When the user asks for a change: edit code → build/check → commit locally (no push, no release). Only when the user
+  says "release" ("release et"): bump VERSION, run `scripts/release.sh "<English notes for every change since the last
+  release>"`, commit, push.**
   For the very first install use `scripts/install.sh` (copies to /Applications and launches).
 - The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
