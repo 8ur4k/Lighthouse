@@ -11,7 +11,18 @@ enum DemoClips {
         "cellauto=size=320x180:rate=30:rule=110:random_fill_ratio=0.3,scale=1280:720:flags=neighbor,format=yuv420p",
     ]
 
-    static func make(_ now: Date) -> [ReplayRecording] {
+    /// Made once per demo run: a language switch fills the screens again and must not render the clips anew
+    /// (ffmpeg waited on the main thread, with new names each time).
+    @MainActor private static var made: [ReplayRecording]?
+
+    @MainActor static func make(_ now: Date) -> [ReplayRecording] {
+        if let made { return made }
+        let out = render(now)
+        made = out
+        return out
+    }
+
+    private static func render(_ now: Date) -> [ReplayRecording] {
         let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first { FileManager.default.isExecutableFile(atPath: $0) }
         let dir = WT.userDataDir.appendingPathComponent("Clips", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
