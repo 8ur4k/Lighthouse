@@ -128,6 +128,8 @@ enum FeatureSelfTests {
         check(String(localized: "macOS's own folders are never removable"), InstallPaths.isSystemManaged("/Library/SystemExtensions/.staging")
               && InstallPaths.isSystemManaged("/Library/Receipts/.InstallHistory.FEeCTI") && !InstallPaths.isSystemManaged("/Library/LaunchDaemons/com.foo.plist")
               && !InstallPaths.isSystemManaged(h + "/.zshrc"))
+        check(String(localized: "disk images are recognized in every interface language"), InstallDetective.isDiskImageModel("Disk Image")
+              && InstallDetective.isDiskImageModel("DISK IMAGE") && !InstallDetective.isDiskImageModel("APPLE SSD AP1024Z"))
         let sysRep = InstallReport(title: "x", trigger: .manual, started: Date(), items: [
             InstallItem(path: "/Library/SystemExtensions/.staging", category: .systemExtension, status: .created, firstSeen: Date(), lastSeen: Date())])
         check(String(localized: "a system extension folder is not in the removable list"), sysRep.removableItems.isEmpty)
