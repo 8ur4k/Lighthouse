@@ -810,7 +810,7 @@ enum TR {
     static func time(_ d: Date) -> String {
         d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(Locale.current))
     }
-    static func percent(_ v: Double) -> String { "%" + String(format: v < 10 ? "%.1f" : "%.0f", v) }
+    static func percent(_ v: Double) -> String { String(localized: "\((v < 10 ? (v * 10).rounded() / 10 : v.rounded()).formatted(.number.precision(.fractionLength(0...1))))%") }
 }
 
 /// The macOS 27 SDK declares `@State` as a macro whose plugin ships only with Xcode. This alias selects the

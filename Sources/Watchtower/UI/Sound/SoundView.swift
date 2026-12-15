@@ -59,13 +59,13 @@ struct SoundView: View {
             VStack(alignment: .leading, spacing: 10) {
                 CardHeader(title: String(localized: "Devices"), symbol: "hifispeaker.2.fill", tint: .blue)
                 HStack {
-                    Text("Output").foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+                    Text("Output").foregroundStyle(.secondary).fixedSize().frame(minWidth: 70, alignment: .leading)
                     Picker("", selection: Binding(get: { m.defaultOutputUID }, set: { m.setDefaultOutput($0) })) {
                         ForEach(m.outputs) { d in Label(d.name, systemImage: d.symbol).tag(d.uid) }
                     }.labelsHidden()
                 }
                 HStack {
-                    Text("Microphone").foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+                    Text("Microphone").foregroundStyle(.secondary).fixedSize().frame(minWidth: 70, alignment: .leading)
                     Picker("", selection: Binding(get: { m.defaultInputUID }, set: { m.setDefaultInput($0) })) {
                         ForEach(m.inputs) { d in Label(d.name, systemImage: d.symbol).tag(d.uid) }
                     }.labelsHidden()

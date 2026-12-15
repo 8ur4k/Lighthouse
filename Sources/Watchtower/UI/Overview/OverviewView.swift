@@ -256,7 +256,7 @@ struct BatteryMini: View {
         HStack(spacing: 4) {
             Image(systemName: percent > 75 ? "battery.100percent" : percent > 50 ? "battery.75percent" : percent > 25 ? "battery.50percent" : "battery.25percent")
                 .foregroundStyle(percent <= 15 ? .red : (percent <= 30 ? .orange : .green))
-            Text("%\(percent)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text("\(percent)%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 }

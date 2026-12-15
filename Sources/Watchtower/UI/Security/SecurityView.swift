@@ -227,7 +227,7 @@ struct LaunchItemRow: View {
                         if !i.arguments.isEmpty { KV(key: String(localized: "Arguments"), value: i.arguments.joined(separator: " "), mono: true) }
                         if let p = i.plistPath { KV(key: String(localized: "Definition file"), value: AIPrivacy.path(p), mono: true) }
                         KV(key: String(localized: "When it runs"), value: [i.runAtLoad ? String(localized: "at startup") : nil, i.keepAlive ? String(localized: "always (restarts when it quits)") : nil, i.interval.map { String(localized: "every \(Fmt.duration(Double($0)))") }].compactMap { $0 }.joined(separator: ", ").ifEmpty(String(localized: "on demand")))
-                        if let c = i.created { KV(key: "Eklenme", value: TR.date(c)) }
+                        if let c = i.created { KV(key: String(localized: "Added"), value: TR.date(c)) }
                         HStack {
                             if let p = i.plistPath { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }.controlSize(.small) }
                             Spacer()

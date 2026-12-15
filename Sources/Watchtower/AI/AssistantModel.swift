@@ -82,6 +82,12 @@ final class AssistantModel {
 
     // MARK: Conversations
 
+    /// Demo mode only (`--demo`): shows made-up conversations.
+    func setDemo(_ list: [Conversation]) {
+        conversations = list
+        currentID = list.first?.id
+    }
+
     func load() {
         guard !loaded else { return }
         loaded = true

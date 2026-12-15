@@ -9,6 +9,9 @@ public struct ReplayRecording: Identifiable, Hashable, Sendable {
     public var date: Date
     public var size: Int64
     public var id: String { url.path }
+    public init(url: URL, name: String, date: Date, size: Int64) {
+        self.url = url; self.name = name; self.date = date; self.size = size
+    }
 }
 
 public enum ReplayLibrary {

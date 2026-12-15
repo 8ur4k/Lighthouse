@@ -20,9 +20,16 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `github.com/8ur4k/watchtower/releases/latest/download/appcast.json` (uploaded by `github-release.sh` to the newest
   release) and downloads the zip from its own tag `v<version>`. Remote installs need the SHA-256 and our leaf signature.
   The first GitHub release must be ≥ 1.5.11 (older builds have no GitHub fallback).
-- README media live in `docs/media` (hero.gif, tour mp4, framed stills, feature GIFs). The hero's opening is rendered by
-  `Watchtower --intro-video <folder> <window.png> [fps]` (real screenshot as the revealed window). Never publish personal
-  data in them: device names (Bluetooth, microphones), Replay thumbnails (faces, calls), file names from the home folder.
+- README media live in `docs/media` and come ONLY from demo mode: `scripts/make-media.sh` (needs `dist/Watchtower.app`,
+  ffmpeg, screen recording permission) runs `Watchtower --demo` next to the installed copy and renders the stills, the
+  captioned tour (`tour.mp4`), `hero.gif` (launch animation via `--intro-video` + tour) and the feature GIFs. Never capture
+  the real app for the repo: 1.5.11's media showed the owner's apps, IPs and devices and had to be purged from history.
+- Demo mode (`Sources/Watchtower/Demo`, `WT.isDemo`): `AppModel.start` fills every model with invented data and starts no
+  monitor, helper, service, agent or AI call; data folder is a throwaway temp folder; `IdentityCache` answers made-up
+  pids; apps are built-in Apple apps (icons), addresses are documentation ranges (192.0.2/198.51.100/203.0.113, 2001:db8).
+  Views that read the system directly need a demo guard (e.g. mixer `viewAppeared`, `bluetoothAuthorized`). Scripts drive
+  it with `Watchtower --demo-show "section/tab|caption"` and find the window with `--window-id <pid>`. A new screen or
+  field shown in the README needs demo data here, never real data.
 - Signing identity: "Watchtower Local Code Signing" in `~/.watchtower-signing/watchtower-signing.keychain-db`
   (password in `~/.watchtower-signing/keychain.pass`; created by `scripts/setup-signing.sh`). The stable leaf
   certificate keeps TCC permissions across updates and lets the helper / agent socket authenticate clients.
@@ -333,7 +340,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   sentences, e.g. `pause ? String(localized: "Pause \(name)?") : String(localized: "Resume \(name)?")`.
 - **Every new or changed text needs its Turkish line** in tr.lproj. `scripts/l10n-check.sh` lists texts without one
   (names such as "DeepSeek" or "PID" may stay).
-- `AppLanguage` (Settings › General › Language): the choice is stored as `appLanguage` and written to `AppleLanguages` for
+- `AppLanguage` (Settings › General › Language): a new install starts in English; a copy set up before 1.6 (Turkish only
+  back then, `onboardingDone` already true) keeps Turkish. The choice is stored as `appLanguage` and written to `AppleLanguages` for
   the app domain and `io.watchtower.replay` in `WatchtowerApp.init`, before any text loads (so it applies in that same
   launch); changing it offers "Restart Now" (relaunch + `launchctl kickstart -k` of the Replay agent).
   `Watchtower --l10n-sample -AppleLanguages '(tr)'` prints the loaded language and a few texts.

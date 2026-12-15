@@ -19,6 +19,8 @@ tr = json.load(open(out + "/tr.json"))
 missing = {}
 for sd in glob.glob(out + "/**/*.stringsdata", recursive=True):
     d = json.load(open(sd))
+    if "/Sources/Watchtower/Demo/" in d["source"]:
+        continue   # demo data (README media) is English only
     for items in d["tables"].values():
         for it in items:
             k = it["key"]

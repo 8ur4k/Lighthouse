@@ -24,7 +24,12 @@ public enum WT {
     public static let hostsEndMarker = "# <<< Watchtower managed block list <<<"
 
     /// Per-user data directory (~/Library/Application Support/Watchtower).
+    /// `--demo`: the app shows made-up data only (README media). Its data lives in a throwaway folder, so nothing the
+    /// user has (rules, activity, usage history, AI key) is read or changed.
+    public static let isDemo = CommandLine.arguments.contains("--demo")
+
     public static var userDataDir: URL {
+        if isDemo { return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Watchtower Demo", isDirectory: true) }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("Watchtower", isDirectory: true)

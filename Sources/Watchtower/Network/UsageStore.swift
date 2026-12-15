@@ -83,6 +83,23 @@ final class UsageStore: @unchecked Sendable {
         if sync { queue.sync(execute: work) } else { queue.async(execute: work) }
     }
 
+    /// Demo mode only: writes made-up history rows (day, hour, app, name, category, in, out) and host rows.
+    func seedDemo(usage: [(String, Int, String, String, String, Int64, Int64)], hosts: [(String, String, String, String, Int64, Int64)]) {
+        queue.sync { [self] in
+            guard let db else { return }
+            db.transaction {
+                for u in usage {
+                    _ = db.run("INSERT OR REPLACE INTO usage(day,hour,app,name,category,bin,bout) VALUES(?,?,?,?,?,?,?)",
+                           [.text(u.0), .int(Int64(u.1)), .text(u.2), .text(u.3), .text(u.4), .int(u.5), .int(u.6)])
+                }
+                for h in hosts {
+                    _ = db.run("INSERT OR REPLACE INTO hosts(day,app,host,category,bin,bout) VALUES(?,?,?,?,?,?)",
+                           [.text(h.0), .text(h.1), .text(h.2), .text(h.3), .int(h.4), .int(h.5)])
+                }
+            }
+        }
+    }
+
     /// Returns true the first time an app is ever seen using the network.
     func markSeen(app: String, name: String, completion: @escaping @Sendable (Bool) -> Void) {
         queue.async { [self] in

@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchtowerKit
 
 struct DevicesView: View {
     private var app: AppModel { AppModel.shared }
@@ -143,7 +144,7 @@ struct BatteryGlyph: View {
                 RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6), lineWidth: 1).frame(width: 30, height: 14)
                 RoundedRectangle(cornerRadius: 2).fill(c).frame(width: max(2, 26 * CGFloat(percent) / 100), height: 10).padding(.leading, 2)
             }
-            Text("%\(percent)").font(.caption.monospacedDigit().weight(.semibold))
+            Text("\(percent)%").font(.caption.monospacedDigit().weight(.semibold))
         }
     }
 }
@@ -408,6 +409,7 @@ struct AudioTab: View {
     }
 
     func cameraCandidates() -> [String] {
+        if WT.isDemo { return ["FaceTime"] }
         let tcc = app.security.tcc.filter { $0.service.lowercased().contains("camera") && $0.allowed }.map(\.client)
         let running = NSWorkspace.shared.runningApplications
         let names = running.filter { r in tcc.contains { $0 == r.bundleIdentifier || $0 == r.executableURL?.path } }.compactMap(\.localizedName)

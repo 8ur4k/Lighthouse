@@ -166,7 +166,7 @@ struct CCTile: View {
     }
 }
 
-func percentText(_ v: Float) -> String { "%" + String(Int((v * 100).rounded())) }
+func percentText(_ v: Float) -> String { String(localized: "\(Int((v * 100).rounded()))%") }
 
 // MARK: - Menu bar panel
 

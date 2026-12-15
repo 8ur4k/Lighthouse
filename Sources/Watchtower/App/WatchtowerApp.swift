@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import WatchtowerKit
 
 @main
 struct WatchtowerApp: App {
@@ -9,6 +10,10 @@ struct WatchtowerApp: App {
     init() {
         // Before any text is loaded: the interface language is read from AppleLanguages.
         AppLanguage.applyPreference()
+        if WT.isDemo {   // a fresh throwaway data folder before any store opens it
+            try? FileManager.default.removeItem(at: WT.userDataDir)
+            try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
+        }
         app = AppModel.shared
     }
 
@@ -56,6 +61,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// fight over the AI socket. A copy that is still quitting (update, install script) gets a few seconds first.
     func applicationWillFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--demo-show"), i + 1 < args.count {   // remote control of a `--demo` copy (scripts/make-media.sh)
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("io.watchtower.demo.show"), object: args[i + 1],
+                                                                         userInfo: nil, deliverImmediately: true)
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--window-id"), i + 1 < args.count, let pid = Int32(args[i + 1]) {   // main window of a process
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+            let w = list.first { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
+            print(w?[kCGWindowNumber as String] as? Int ?? 0)
+            exit(0)
+        }
         if let i = args.firstIndex(of: "--intro-frames"), i + 1 < args.count {
             MainActor.assumeIsolated { LaunchIntro.renderFrames(to: URL(fileURLWithPath: args[i + 1])) }
             exit(0)
@@ -89,6 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
             MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
+            return
+        }
+        if WT.isDemo {   // runs next to the real copy
+            MainActor.assumeIsolated { LaunchIntro.shared.begin() }
             return
         }
         let me = getpid()

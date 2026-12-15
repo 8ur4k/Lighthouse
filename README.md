@@ -1,330 +1,351 @@
 <div align="center">
 
-<img src="Resources/AppIcon-1024.png" width="128" alt="Watchtower simgesi">
+<img src="Resources/AppIcon-1024.png" width="128" alt="Watchtower icon">
 
 # Watchtower
 
-### Mac'iniz için bir gözlem kulesi.
+### A control tower for your Mac.
 
-İnternet, performans, depolama, cihazlar ve güvenlik: hepsi **tek pencerede**, sade bir dille.<br>
-Neyin neden olduğunu gösterir, tek tıkla yönetmenizi sağlar.
+Network, performance, storage, devices and security, all in **one window**, in plain words.<br>
+It shows what is going on and why, and lets you act on it in one click.
 
-[![Son sürüm](https://img.shields.io/github/v/release/8ur4k/watchtower?label=s%C3%BCr%C3%BCm&color=2ec4b6&style=for-the-badge)](https://github.com/8ur4k/watchtower/releases/latest)
-[![İndir](https://img.shields.io/badge/%E2%AC%87%EF%B8%8E%20%C4%B0ndir-macOS%2026%2B-111?style=for-the-badge&logo=apple)](https://github.com/8ur4k/watchtower/releases/latest)
-[![Lisans](https://img.shields.io/badge/lisans-MIT-555?style=for-the-badge)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/8ur4k/watchtower?label=release&color=2ec4b6&style=for-the-badge)](https://github.com/8ur4k/watchtower/releases/latest)
+[![Download](https://img.shields.io/badge/%E2%AC%87%EF%B8%8E%20Download-macOS%2026%2B-111?style=for-the-badge&logo=apple)](https://github.com/8ur4k/watchtower/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-555?style=for-the-badge)](LICENSE)
 
 <br>
+
+<img src="docs/media/hero.gif" width="760" alt="Watchtower's launch animation, then a tour of its screens">
+
+<sub>All pictures on this page show made-up demo data (<code>Watchtower --demo</code>). <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
 
 </div>
 
 ---
 
-## Bir bakışta
+## At a glance
 
 | | | |
 |:---:|:---:|:---:|
-| 🌐 **Ağ**<br><sub>Hangi uygulama, nereye, ne kadar. VPN arkasında bile.</sub> | ⚡ **Performans**<br><sub>İşlemci, bellek, ekran kartı, enerji.</sub> | 💽 **Depolama**<br><sub>Halka harita, akıllı temizlik, kopyalar.</sub> |
-| 📡 **Cihazlar**<br><sub>Bluetooth radarı, AirTag uyarısı, USB, kamera.</sub> | 🎚️ **Ses Mikseri**<br><sub>Her uygulamaya ayrı ses, %300'e kadar.</sub> | 🛡️ **Güvenlik**<br><sub>Puan, açılış öğeleri, uzantılar, izinler.</sub> |
-| 🕵️ **Kurulum Dedektifi**<br><sub>Bir kurulum Mac'e ne bıraktı?</sub> | 🌍 **DPI Bypass**<br><sub>VPN'siz, engelsiz internet.</sub> | 🔴 **Replay Buffer**<br><sub>Ekranın son dakikaları hep hazır.</sub> |
-| 🚦 **Kurallar**<br><sub>Uygulamanın internetini kes, yavaşlat.</sub> | 🤖 **Asistan**<br><sub>Mac'inizle Türkçe konuşun.</sub> | 🔌 **Claude (MCP)**<br><sub>Claude, Watchtower'ı araç olarak kullanır.</sub> |
+| 🌐 **Network**<br><sub>Which app, where, how much. Even behind a VPN.</sub> | ⚡ **Performance**<br><sub>CPU, memory, GPU, energy.</sub> | 💽 **Storage**<br><sub>Ring map, smart cleanup, duplicates.</sub> |
+| 📡 **Devices**<br><sub>Bluetooth radar, AirTag alert, USB, camera.</sub> | 🎚️ **Sound Mixer**<br><sub>A volume for every app, up to 300%.</sub> | 🛡️ **Security**<br><sub>Score, startup items, extensions, permissions.</sub> |
+| 🕵️ **Install Detective**<br><sub>What did an installer leave on your Mac?</sub> | 🌍 **DPI Bypass**<br><sub>Get past DPI blocks without a VPN.</sub> | 🔴 **Replay Buffer**<br><sub>The last minutes of your screen, always ready.</sub> |
+| 🚦 **Rules**<br><sub>Cut or slow down an app's internet.</sub> | 🤖 **Assistant**<br><sub>Ask about your Mac in plain words.</sub> | 🔌 **Claude (MCP)**<br><sub>Claude uses Watchtower as a tool.</sub> |
 
-> **Verileriniz Mac'inizde kalır.** Watchtower hiçbir sunucuya veri göndermez. İsteğe bağlı yapay zeka açıksa
-> yalnızca **adlar ve sayılar** paylaşılır; dosya içerikleri asla. Yapay zeka hiçbir şeyi kendi başına yapamaz:
-> her işlem için Watchtower'ın içinde **sizin onayınız** istenir.
+> **Your data stays on your Mac.** Watchtower sends nothing to any server. If you turn on the optional AI, only
+> **names and numbers** are shared, never file contents. The AI can't do anything on its own: every action asks for
+> **your approval** inside Watchtower.
 
----
-
-## Genel Bakış: Mac'inizin sağlığı tek ekranda
-
-Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. Watchtower bir sorun fark ettiğinde
-(bir uygulama işlemciyi yoruyor, disk doluyor, mikrofon açık) onu size kendisi söyler.
+The interface is in **English** and **Turkish** (Settings › General › Language).
 
 ---
 
-## 🌐 Ağ: interneti kim yiyor?
+## Overview: your Mac's health on one screen
+
+<img src="docs/media/overview.png" alt="Overview screen with a health score, live gauges and smart findings">
+
+A health score, live gauges and **"what needs your attention right now"**. When Watchtower notices something (an app
+wearing out the CPU, the disk filling up, the microphone left on), it tells you itself.
+
+---
+
+## 🌐 Network: who is eating the internet?
 
 <table>
 <tr>
-<td width="50%"></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/media/network-live.gif" alt="Live per-app network usage"></td>
+<td width="50%"><img src="docs/media/network-connections.png" alt="Every connection with its destination and purpose"></td>
 </tr>
 <tr>
-<td><b>Hangi uygulama ne kadar indiriyor, hangi sitelere bağlanıyor:</b> canlı, saniye saniye. VPN açıkken bile gerçek hedefler görünür.</td>
-<td><b>Trafiğin nedeni:</b> Discord'un trafiği sesli sohbet, güncelleme ve medya diye ayrılır. Uygulamanın internetini <b>tek tıkla kesin</b> ya da <b>hızını sınırlayın</b>.</td>
+<td><b>Which app downloads how much and which sites it talks to</b>, live, second by second. With a VPN on, the real destinations still show.</td>
+<td><b>Why the traffic happens:</b> an app's traffic is split into calls, updates, streaming, sync, ads… <b>Cut an app's internet</b> or <b>limit its speed</b> in one click.</td>
 </tr>
 </table>
 
-**Canlı paket izleyici.** Bir uygulamanın paketlerini canlı görün: DNS, TLS (SNI), QUIC ve düz HTTP okunur hale getirilir.
-30 saniyelik `.pcap` kaydı alıp Wireshark'ta açabilirsiniz. Şifreli içerik şifreli kalır; Watchtower bunun aksini iddia etmez.
+**Live packet inspector.** Watch an app's packets live: DNS, TLS (SNI), QUIC and plain HTTP are made readable.
+Save a 30-second `.pcap` and open it in Wireshark. Encrypted content stays encrypted; Watchtower never claims otherwise.
+
+<img src="docs/media/network-history.png" alt="Daily network usage history per app">
 
 ---
 
-## ⚡ Performans
+## ⚡ Performance
 
-İşlemci, bellek, **ekran kartı** ve enerji kullanımı uygulama uygulama. Buradan uygulamaları kapatabilir, duraklatabilir,
-önceliklerini değiştirebilir ya da verimli çekirdeklere alabilirsiniz. Kritik sistem süreçleri hiçbir zaman durdurulmaz.
+<img src="docs/media/performance.png" alt="Per-app CPU, memory, GPU, energy, disk and network">
+
+CPU, memory, **GPU** and energy use, app by app. Quit, pause, change priority or move an app to the efficiency cores
+from here. Critical system processes are never stopped.
 
 ---
 
-## 💽 Depolama: diskinizi haritalayın
+## 💽 Storage: map your disk
 
 <table>
 <tr>
-<td width="50%"></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/media/storage-map.png" alt="Sunburst map of the disk"></td>
+<td width="50%"><img src="docs/media/storage-cleanup.png" alt="Smart cleanup groups with risk levels"></td>
 </tr>
 <tr>
-<td><b>Halka harita.</b> Tüm disk saniyeler içinde taranır. Halkaya tıklayın, klasörün içine girin. Her dosyanın önizlemesi, tarihleri, nereden indirildiği ve hangi uygulamanın oluşturduğu görünür.</td>
-<td><b>Akıllı Temizlik.</b> Önbellekler, kaldırılmış uygulamaların kalıntıları, eski günlükler: neyin <b>güvenle</b> silinebileceği renklerle gösterilir. Silinenler önce <b>Çöp Sepeti'ne</b> gider.</td>
+<td><b>Ring map.</b> The whole disk is scanned in seconds. Click a ring to step into a folder. Every file shows a preview, its dates, where it was downloaded from and which app made it.</td>
+<td><b>Smart Cleanup.</b> Caches, leftovers of removed apps, old logs: colours show what is <b>safe</b> to delete. Deleted items go to the <b>Trash</b> first.</td>
 </tr>
 </table>
 
-Ayrıca: büyük dosyalar, kopya dosyalar, kalıntılarıyla birlikte uygulama kaldırma ve canlı disk etkinliği
-(hangi uygulama şu an diske ne yazıyor).
+Also: large files, duplicate files, removing apps together with their leftovers, and live disk activity
+(which app is writing what to the disk right now).
 
 ---
 
-## 📡 Cihazlar: etrafınızda neler var?
-
-**Bluetooth radarı**, yakındaki telefonları, kulaklıkları, saatleri ve **takip cihazlarını (AirTag vb.)** mesafesiyle gösterir.
-Ayrıca Bluetooth cihazlarının pil düzeyleri, USB ve diskler, ses aygıtları, kamerayı ve mikrofonu şu an kimin kullandığı, ekranlar.
-
----
-
-## 🎚️ Ses Mikseri: her uygulamaya ayrı ses
-
-Her uygulamanın sesini ayrı **kısın, susturun, %300'e kadar yükseltin** ya da başka bir çıkışa (kulaklık / hoparlör) gönderin.
-Menü çubuğunda Denetim Merkezi görünümlü bir panel de var. **Mikrofon önceliği:** mikrofonlarınızı sıraya koyun; biri takılınca
-ya da çıkarılınca Mac doğru mikrofona kendiliğinden geçer.
-
----
-
-## 🛡️ Güvenlik
+## 📡 Devices: what's around you?
 
 <table>
 <tr>
-<td width="50%"></td>
-<td width="50%"></td>
-</tr>
-<tr>
-<td><b>Güvenlik puanı</b> ve macOS korumalarının durumu: SIP, Gatekeeper, FileVault, güvenlik duvarı, XProtect…</td>
-<td><b>Açılışta çalışan her şey</b> risk notuyla. İmzasız, onaysız ya da programı silinmiş öğeler işaretlenir; tek tıkla, <b>geri alınabilir</b> şekilde kapatılır.</td>
+<td width="50%"><img src="docs/media/devices-radar.png" alt="Bluetooth radar with nearby devices"></td>
+<td width="50%"><img src="docs/media/devices-bluetooth.png" alt="Bluetooth devices with battery levels"></td>
 </tr>
 </table>
 
-Tarayıcı ve sistem uzantıları, gizlilik izinleri (kamera, mikrofon, ekran kaydı…), açık portlar, VPN sızıntısı ve şüpheli süreçler.
+The **Bluetooth radar** shows nearby phones, headphones, watches and **trackers (AirTag and others)** with their distance,
+and warns you when one has followed you for a while. Also: Bluetooth battery levels, USB and disks, audio devices, who is
+using the camera and microphone right now, and displays.
 
 ---
 
-## 🕵️ Kurulum Dedektifi: bir kurulum Mac'inize ne bıraktı?
-
-Bir `.dmg` açtığınızda ya da `.pkg` kurduğunuzda Watchtower kendiliğinden kayda başlar. Kurulum bitince elinizde bir rapor olur:
-**ne eklendi, ne değişti, ne silindi**, hangisi dikkat gerektiriyor (yönetici yetkili yardımcılar, arka plan servisleri,
-sistem uzantıları). **Kalıntısız Kaldır** ile hepsi geri alınır; kurulumdan önce var olan hiçbir şeye dokunulmaz.
-
----
-
-## 🌍 DPI Bypass: VPN olmadan engelsiz internet
-
-Bazı internet sağlayıcıları siteleri, bağlantının ilk paketine (TLS ClientHello) bakarak engeller. DPI Bypass bu paketi
-sağlayıcının okuyamayacağı şekilde parçalar ve sahte paketlerle şaşırtır; trafiğiniz **hiçbir sunucuya gitmez**, VPN değildir,
-hızınız düşmez. Güvenli DNS (DoH) içerir. Uygulamadan bağımsız bir servis olarak çalışır, Mac açılır açılmaz devrededir.
-Sorun çıkarsa kendini güvenli moda alır.
-
----
-
-## 🔴 Replay Buffer: o anı kaçırmayın
+## 🎚️ Sound Mixer: a volume for every app
 
 <table>
 <tr>
-<td width="50%"></td>
-<td width="50%"></td>
-</tr>
-<tr>
-<td>Ekranın (ve sesin) <b>son dakikaları</b> hep hazırda tutulur. Bir şey olduğunda <b>⌘0</b>'a basın: o an kaydedilmiş olur. Oyun konsollarındaki "son 15 dakikayı kaydet" gibi, Mac'te.</td>
-<td><b>Gizlilik:</b> seçtiğiniz uygulamalar kayıtta <b>bulanık, pikselli ya da siyah</b> görünür veya hiç görünmez; sesleri de kayda girmez. Yerleşik düzenleyiciyle kesin, sesleri ayırın, efekt ekleyin.</td>
+<td width="50%"><img src="docs/media/sound-live.gif" alt="Per-app volume sliders with live levels"></td>
+<td width="50%"><img src="docs/media/sound-mixer.png" alt="Sound Mixer with outputs and microphone priority"></td>
 </tr>
 </table>
 
----
-
-## 🤖 Asistan ve Claude bağlantısı
-
-"İnternetimi yavaşlatan ne?", "Diskte güvenle silebileceğim en büyük şeyler neler?" diye **Türkçe sorun**. Asistan
-Watchtower'ın verilerine bakıp cevaplar; bir işlem yapması gerekirse (uygulama kapatma, engelleme, silme) önce **onay kartı** gösterir.
-
-Watchtower bir **MCP sunucusu** da içerir: Claude (masaüstü ya da Claude Code) Watchtower'ı araç olarak kullanabilir.
-Claude'un her eylemi yine Watchtower'ın içinde sizin onayınızı bekler.
+**Lower, mute or boost up to 300%** each app's sound, or send it to another output (headphones / speakers). There is also
+a menu bar panel styled like Control Center. **Microphone priority:** put your microphones in order; when one is plugged
+in or removed, the Mac switches to the right one by itself.
 
 ---
 
-## ⬇️ Kurulum
+## 🛡️ Security
 
-1. **[Son sürümü indirin](https://github.com/8ur4k/watchtower/releases/latest)** (`Watchtower-….zip`).
-2. Zip'i açın, **Watchtower.app**'i **Uygulamalar** klasörüne sürükleyin.
-3. İlk açılışta macOS *"geliştirici doğrulanamadı"* diyebilir: Watchtower Apple'a ücretli olarak noter onaylatılmadı.
-   **Sistem Ayarları › Gizlilik ve Güvenlik** bölümünün altındaki **"Yine de Aç"** düğmesine basın. Ya da Terminal'de:
+<table>
+<tr>
+<td width="50%"><img src="docs/media/security.png" alt="Security score and macOS protections"></td>
+<td width="50%"><img src="docs/media/security-startup.png" alt="Startup items with risk notes"></td>
+</tr>
+<tr>
+<td>A <b>security score</b> and the state of macOS protections: SIP, Gatekeeper, FileVault, firewall, XProtect…</td>
+<td><b>Everything that runs at startup</b>, with a risk note. Unsigned, unnotarized or orphaned items are flagged and can be turned off in one click, <b>reversibly</b>.</td>
+</tr>
+</table>
+
+Browser and system extensions, privacy permissions (camera, microphone, screen recording…), open ports, VPN leaks and
+suspicious processes.
+
+---
+
+## 🕵️ Install Detective: what did an installation leave on your Mac?
+
+<img src="docs/media/install-detective.png" alt="Install Detective with recorded installation reports">
+
+When you open a `.dmg` or install a `.pkg`, Watchtower starts recording by itself. When the installation is done you get a
+report: **what was added, changed and deleted**, and what needs attention (privileged helpers, background services,
+system extensions). **Remove Without Leftovers** undoes it all; nothing that existed before the installation is touched.
+
+---
+
+## 🌍 DPI Bypass: open internet without a VPN
+
+<img src="docs/media/dpi-bypass.png" alt="DPI Bypass status with relayed connections and secure DNS">
+
+Some internet providers block sites by reading the first packet of a connection (the TLS ClientHello). DPI Bypass splits
+that packet so the provider can't read it and confuses it with decoy packets. Your traffic **goes to no server**: it is not
+a VPN and doesn't slow you down. Secure DNS (DoH) is included. It runs as a service of its own, independent of the app, and
+is active as soon as the Mac starts. If something goes wrong it switches itself to safe mode.
+
+---
+
+## 🔴 Replay Buffer: never miss the moment
+
+<img src="docs/media/replay-buffer.png" alt="Replay Buffer clips and recording status">
+
+The **last minutes** of your screen (and sound) are always kept ready. When something happens, press **⌥F10** (you can change it) and that
+moment is saved, like "save the last 15 minutes" on a game console, on your Mac.<br>
+**Privacy:** the apps you choose show up **blurred, pixelated or black** in the recording, or not at all, and their sound
+stays out of it. Cut, split sounds and add effects in the built-in editor.
+
+---
+
+## 🤖 Assistant and Claude connection
+
+<img src="docs/media/assistant.png" alt="Assistant answering why the internet is slow">
+
+Ask **"What is slowing down my internet?"** or **"What are the biggest things I can safely delete?"**. The assistant looks
+at Watchtower's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
+
+Watchtower also includes an **MCP server**: Claude (desktop or Claude Code) can use Watchtower as a tool. Every action
+Claude takes still waits for your approval inside Watchtower.
+
+---
+
+## ⬇️ Install
+
+1. **[Download the latest release](https://github.com/8ur4k/watchtower/releases/latest)** (`Watchtower-….zip`).
+2. Unzip it and drag **Watchtower.app** into your **Applications** folder.
+3. On first launch macOS may say *"the developer cannot be verified"*: Watchtower is not notarized by Apple (that is a
+   paid service). Press **Open Anyway** at the bottom of **System Settings › Privacy & Security**. Or in Terminal:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Watchtower.app
    ```
 
-4. Karşılama ekranı gereken izinleri tek tek, ne işe yaradıklarıyla birlikte gösterir. Hepsi isteğe bağlıdır.
+4. The welcome screen walks you through the permissions, one by one, with what each is for. All of them are optional.
 
-**Gereksinim:** macOS 26 (Tahoe) veya üzeri, Apple Silicon.
+Watchtower keeps itself up to date: new versions show up as a banner inside the app (**Update and Restart**).
+
+**Requires:** macOS 26 (Tahoe) or later, Apple Silicon.
 
 <details>
-<summary><b>Hangi izin ne işe yarar?</b></summary>
+<summary><b>What is each permission for?</b></summary>
 
-| İzin | Ne işe yarar |
+| Permission | What it's for |
 |---|---|
-| **Tam Disk Erişimi** | Diskin tamamını haritalamak, gizlilik izinlerini ve güvenlik ayarlarını okumak |
-| **Yardımcı servis (yönetici)** | İnternet engelleme ve hız sınırı, VPN arkasındaki trafiği çözme, canlı disk etkinliği, sistem süreçlerini yönetme. Kurulurken Mac parolanızı bir kez sorar. |
-| **Bildirimler** | Disk dolunca, yeni bir uygulama internete çıkınca ya da şüpheli bir şey olunca haber vermek |
-| **Konum** | Yalnızca bağlı olduğunuz Wi‑Fi ağının adını görmek için (macOS bu adı başka türlü vermez). Konumunuz kullanılmaz. |
-| **Bluetooth** | Yakındaki cihaz radarı ve takip cihazı uyarısı |
-| **Sistem sesi kaydı** | Ses Mikseri (uygulama seslerini ayrı ayarlamak için) |
-| **Ekran kaydı** | Yalnızca Replay Buffer açıksa |
+| **Full Disk Access** | Mapping the whole disk, reading privacy permissions and security settings |
+| **Helper service (administrator)** | Internet blocking and speed limits, seeing traffic behind a VPN, live disk activity, managing system processes. Asks for your Mac password once while installing. |
+| **Notifications** | Telling you when the disk fills up, a new app goes online or something suspicious happens |
+| **Location** | Only to read the name of the Wi‑Fi network you're on (macOS gives it no other way). Your location is not used. |
+| **Bluetooth** | The nearby-device radar and tracker alert |
+| **System audio recording** | Sound Mixer (to set each app's volume separately) |
+| **Screen recording** | Only if Replay Buffer is on |
 
-Bu ekrana daha sonra **Yardım › İzinler ve Kurulum…** menüsünden dönebilirsiniz.
+You can come back to this screen from **Help › Permissions & Setup…**.
 </details>
 
 ---
 
-## 🔒 İlkeler
+## 🔒 Principles
 
-- **Yerel.** Hesap yok, sunucu yok, takip yok.
-- **Önce Çöp Sepeti.** Silme işlemleri varsayılan olarak Çöp Sepeti'ne taşır; kalıcı silme ayrıca onay ister.
-  `/System`, `/usr`, ev klasörünüzün kendisi gibi kritik yerler hiçbir yolla silinemez.
-- **Yapay zeka yalnızca bakar.** Ona yalnızca adlar, boyutlar ve tarihler gider; dosya içerikleri ve paket içerikleri asla.
-  Her eylem sizin onayınızla olur. Anahtar girilmezse hiçbir yapay zeka düğmesi görünmez.
-- **Geri alınabilir.** Kapatılan açılış öğeleri, kurallar, engeller: hepsi tek tıkla geri alınır.
+- **Local.** No account, no server, no tracking.
+- **Trash first.** Deleting moves things to the Trash by default; permanent deletion asks again.
+  Critical places such as `/System`, `/usr` or your home folder itself can't be deleted in any way.
+- **The AI only looks.** It only ever gets names, sizes and dates; never file contents or packet contents.
+  Every action happens with your approval. Without a key, no AI button shows anywhere.
+- **Reversible.** Disabled startup items, rules, blocks: each can be undone in one click.
 
 ---
 
-## 🛠️ Teknik ayrıntılar
+## 🛠️ Technical details
 
-Watchtower, Command Line Tools ile derlenen yerel bir **SwiftUI** uygulamasıdır (~45.000 satır Swift, harici bağımlılık yok).
-Yetki gerektiren işler, her biri ayrı ve sınırlı birer servise ayrılmıştır:
+Watchtower is a native **SwiftUI** app built with the Command Line Tools (~45,000 lines of Swift, no external
+dependencies). Work that needs privileges is split into separate, narrowly scoped services:
 
 ```mermaid
 flowchart LR
-    subgraph User["Kullanıcı oturumu"]
+    subgraph User["User session"]
         APP["Watchtower.app<br/>SwiftUI · @Observable"]
-        REPLAY["Watchtower Replay<br/>launchd ajanı · ScreenCaptureKit"]
-        MCP["watchtower-mcp<br/>stdio ⇄ unix soket köprüsü"]
-        CLAUDE["Claude / MCP istemcisi"]
+        REPLAY["Watchtower Replay<br/>launchd agent · ScreenCaptureKit"]
+        MCP["watchtower-mcp<br/>stdio ⇄ unix socket bridge"]
+        CLAUDE["Claude / MCP client"]
     end
-    subgraph Root["root (launchd daemon)"]
+    subgraph Root["root (launchd daemons)"]
         HELPER["io.watchtower.helper<br/>pf · dummynet · pktap · fs_usage"]
         DPI["io.watchtower.dpi<br/>relay · desync · DoH"]
     end
-    CLAUDE --> MCP -- "agent.sock (onay kartı)" --> APP
-    APP -- "helper.sock<br/>imza doğrulamalı" --> HELPER
+    CLAUDE --> MCP -- "agent.sock (approval card)" --> APP
+    APP -- "helper.sock<br/>signature-checked" --> HELPER
     APP -- "control.sock" --> DPI
     APP -- "control.sock" --> REPLAY
-    HELPER -. "pf anchor 250" .-> NET(("Ağ"))
+    HELPER -. "pf anchor 250" .-> NET(("Network"))
     DPI -. "pf anchor 251 · route-to lo0" .-> NET
 ```
 
 <details>
-<summary><b>Bileşenler</b></summary>
+<summary><b>Components</b></summary>
 
-| Bileşen | Ne yapar |
+| Component | What it does |
 |---|---|
-| `Sources/Watchtower` | Uygulama. `nettop` ile uygulama başına trafik, `libproc`/IOKit ile süreç, GPU ve enerji ölçümü, `getattrlistbulk` ile disk tarayıcı (struct-of-arrays dosya ağacı), CoreBluetooth radarı, Core Audio process tap ile ses mikseri, SQLite kullanım geçmişi, DeepSeek asistanı. |
-| `Sources/WatchtowerHelper` | root yardımcı servis. Uygulama başına engel/sınır: her soketin yerel portuna **pf** kuralı (anchor `com.apple/250.Watchtower`) ve **dummynet** boruları; `/etc/hosts` işaretli bölümü; **pktap** üzerinden elle yazılmış çekirdek BPF süzgeciyle paket yakalama (DNS/SNI/HTTP ile uygulamaya atama); odaklı `fs_usage`. |
-| `Sources/WatchtowerDPI` | Bağımsız root DPI aşma servisi: kullanıcıların 80/443 trafiği pf `rdr` ile yerel relay'e; TCP/TLS kayıt bölme, sıra dışı gönderim, ağa göre TTL'i ölçülmüş sahte ClientHello (ham soket), otomatik yedek yöntem, DoH. Her etkinleştirmede `nobody` kullanıcısıyla yol denetimi; sorun olursa güvenli mod. |
-| `Sources/WatchtowerReplay` | Kullanıcı ajanı. Üç ScreenCaptureKit akışı (görüntü, sansür katmanı, ses), 4 sn'lik mp4 parçalarından oluşan tampon, yeniden kodlamadan birleştirme, gerçek zamanlı gürültü azaltma (vDSP), ayrı süreçte çalışan video düzenleyici. |
-| `Sources/WatchtowerMCP` | Claude gibi MCP istemcileri için stdio ⇄ unix soket köprüsü. |
-| `Sources/WatchtowerKit` | Ortak kod: JSON değerleri, satır tabanlı soket protokolü, nettop ayrıştırıcı, yardımcı protokolü, imza denetimi. |
+| `Sources/Watchtower` | The app. Per-app traffic from `nettop`; process, GPU and energy measurements from `libproc`/IOKit; a disk scanner on `getattrlistbulk` (struct-of-arrays file tree); a CoreBluetooth radar; the sound mixer on Core Audio process taps; SQLite usage history; the DeepSeek assistant. |
+| `Sources/WatchtowerHelper` | The root helper. Per-app blocks and limits: **pf** rules on each socket's local port (anchor `com.apple/250.Watchtower`) and **dummynet** pipes; a marked section in `/etc/hosts`; packet capture through **pktap** with a hand-assembled kernel BPF filter (matched to apps via DNS/SNI/HTTP); focused `fs_usage`. |
+| `Sources/WatchtowerDPI` | An independent root DPI bypass service: users' 80/443 traffic goes to a local relay through pf `rdr`; TCP/TLS record splitting, out-of-order sending, a decoy ClientHello with a TTL measured per network (raw socket), automatic fallback methods, DoH. Each activation checks the path as user `nobody`; on trouble it goes to safe mode. |
+| `Sources/WatchtowerReplay` | A user agent. Three ScreenCaptureKit streams (picture, censor overlay, sound), a buffer of 4-second mp4 pieces, joining without re-encoding, real-time noise reduction (vDSP), a video editor in its own process. |
+| `Sources/WatchtowerMCP` | A stdio ⇄ unix socket bridge for MCP clients such as Claude. |
+| `Sources/WatchtowerKit` | Shared code: JSON values, a line-based socket protocol, the nettop parser, the helper protocol, signature checks. |
+| `Sources/Watchtower/Demo` | Made-up data for every screen (`Watchtower --demo`); `scripts/make-media.sh` renders this page's pictures from it. |
 
 </details>
 
 <details>
-<summary><b>Güvenlik modeli</b></summary>
+<summary><b>Security model</b></summary>
 
-- Yardımcı servis yalnızca **aynı sertifikayla imzalı** Watchtower'dan (`io.watchtower.app`) komut kabul eder.
-- Yardımcı servis **hiçbir zaman** rastgele root kod çalıştırmaz, rastgele yere yazmaz/silmez: silme yalnızca bilinen kalıntı
-  konumlarında ve sembolik bağlantıya karşı güvenli denetimle yapılır; kritik sistem süreçlerine sinyal gönderilmez.
-- Yardımcı servis güncellemesi her zaman Mac parolası ister (parolasız kendini güncelleme bilerek kaldırıldı). Kurulum betiği
-  kopyalanan ikiliyi root olarak `codesign -R` ile yeniden doğrular.
-- Yapay zeka eylemleri (DeepSeek ya da MCP) her zaman uygulama içi onay kartından geçer.
+- The helper only accepts commands from a Watchtower (`io.watchtower.app`) **signed with the same certificate**.
+- The helper **never** runs arbitrary code as root or writes/deletes arbitrary places: deleting is limited to known
+  leftover locations with a symlink-safe check, and critical system processes are never signalled.
+- Updating the helper always asks for the Mac password (password-free self-update was removed on purpose). The install
+  script re-verifies the copied binary as root with `codesign -R`.
+- AI actions (DeepSeek or MCP) always go through an in-app approval card.
 
 </details>
 
 <details>
-<summary><b>Kaynaktan derleme</b></summary>
+<summary><b>Building from source</b></summary>
 
-Xcode gerekmez; Command Line Tools yeter.
+No Xcode needed; the Command Line Tools are enough.
 
 ```bash
 git clone https://github.com/8ur4k/watchtower.git && cd watchtower
-scripts/setup-signing.sh      # bir kez: yerel imza sertifikası oluşturur
-scripts/install.sh            # derler, imzalar, /Applications'a kurar ve açar
+scripts/setup-signing.sh      # once: creates a local signing certificate
+scripts/install.sh            # builds, signs, installs to /Applications and opens it
 ```
 
-- Derleme: `swift build --build-system native` (varsayılan derleme sistemi bu kurulumda çalışmaz).
-- `scripts/build.sh [release|debug]` → `dist/Watchtower.app` (uygulama, yardımcı servis, DPI servisi, Replay, MCP köprüsü).
-- `scripts/release.sh "not"` → sürüm numarasını artırır, derler, zip'ler, uygulama içi güncelleme akışını yazar ve
-  GitHub'da bir **Release** yayınlar.
-- Kendi kendine testler (root gerekmez): `WatchtowerHelper --selftest`, `WatchtowerDPI --selftest`,
+- Build: `swift build --build-system native` (the default build system doesn't work on this setup).
+- `scripts/build.sh [release|debug]` → `dist/Watchtower.app` (app, helper, DPI service, Replay, MCP bridge).
+- `scripts/release.sh "note"` → bumps the build number, builds, zips, writes the in-app update feed and publishes a
+  **GitHub Release**.
+- Self-tests (no root needed): `WatchtowerHelper --selftest`, `WatchtowerDPI --selftest`,
   `WatchtowerReplay --selftest`, `Watchtower --packet-selftest`.
-- Ayrıntılı mimari notlar: [`CLAUDE.md`](CLAUDE.md).
+- Translations: English is in the code; Turkish lives in `Resources/Localization/tr.lproj`. `scripts/l10n-check.sh`
+  lists texts that have no Turkish line yet.
+- Detailed architecture notes: [`CLAUDE.md`](CLAUDE.md).
 
 </details>
 
 <details>
-<summary><b>Claude'a bağlama (MCP)</b></summary>
+<summary><b>Connecting Claude (MCP)</b></summary>
 
-**Ayarlar › Yapay Zeka ve MCP** bölümündeki **MCP bağlantısına izin ver** varsayılan olarak açıktır. Claude Code için:
+**Allow MCP connections** under **Settings › AI and MCP** is on by default. For Claude Code:
 
 ```bash
 claude mcp add --scope user watchtower -- "/Applications/Watchtower.app/Contents/Helpers/watchtower-mcp"
 ```
 
-Claude masaüstü uygulaması için Ayarlar'daki **Claude Masaüstüne Ekle…** düğmesini kullanın.
-Okuma araçları (sistem özeti, bağlantılar, depolama, güvenlik…) onay gerektirmez; eylem araçları (kapatma, engelleme,
-Çöp Sepeti'ne taşıma…) her seferinde Watchtower içinde onay ister.
+For the Claude desktop app, use the **Add to Claude Desktop…** button in Settings.
+Read tools (system overview, connections, storage, security…) need no approval; action tools (quit, block, move to
+Trash…) ask for approval inside Watchtower every time.
 
-**DeepSeek asistanı:** API anahtarınızı `~/Library/Application Support/Watchtower/deepseek-api-key.txt` dosyasına yapıştırın
-(Ayarlar › Yapay Zeka ve MCP › **Dosyayı Aç**). Anahtar yoksa hiçbir yapay zeka düğmesi gösterilmez.
+**DeepSeek assistant:** paste your API key into `~/Library/Application Support/Watchtower/deepseek-api-key.txt`
+(Settings › AI and MCP › **Open File**). Without a key, no AI button is shown.
 
 </details>
 
 <details>
-<summary><b>Dosyalar nerede?</b></summary>
+<summary><b>Where are the files?</b></summary>
 
-| Yer | İçerik |
+| Place | Contents |
 |---|---|
-| `~/Library/Application Support/Watchtower/` | Ayarlar, kurallar, kullanım geçmişi, yapay zeka anahtarı, MCP soketi |
-| `~/Downloads/Watchtower Kayıtları/` | Paket kayıtları (.pcap, Wireshark ile açılır) |
-| `~/Movies/Watchtower Replay/` | Replay Buffer kayıtları |
-| `/Library/PrivilegedHelperTools/` | Yardımcı servis ve DPI servisi |
-| `/Library/Logs/Watchtower/` | Servis günlükleri |
-| `/etc/hosts` (işaretli bölüm) | Engellenen alan adları |
+| `~/Library/Application Support/Watchtower/` | Settings, rules, usage history, AI key, MCP socket |
+| `~/Downloads/Watchtower Captures/` | Packet captures (.pcap, open with Wireshark) |
+| `~/Movies/Watchtower Replay/` | Replay Buffer clips |
+| `/Library/PrivilegedHelperTools/` | The helper and the DPI service |
+| `/Library/Logs/Watchtower/` | Service logs |
+| `/etc/hosts` (marked section) | Blocked domains |
 
-Yardımcı servisi **Ayarlar › Yardımcı Servis › Kaldır…** ile kaldırınca tüm güvenlik duvarı kuralları ve alan adı engelleri de temizlenir.
+Removing the helper with **Settings › Helper Service › Remove…** also clears every firewall rule and domain block.
 
 </details>
 
 ---
 
-<details>
-<summary>🇬🇧 <b>In English</b></summary>
-
-**Watchtower** is a native macOS 26+ "control tower" for your Mac (UI in Turkish): per-app network usage that sees through
-VPNs, one-click per-app blocking and speed limits (pf + dummynet), a live packet inspector (DNS/TLS/QUIC, pcap export),
-CPU/GPU/memory/energy per app, a sunburst disk map with smart cleanup, a Bluetooth radar with tracker alerts, a per-app
-volume mixer (Core Audio process taps), a security score with startup-item auditing, an install detective that records what
-an installer added and can cleanly undo it, a VPN-free DPI bypass daemon, and a replay buffer that keeps the last minutes of
-your screen with per-app censoring. An optional AI assistant (DeepSeek) and an MCP server let Claude use Watchtower as a tool;
-every action requires your approval inside the app, and only metadata (names, sizes, dates) is ever shared.
-Everything runs locally. MIT licensed.
-
-</details>
-
 <div align="center">
 <br>
-<sub>Watchtower · Mac'iniz için bir gözlem kulesi · <a href="LICENSE">MIT</a></sub>
+<sub>Watchtower · A control tower for your Mac · <a href="LICENSE">MIT</a></sub>
 </div>

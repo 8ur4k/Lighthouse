@@ -717,7 +717,7 @@ private struct ReplayAudioCard: View {
                 RRow(title: String(localized: "Noise reduction strength"), detail: String(localized: "0%: off · 100%: strongest (the voice may sound a bit metallic)")) {
                     HStack {
                         Slider(value: Binding(get: { c.isolationPercent }, set: { v in r.update { $0.isolationPercent = v } }), in: 0...100, step: 5).frame(width: 200)
-                        Text("%\(String(Int(c.isolationPercent)))").font(.caption.monospacedDigit()).frame(width: 40, alignment: .trailing)
+                        Text("\(Int(c.isolationPercent))%").font(.caption.monospacedDigit()).frame(width: 40, alignment: .trailing)
                     }
                 }
                 RRow(title: String(localized: "Noise gate threshold"), detail: String(localized: "Sounds below this level are muted. If your voice gets cut, lower the threshold.")) {
