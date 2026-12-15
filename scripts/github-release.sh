@@ -55,4 +55,7 @@ else
   if git branch -r --contains HEAD 2>/dev/null | grep -q .; then TARGET=(--target "$(git rev-parse HEAD)"); fi
   gh release create "$TAG" "$ASSET" --title "Watchtower $VERSION" --notes-file "$NOTES_FILE" --latest ${TARGET[@]+"${TARGET[@]}"}
 fi
+# The feed rides along on the newest release: installed copies read releases/latest/download/appcast.json.
+LATEST="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["latest"]["version"])' "$FEED")"
+if [ "$LATEST" = "$VERSION" ]; then gh release upload "$TAG" "$FEED" --clobber; fi
 echo "✓ GitHub Release: $(gh release view "$TAG" --json url -q .url)"
