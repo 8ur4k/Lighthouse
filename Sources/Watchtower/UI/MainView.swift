@@ -69,6 +69,8 @@ struct Sidebar: View {
     private var app: AppModel { AppModel.shared }
     /// Where "Back to menu" goes back to from the assistant.
     @ViewState private var previous: AppSection = .overview
+    /// The list continues below what is visible: its bottom fades out and a soft shadow falls on the status line.
+    @ViewState private var moreBelow = false
 
     var body: some View {
         let inChat = app.section == .assistant && app.ai.isAvailable
@@ -85,6 +87,20 @@ struct Sidebar: View {
                 }
             }
             .scrollEdgeEffectHidden(true, for: .vertical)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 40)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.clear, .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 12)
+                    .opacity(moreBelow ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+            .animation(.easeOut(duration: 0.2), value: moreBelow)
             .clipped()
             .animation(.smooth(duration: 0.35), value: inChat)
             SidebarStatus()
@@ -107,6 +123,7 @@ struct Sidebar: View {
             Section("Chats") { ConversationList() }
         }
         .listStyle(.sidebar)
+        .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
     }
 
     private var menuList: some View {
@@ -141,6 +158,12 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
+    }
+
+    /// More than a couple of points of the list are below the visible part.
+    nonisolated static func continues(_ g: ScrollGeometry) -> Bool {
+        g.contentSize.height - (g.contentOffset.y + g.containerSize.height) > 2
     }
 
     private func row(_ s: AppSection, badge: Int = 0) -> some View {
@@ -565,6 +588,7 @@ struct NotNowButton: View {
                 .background(Capsule().fill(Color.primary.opacity(hover ? 0.12 : 0.06)))
         }
         .buttonStyle(.plain)
+        .pointerStyle(.link)
         .onHover { hover = $0 }
         .padding(.trailing, 6).padding(.bottom, 6).padding(.top, -4)
         .help("Hide this reminder. The update stays available under the version at the top left.")
@@ -589,6 +613,7 @@ struct LaterUpdatesMark: View {
                 .foregroundStyle(hover ? .primary : .secondary)
             }
             .buttonStyle(.plain)
+            .pointerStyle(.link)
             .onHover { hover = $0 }
             .help("Updates you put off. Click to install.")
             .popover(isPresented: $open, arrowEdge: .bottom) {
