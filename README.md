@@ -15,10 +15,6 @@ Neyin neden olduğunu gösterir, tek tıkla yönetmenizi sağlar.
 
 <br>
 
-<img src="docs/media/hero.gif" width="100%" alt="Watchtower tanıtımı: açılış animasyonu ve özellik turu">
-
-<sub>▶ Videoyu yüksek kalitede izleyin: <a href="docs/media/watchtower-tour.mp4">watchtower-tour.mp4</a></sub>
-
 </div>
 
 ---
@@ -40,8 +36,6 @@ Neyin neden olduğunu gösterir, tek tıkla yönetmenizi sağlar.
 
 ## Genel Bakış: Mac'inizin sağlığı tek ekranda
 
-<img src="docs/media/overview-live.gif" width="100%" alt="Canlı genel bakış ekranı">
-
 Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. Watchtower bir sorun fark ettiğinde
 (bir uygulama işlemciyi yoruyor, disk doluyor, mikrofon açık) onu size kendisi söyler.
 
@@ -51,8 +45,8 @@ Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/network.png" alt="Ağ ekranı"></td>
-<td width="50%"><img src="docs/media/network-app.png" alt="Uygulama trafik ayrıntısı"></td>
+<td width="50%"></td>
+<td width="50%"></td>
 </tr>
 <tr>
 <td><b>Hangi uygulama ne kadar indiriyor, hangi sitelere bağlanıyor:</b> canlı, saniye saniye. VPN açıkken bile gerçek hedefler görünür.</td>
@@ -60,16 +54,12 @@ Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. 
 </tr>
 </table>
 
-<img src="docs/media/packets.gif" width="100%" alt="Canlı paket izleyici">
-
 **Canlı paket izleyici.** Bir uygulamanın paketlerini canlı görün: DNS, TLS (SNI), QUIC ve düz HTTP okunur hale getirilir.
 30 saniyelik `.pcap` kaydı alıp Wireshark'ta açabilirsiniz. Şifreli içerik şifreli kalır; Watchtower bunun aksini iddia etmez.
 
 ---
 
 ## ⚡ Performans
-
-<img src="docs/media/performance.png" width="100%" alt="Performans ekranı">
 
 İşlemci, bellek, **ekran kartı** ve enerji kullanımı uygulama uygulama. Buradan uygulamaları kapatabilir, duraklatabilir,
 önceliklerini değiştirebilir ya da verimli çekirdeklere alabilirsiniz. Kritik sistem süreçleri hiçbir zaman durdurulmaz.
@@ -80,8 +70,8 @@ Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/storage-scan.gif" alt="Disk tarama ve halka harita"></td>
-<td width="50%"><img src="docs/media/cleanup.png" alt="Akıllı temizlik"></td>
+<td width="50%"></td>
+<td width="50%"></td>
 </tr>
 <tr>
 <td><b>Halka harita.</b> Tüm disk saniyeler içinde taranır. Halkaya tıklayın, klasörün içine girin. Her dosyanın önizlemesi, tarihleri, nereden indirildiği ve hangi uygulamanın oluşturduğu görünür.</td>
@@ -92,13 +82,9 @@ Sağlık puanı, canlı göstergeler ve **"şu an dikkat etmeniz gerekenler"**. 
 Ayrıca: büyük dosyalar, kopya dosyalar, kalıntılarıyla birlikte uygulama kaldırma ve canlı disk etkinliği
 (hangi uygulama şu an diske ne yazıyor).
 
-<img src="docs/media/storage.png" width="100%" alt="Depolama haritası">
-
 ---
 
 ## 📡 Cihazlar: etrafınızda neler var?
-
-<img src="docs/media/radar.gif" width="100%" alt="Bluetooth radarı">
 
 **Bluetooth radarı**, yakındaki telefonları, kulaklıkları, saatleri ve **takip cihazlarını (AirTag vb.)** mesafesiyle gösterir.
 Ayrıca Bluetooth cihazlarının pil düzeyleri, USB ve diskler, ses aygıtları, kamerayı ve mikrofonu şu an kimin kullandığı, ekranlar.
@@ -106,8 +92,6 @@ Ayrıca Bluetooth cihazlarının pil düzeyleri, USB ve diskler, ses aygıtları
 ---
 
 ## 🎚️ Ses Mikseri: her uygulamaya ayrı ses
-
-<img src="docs/media/mixer.png" width="100%" alt="Ses Mikseri">
 
 Her uygulamanın sesini ayrı **kısın, susturun, %300'e kadar yükseltin** ya da başka bir çıkışa (kulaklık / hoparlör) gönderin.
 Menü çubuğunda Denetim Merkezi görünümlü bir panel de var. **Mikrofon önceliği:** mikrofonlarınızı sıraya koyun; biri takılınca
@@ -119,8 +103,8 @@ ya da çıkarılınca Mac doğru mikrofona kendiliğinden geçer.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/security.png" alt="Güvenlik durumu"></td>
-<td width="50%"><img src="docs/media/startup.png" alt="Başlangıç öğeleri"></td>
+<td width="50%"></td>
+<td width="50%"></td>
 </tr>
 <tr>
 <td><b>Güvenlik puanı</b> ve macOS korumalarının durumu: SIP, Gatekeeper, FileVault, güvenlik duvarı, XProtect…</td>
@@ -134,8 +118,6 @@ Tarayıcı ve sistem uzantıları, gizlilik izinleri (kamera, mikrofon, ekran ka
 
 ## 🕵️ Kurulum Dedektifi: bir kurulum Mac'inize ne bıraktı?
 
-<img src="docs/media/installs.png" width="100%" alt="Kurulum Dedektifi raporu">
-
 Bir `.dmg` açtığınızda ya da `.pkg` kurduğunuzda Watchtower kendiliğinden kayda başlar. Kurulum bitince elinizde bir rapor olur:
 **ne eklendi, ne değişti, ne silindi**, hangisi dikkat gerektiriyor (yönetici yetkili yardımcılar, arka plan servisleri,
 sistem uzantıları). **Kalıntısız Kaldır** ile hepsi geri alınır; kurulumdan önce var olan hiçbir şeye dokunulmaz.
@@ -143,8 +125,6 @@ sistem uzantıları). **Kalıntısız Kaldır** ile hepsi geri alınır; kurulum
 ---
 
 ## 🌍 DPI Bypass: VPN olmadan engelsiz internet
-
-<img src="docs/media/dpi.png" width="100%" alt="DPI Bypass">
 
 Bazı internet sağlayıcıları siteleri, bağlantının ilk paketine (TLS ClientHello) bakarak engeller. DPI Bypass bu paketi
 sağlayıcının okuyamayacağı şekilde parçalar ve sahte paketlerle şaşırtır; trafiğiniz **hiçbir sunucuya gitmez**, VPN değildir,
@@ -157,8 +137,8 @@ Sorun çıkarsa kendini güvenli moda alır.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/replay.png" alt="Replay Buffer ayarları"></td>
-<td width="50%"><img src="docs/media/replay-censor.png" alt="Uygulama sansürü"></td>
+<td width="50%"></td>
+<td width="50%"></td>
 </tr>
 <tr>
 <td>Ekranın (ve sesin) <b>son dakikaları</b> hep hazırda tutulur. Bir şey olduğunda <b>⌘0</b>'a basın: o an kaydedilmiş olur. Oyun konsollarındaki "son 15 dakikayı kaydet" gibi, Mac'te.</td>
@@ -169,8 +149,6 @@ Sorun çıkarsa kendini güvenli moda alır.
 ---
 
 ## 🤖 Asistan ve Claude bağlantısı
-
-<img src="docs/media/assistant.png" width="100%" alt="Asistan">
 
 "İnternetimi yavaşlatan ne?", "Diskte güvenle silebileceğim en büyük şeyler neler?" diye **Türkçe sorun**. Asistan
 Watchtower'ın verilerine bakıp cevaplar; bir işlem yapması gerekirse (uygulama kapatma, engelleme, silme) önce **onay kartı** gösterir.
