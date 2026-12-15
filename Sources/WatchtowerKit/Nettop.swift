@@ -146,7 +146,7 @@ public final class NettopRunner: @unchecked Sendable {
     private var pending = Data()
     private let queue = DispatchQueue(label: "wt.nettop")
     private var running = false
-    private let intervalSeconds: Int
+    private var intervalSeconds: Int
 
     public var onSample: ((NettopSample) -> Void)?
     public var onError: ((String) -> Void)?
@@ -161,6 +161,16 @@ public final class NettopRunner: @unchecked Sendable {
             guard let self, !self.running else { return }
             self.running = true
             self.launch()
+        }
+    }
+
+    /// Seconds between nettop's reports; a running nettop is restarted with the new value.
+    public func setInterval(_ seconds: Int) {
+        queue.async { [weak self] in
+            guard let self, self.intervalSeconds != max(1, seconds) else { return }
+            self.intervalSeconds = max(1, seconds)
+            // The termination handler starts it again (with the new interval) while running.
+            self.process?.terminate()
         }
     }
 
@@ -189,7 +199,7 @@ public final class NettopRunner: @unchecked Sendable {
             let d = h.availableData
             guard let self else { return }
             if d.isEmpty { h.readabilityHandler = nil; return }
-            self.queue.async { self.consume(d) }
+            self.queue.async { SelfMeter.measure("network") { self.consume(d) } }
         }
         p.terminationHandler = { [weak self] _ in
             guard let self else { return }

@@ -101,6 +101,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
+        if args.contains("--self-selftest") {   // Self Control: own processes, CPU split, rating scale; no permissions
+            let ok = MainActor.assumeIsolated { SelfControlSelfTest.run() }
+            exit(ok ? 0 : 1)
+        }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
             let ok = MainActor.assumeIsolated { PacketDecoderSelfTest.run() }
             exit(ok ? 0 : 1)

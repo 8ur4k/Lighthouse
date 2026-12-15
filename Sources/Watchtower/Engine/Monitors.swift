@@ -25,6 +25,9 @@ final class SystemMonitor {
     @ObservationIgnored private let queue = DispatchQueue(label: "wt.system-sampler", qos: .utility)
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let maxPoints = 300
+    /// Seconds between samples (Self Control mode; 1 = normal).
+    @ObservationIgnored private(set) var interval: TimeInterval = 1
+    private(set) var isRunning = false
 
     init() {
         chipName = sampler.chipName
@@ -32,16 +35,36 @@ final class SystemMonitor {
     }
 
     func start() {
+        guard !isRunning else { return }
+        isRunning = true
         tick()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        schedule()
+    }
+
+    func stop() {
+        isRunning = false
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func setInterval(_ s: TimeInterval) {
+        guard s != interval else { return }
+        interval = s
+        if isRunning { schedule() }
+    }
+
+    private func schedule() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        timer?.tolerance = interval * 0.1
     }
 
     private func tick() {
         let sampler = self.sampler
         queue.async { [weak self] in
-            let s = sampler.sample()
+            let s = SelfMeter.measure("system") { sampler.sample() }
             DispatchQueue.main.async { UIBeat.shared.post { self?.apply(s) } }
         }
     }
@@ -95,7 +118,8 @@ final class ProcessMonitor {
     var threadCount = 0
     var groupHistory: [String: [Double]] = [:]
     var groupMemHistory: [String: [Double]] = [:]
-    var interval: TimeInterval = 2
+    private(set) var interval: TimeInterval = 2
+    private(set) var isRunning = false
 
     @ObservationIgnored private let sampler = ProcessSampler()
     @ObservationIgnored private let queue = DispatchQueue(label: "wt.process-sampler", qos: .utility)
@@ -106,13 +130,34 @@ final class ProcessMonitor {
     @ObservationIgnored var onSample: (([ProcStat], [AppGroup]) -> Void)?
 
     func start() {
+        guard !isRunning else { return }
+        isRunning = true
         Task { await tick() }
+        schedule()
+    }
+
+    func stop() {
+        isRunning = false
+        timer?.invalidate()
+        timer = nil
+    }
+
+    /// Seconds between passes (Self Control mode; 2 = normal).
+    func setInterval(_ s: TimeInterval) {
+        guard s != interval else { return }
+        interval = s
+        if isRunning { schedule() }
+    }
+
+    private func schedule() {
+        timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.busy else { return }
                 Task { await self.tick() }
             }
         }
+        timer?.tolerance = interval * 0.1
     }
 
     func tick() async {
@@ -121,7 +166,7 @@ final class ProcessMonitor {
         let sampler = self.sampler
         let queue = self.queue
         let raw: ProcessSampler.RawPass = await withCheckedContinuation { c in
-            queue.async { c.resume(returning: sampler.collect()) }
+            queue.async { c.resume(returning: SelfMeter.measure("processes") { sampler.collect() }) }
         }
         var helperCounters: [Int32: ProcCounters]?
         if let helper, helper.isConnected, !raw.restricted.isEmpty {
@@ -129,7 +174,7 @@ final class ProcessMonitor {
         }
         let hc = helperCounters
         var stats: [ProcStat] = await withCheckedContinuation { c in
-            queue.async { c.resume(returning: sampler.compute(raw, helperCounters: hc)) }
+            queue.async { c.resume(returning: SelfMeter.measure("processes") { sampler.compute(raw, helperCounters: hc) }) }
         }
         for i in stats.indices {
             if let r = netRates[stats[i].pid] { stats[i].netInRate = r.0; stats[i].netOutRate = r.1 }

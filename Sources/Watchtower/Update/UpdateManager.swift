@@ -110,8 +110,18 @@ final class UpdateManager {
         if last > 0 && last < UpdateManager.currentBuild { pendingJustUpdated = true }
         d.set(UpdateManager.currentBuild, forKey: "lastRunBuild")
         guard auto else { return }
+        setAutoCheck(true)
+    }
+
+    /// Self Control / Settings: automatic checks on or off while running.
+    func setAutoCheck(_ on: Bool) {
+        timer?.invalidate()
+        timer = nil
+        for o in observers { NSWorkspace.shared.notificationCenter.removeObserver(o); NotificationCenter.default.removeObserver(o) }
+        observers = []
+        guard on else { return }
         check()
-        watch()
+        if watcher == nil { watch() }
         // The feed is one small file: every 10 minutes while open, and again when the Mac wakes or the app comes
         // to the front (at most once a minute), so a release reaches open copies within minutes.
         timer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }

@@ -185,17 +185,42 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
     @ObservationIgnored private var nearbyMap: [UUID: NearbyDevice] = [:]
     @ObservationIgnored private var fastScanRunning = false
 
+    /// Multiplies the refresh intervals (Self Control mode; 1 = normal: 12 s slow, 2 s fast).
+    @ObservationIgnored private(set) var scale: Double = 1
+    private(set) var isRunning = false
+
     func start() {
+        guard !isRunning else { return }
+        isRunning = true
         refreshSlow()
         refreshFast()
-        slowTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSlow() } }
-        fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshFast() } }
+        schedule()
+    }
+
+    func stop() {
+        isRunning = false
+        slowTimer?.invalidate(); slowTimer = nil
+        fastTimer?.invalidate(); fastTimer = nil
+    }
+
+    func setScale(_ s: Double) {
+        guard s != scale else { return }
+        scale = s
+        if isRunning { schedule() }
+    }
+
+    private func schedule() {
+        slowTimer?.invalidate(); fastTimer?.invalidate()
+        slowTimer = Timer.scheduledTimer(withTimeInterval: 12 * scale, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSlow() } }
+        fastTimer = Timer.scheduledTimer(withTimeInterval: 2 * scale, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshFast() } }
     }
 
     func refreshSlow() {
         Task.detached(priority: .utility) {
-            let (ctrl, bt) = DeviceScanner.bluetooth()
-            let usb = DeviceScanner.usb()
+            let (ctrl, bt, usb) = SelfMeter.measure("devices") { () -> (BTController, [BTDevice], [USBDeviceInfo]) in
+                let (c, b) = DeviceScanner.bluetooth()
+                return (c, b, DeviceScanner.usb())
+            }
             await MainActor.run {
                 if self.controller != ctrl { self.controller = ctrl }
                 self.diffBluetooth(bt)
@@ -214,8 +239,7 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
         guard !fastScanRunning else { return }
         fastScanRunning = true
         Task.detached(priority: .utility) { [weak self] in
-            let (devs, clients) = DeviceScanner.audio()
-            let cams = DeviceScanner.cameras()
+            let ((devs, clients), cams) = SelfMeter.measure("devices") { (DeviceScanner.audio(), DeviceScanner.cameras()) }
             await MainActor.run {
                 guard let self else { return }
                 self.fastScanRunning = false

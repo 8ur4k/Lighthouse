@@ -171,6 +171,23 @@ final class SecurityModel {
         startWatching()
     }
 
+    /// Self Control: the startup item watch off/on (the last scan stays on screen).
+    var isWatching: Bool { fsStream != nil }
+
+    func pauseWatching() {
+        guard let s = fsStream else { return }
+        FSEventStreamStop(s)
+        FSEventStreamInvalidate(s)
+        FSEventStreamRelease(s)
+        fsStream = nil
+    }
+
+    func resumeWatching() {
+        guard fsStream == nil else { return }
+        startWatching()
+        refresh()
+    }
+
     func refresh() {
         guard !scanning else { return }
         scanning = true

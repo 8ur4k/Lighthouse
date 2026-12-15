@@ -34,7 +34,7 @@ final class InstallFSEvents {
                     out.append(FSActivityEvent(time: now, pid: 0, process: "", op: op, path: paths[i], bytes: 0))
                 }
             }
-            if !out.isEmpty { me.handler(out) }
+            if !out.isEmpty { SelfMeter.measure("installs") { me.handler(out) } }
         }
         let flags = UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer
                            | kFSEventStreamCreateFlagWatchRoot)

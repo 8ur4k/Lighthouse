@@ -274,7 +274,7 @@ final class InstallDetective {
             if let items = await self?.loginItems() { self?.btmBefore = items }
         }
         tickTimer?.invalidate()
-        let t = Timer(timeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { AppModel.shared.installs.tick() } }
+        let t = Timer(timeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { SelfMeter.measure("installs") { AppModel.shared.installs.tick() } } }
         RunLoop.main.add(t, forMode: .common)
         tickTimer = t
     }

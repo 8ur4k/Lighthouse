@@ -49,7 +49,7 @@ final class NetworkMonitor {
         runner.onSample = { [weak self] sample in
             guard let self else { return }
             self.engineQueue.async {
-                let snap = self.engine.process(sample)
+                let snap = SelfMeter.measure("network") { self.engine.process(sample) }
                 DispatchQueue.main.async { UIBeat.shared.post { self.apply(snap) } }
             }
         }
@@ -65,10 +65,14 @@ final class NetworkMonitor {
         slowTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshInterfacesAndVPN() }
         }
-        flushTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in UsageStore.shared.flush() }
+        flushTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in SelfMeter.measure("network") { UsageStore.shared.flush() } }
     }
 
+    /// Seconds between nettop reports (Self Control mode; 1 = normal).
+    func setNettopInterval(_ s: Int) { runner.setInterval(s) }
+
     func stop() {
+        guard isRunning else { return }
         runner.stop()
         slowTimer?.invalidate(); flushTimer?.invalidate()
         UsageStore.shared.flush(sync: true)

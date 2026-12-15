@@ -10,10 +10,24 @@ final class UIBeat {
     private var everyBeat: [() -> Void] = []
     private var timer: Timer?
 
-    func start(interval: TimeInterval = 1) {
+    private(set) var interval: TimeInterval = 1
+
+    /// Seconds between window updates (Self Control › Interface; 1 = normal).
+    func setInterval(_ s: TimeInterval) {
+        guard s != interval else { return }
+        interval = s
+        guard timer != nil else { return }
+        timer?.invalidate()
+        timer = nil
+        start(interval: s)
+    }
+
+    func start(interval: TimeInterval? = nil) {
         guard timer == nil else { return }
+        let interval = interval ?? self.interval
+        self.interval = interval
         let t = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated { UIBeat.shared.beat() } }
-        t.tolerance = 0.05
+        t.tolerance = min(0.05, interval * 0.1)
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

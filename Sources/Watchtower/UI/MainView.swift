@@ -153,6 +153,9 @@ struct Sidebar: View {
             Section("Tools") {
                 row(.replay, badge: app.replay.needsAttention ? 1 : 0)
             }
+            Section("Watchtower") {
+                row(.selfControl, badge: app.selfControl.totalRated.level >= .veryHigh ? 1 : 0)
+            }
             if app.ai.isAvailable {
                 Section("Assistant") {
                     row(.assistant, badge: app.agent.assistantApprovals.count)
@@ -422,6 +425,7 @@ struct DetailRouter: View {
             case .activity: ActivityView()
             case .dpi: DPIView()
             case .replay: ReplayView()
+            case .selfControl: SelfControlView()
             case .assistant: AssistantView()
             }
         }

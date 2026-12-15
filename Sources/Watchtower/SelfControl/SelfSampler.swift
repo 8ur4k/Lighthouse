@@ -1,0 +1,282 @@
+import Foundation
+import Darwin
+import WatchtowerKit
+
+/// One of Watchtower's own processes.
+struct SelfProcess: Identifiable, Sendable, Equatable {
+    enum Kind: Int, Sendable { case app, service, tool }
+    var id: Int32 { pid }
+    let pid: Int32
+    var name: String
+    var feature: SelfFeature
+    var kind: Kind
+    var isRoot: Bool
+    var measured = false
+    var cpu: Double = 0           // % of one core
+    var memory: UInt64 = 0
+    var gpu: Double = 0
+    var netIn: Double = 0
+    var netOut: Double = 0
+    var disk: Double = 0          // bytes/s read + write
+    var power: Double = 0         // mW
+    var threads = 0
+}
+
+/// What one feature (or all of Watchtower) costs right now. nil = cannot be measured for it on its own.
+struct SelfReading: Sendable, Equatable {
+    var cpu: Double = 0
+    var memory: UInt64?
+    var gpu: Double?
+    var netIn: Double = 0
+    var netOut: Double = 0
+    var disk: Double?
+    var power: Double?
+    /// Energy split from the app's total by CPU share (in-app features).
+    var powerEstimated = false
+    var pids: [Int32] = []
+
+    init() {}
+    init(process p: SelfProcess) { add(p) }
+
+    mutating func add(_ p: SelfProcess) {
+        cpu += p.cpu
+        memory = (memory ?? 0) + p.memory
+        gpu = (gpu ?? 0) + p.gpu
+        netIn += p.netIn
+        netOut += p.netOut
+        disk = (disk ?? 0) + p.disk
+        power = (power ?? 0) + p.power
+        pids.append(p.pid)
+    }
+}
+
+struct SelfSnapshot: Sendable {
+    var time = Date()
+    var processes: [SelfProcess] = []
+    var features: [SelfFeature: SelfReading] = [:]
+    var total = SelfReading()
+}
+
+/// Inputs gathered on the main actor for one pass.
+struct SelfSampleInput: Sendable {
+    /// Traffic per pid (bytes/s in, out).
+    var netByPid: [Int32: (Double, Double)] = [:]
+    /// The app's own traffic split by feature (from the remote host of each flow).
+    var appNet: [SelfFeature: (Double, Double)] = [:]
+    /// Who uses fs_usage right now.
+    var fsUsageOwner: SelfFeature = .helper
+    var readGPU = true
+}
+
+/// Finds and measures Watchtower's own processes and splits the app's CPU between its features. Use from one serial queue.
+final class SelfSampler: @unchecked Sendable {
+    private struct Known { var start: TimeInterval; var feature: SelfFeature?; var name: String; var kind: SelfProcess.Kind }
+    private var known: [Int32: Known] = [:]
+    private var prev: [Int32: (ProcCounters, TimeInterval)] = [:]
+    private var prevPS: [Int32: (Double, TimeInterval)] = [:]
+    private var prevGPU: [Int32: (UInt64, TimeInterval)] = [:]
+    private var prevThreads: [UInt64: UInt64] = [:]
+    private var prevMeter: [String: UInt64] = [:]
+    private var prevMeterMain: UInt64 = 0
+    private var prevAppCPU: (UInt64, TimeInterval)?
+    private var lastPS = Date.distantPast
+    private var psCache: [Int32: (Double, UInt64)] = [:]
+    private let me = getpid()
+    private let bundle = Bundle.main.bundlePath
+
+    struct Raw: Sendable {
+        var procs: [(KProcEntry, SelfFeature, String, SelfProcess.Kind)]
+        var direct: [Int32: ProcCounters]
+        var restricted: [Int32]
+    }
+
+    /// Small tools the app starts, by the feature they work for.
+    private static let toolFeature: [String: SelfFeature] = [
+        "nettop": .network, "scutil": .network, "networksetup": .network, "ipconfig": .network, "route": .network,
+        "ping": .network, "traceroute": .network, "dig": .network, "nslookup": .network, "curl": .network,
+        "wdutil": .network, "airport": .network, "netstat": .network, "arp": .network, "ifconfig": .network,
+        "ps": .processes, "taskpolicy": .processes, "renice": .processes,
+        "system_profiler": .devices, "ioreg": .devices, "pmset": .system,
+        "csrutil": .security, "spctl": .security, "fdesetup": .security, "profiles": .security, "codesign": .security,
+        "sfltool": .installs, "pkgutil": .installs, "afplay": .mixer, "mdls": .storage, "mdfind": .storage, "tmutil": .storage,
+        "pfctl": .helper, "dnctl": .helper, "osascript": .helper,
+    ]
+
+    /// Step 1: which processes are ours, and the counters that need no privileges.
+    func collect(fsUsageOwner: SelfFeature) -> Raw {
+        let entries = KProcEntry.all().filter { !$0.isZombie }
+        var mine: [Int32: (SelfFeature, String, SelfProcess.Kind)] = [:]
+        var alive = Set<Int32>()
+        for e in entries {
+            alive.insert(e.pid)
+            let start = e.startTime.timeIntervalSince1970
+            if let k = known[e.pid], abs(k.start - start) < 1 {
+                if let f = k.feature, k.kind != .tool { mine[e.pid] = (f, k.name, k.kind) }
+                continue
+            }
+            var feature: SelfFeature?
+            var name = e.comm
+            var kind = SelfProcess.Kind.service
+            if e.pid == me {
+                feature = .interface; name = "Watchtower"; kind = .app
+            } else if let path = Self.path(e.pid) {
+                if path == WT.helperInstallPath { feature = .helper; name = "io.watchtower.helper" }
+                else if path == DPI.installPath { feature = .dpi; name = "io.watchtower.dpi" }
+                else if path.contains("/Watchtower Replay.app/") { feature = .replay; name = "Watchtower Replay" }
+                else if path.hasSuffix("/watchtower-mcp") { feature = .ai; name = "watchtower-mcp" }
+            }
+            known[e.pid] = Known(start: start, feature: feature, name: name, kind: kind)
+            if let feature { mine[e.pid] = (feature, name, kind) }
+        }
+        // Tools started by any of ours (and what those start), two levels deep.
+        let byPid = Dictionary(entries.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
+        for _ in 0..<2 {
+            for e in entries where mine[e.pid] == nil {
+                guard let parent = mine[e.ppid] else { continue }
+                let f: SelfFeature
+                if e.comm == "fs_usage" { f = fsUsageOwner }
+                else if let t = Self.toolFeature[e.comm] { f = t }
+                else { f = parent.2 == .app ? .other : parent.0 }
+                mine[e.pid] = (f, e.comm, .tool)
+                known[e.pid] = Known(start: e.startTime.timeIntervalSince1970, feature: f, name: e.comm, kind: .tool)
+            }
+        }
+        known = known.filter { alive.contains($0.key) }
+        var procs: [(KProcEntry, SelfFeature, String, SelfProcess.Kind)] = []
+        var direct: [Int32: ProcCounters] = [:]
+        var restricted: [Int32] = []
+        for (pid, m) in mine {
+            guard let e = byPid[pid] else { continue }
+            procs.append((e, m.0, m.1, m.2))
+            if let c = ProcCounters.read(pid: pid) { direct[pid] = c } else { restricted.append(pid) }
+        }
+        return Raw(procs: procs, direct: direct, restricted: restricted)
+    }
+
+    private static func path(_ pid: Int32) -> String? {
+        var buf = [CChar](repeating: 0, count: 4096)
+        let n = proc_pidpath(pid, &buf, UInt32(buf.count))
+        return n > 0 ? String(cString: buf) : nil
+    }
+
+    /// Step 2: rates, the app split between its features, and the sums.
+    func compute(_ raw: Raw, helper: [Int32: ProcCounters]?, input: SelfSampleInput) -> SelfSnapshot {
+        let now = Date().timeIntervalSince1970
+        if helper == nil, !raw.restricted.isEmpty, Date().timeIntervalSince(lastPS) > 5 {
+            psCache = ProcessSampler.readPS()
+            lastPS = Date()
+        }
+        let gpuTimes = input.readGPU ? SystemSampler.gpuTimeByPid() : [:]
+        var out: [SelfProcess] = []
+        var alive = Set<Int32>()
+        var appProc: SelfProcess?
+        for (e, feature, name, kind) in raw.procs {
+            alive.insert(e.pid)
+            var p = SelfProcess(pid: e.pid, name: name, feature: feature, kind: kind, isRoot: e.uid == 0)
+            if let c = raw.direct[e.pid] ?? helper?[e.pid] {
+                p.measured = true
+                p.memory = c.footprint
+                p.threads = Int(c.threads)
+                if let (o, t) = prev[e.pid], c.cpuNanos >= o.cpuNanos {
+                    let dt = max(0.05, now - t)
+                    p.cpu = Double(c.cpuNanos - o.cpuNanos) / 1e9 / dt * 100
+                    let dr = c.diskRead >= o.diskRead ? c.diskRead - o.diskRead : 0
+                    let dw = c.diskWrite >= o.diskWrite ? c.diskWrite - o.diskWrite : 0
+                    p.disk = Double(dr + dw) / dt
+                    p.power = c.energyNJ >= o.energyNJ ? Double(c.energyNJ - o.energyNJ) / dt / 1e6 : 0
+                }
+                prev[e.pid] = (c, now)
+            } else if let ps = psCache[e.pid] {
+                p.measured = true
+                p.memory = ps.1
+                if let (o, t) = prevPS[e.pid], ps.0 >= o, now - t > 0.5 { p.cpu = (ps.0 - o) / (now - t) * 100 }
+                if prevPS[e.pid].map({ now - $0.1 > 4 }) ?? true { prevPS[e.pid] = (ps.0, now) }
+            }
+            if let g = gpuTimes[e.pid] {
+                if let (o, t) = prevGPU[e.pid], g >= o { p.gpu = min(100, Double(g - o) / 1e9 / max(0.05, now - t) * 100) }
+                prevGPU[e.pid] = (g, now)
+            }
+            if let n = input.netByPid[e.pid] { p.netIn = n.0; p.netOut = n.1 }
+            if kind == .app { appProc = p } else { out.append(p) }
+        }
+        prev = prev.filter { alive.contains($0.key) }
+        prevPS = prevPS.filter { alive.contains($0.key) }
+        prevGPU = prevGPU.filter { alive.contains($0.key) }
+
+        var features: [SelfFeature: SelfReading] = [:]
+        var total = SelfReading()
+        for p in out {
+            features[p.feature, default: SelfReading()].add(p)
+            total.add(p)
+        }
+        if let app = appProc {
+            total.add(app)
+            splitApp(app, input: input, into: &features, now: now)
+            out.insert(app, at: 0)
+        }
+        out.sort { ($0.kind.rawValue, -$0.cpu) < ($1.kind.rawValue, -$1.cpu) }
+        return SelfSnapshot(time: Date(), processes: out, features: features, total: total)
+    }
+
+    /// Splits the app process: main thread → interface, Core Audio threads → mixer, measured blocks → their feature,
+    /// the rest → other. Memory and disk stay with the app as a whole (shared, cannot be split honestly).
+    private func splitApp(_ app: SelfProcess, input: SelfSampleInput, into features: inout [SelfFeature: SelfReading], now: TimeInterval) {
+        let threads = OwnThreads.sample()
+        let meter = SelfMeter.snapshot()
+        let dt: Double
+        if let p = prevAppCPU { dt = max(0.05, now - p.1) } else { dt = 1 }
+        let had = prevAppCPU != nil
+        prevAppCPU = (0, now)
+        var mainNS: UInt64 = 0, audioNS: UInt64 = 0
+        var seen: [UInt64: UInt64] = [:]
+        for t in threads {
+            seen[t.id] = t.cpuNanos
+            guard let o = prevThreads[t.id], t.cpuNanos >= o else { continue }
+            let d = t.cpuNanos - o
+            if t.isMain { mainNS += d }
+            else if t.name.contains("com.apple.audio") || t.name.contains("IOThread") { audioNS += d }
+        }
+        prevThreads = seen
+        var meterNS: [SelfFeature: UInt64] = [:]
+        for (k, v) in meter.totals {
+            let d = v &- (prevMeter[k] ?? 0)
+            if let f = SelfFeature(rawValue: k), d < UInt64(dt * 64e9) { meterNS[f, default: 0] += d }
+        }
+        let mainMeasured = meter.onMain &- prevMeterMain
+        prevMeter = meter.totals
+        prevMeterMain = meter.onMain
+        guard had else { return }
+
+        func pct(_ ns: UInt64) -> Double { Double(ns) / 1e9 / dt * 100 }
+        var cpu: [SelfFeature: Double] = [:]
+        for (f, ns) in meterNS { cpu[f, default: 0] += pct(ns) }
+        cpu[.interface, default: 0] += pct(mainNS > mainMeasured ? mainNS - mainMeasured : 0)
+        cpu[.mixer, default: 0] += pct(audioNS)
+        let attributed = cpu.values.reduce(0, +)
+        // Never more than the process really used (clock reads at slightly different moments).
+        if attributed > app.cpu, attributed > 0 {
+            let f = app.cpu / attributed
+            for k in cpu.keys { cpu[k]! *= f }
+        } else {
+            cpu[.other, default: 0] += app.cpu - attributed
+        }
+        let appCPU = max(app.cpu, 0.0001)
+        for (f, c) in cpu where c > 0 {
+            var r = features[f] ?? SelfReading()
+            r.cpu += c
+            if app.power > 0 {
+                r.power = (r.power ?? 0) + app.power * c / appCPU
+                r.powerEstimated = r.memory == nil
+            }
+            if r.pids.isEmpty || !r.pids.contains(app.pid) { r.pids.append(app.pid) }
+            features[f] = r
+        }
+        // The window is drawn with the GPU.
+        if app.gpu > 0 { features[.interface, default: SelfReading()].gpu = (features[.interface]?.gpu ?? 0) + app.gpu }
+        for (f, n) in input.appNet {
+            var r = features[f] ?? SelfReading()
+            r.netIn += n.0; r.netOut += n.1
+            features[f] = r
+        }
+    }
+}
