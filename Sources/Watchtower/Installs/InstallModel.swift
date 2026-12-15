@@ -501,7 +501,9 @@ enum InstallPaths {
     /// `/Library/Receipts/.InstallHistory…`) and system extensions, which only `sysextd` may remove. Never offered for removal.
     static func isSystemManaged(_ p: String) -> Bool {
         if p.hasPrefix("/Library/SystemExtensions/") || p.hasPrefix("/Library/Apple/") { return true }
-        guard !shellFiles.contains(p), !p.hasPrefix(home + "/") else { return false }
+        // Hidden bookkeeping of macOS sits in root places (/Library, /private); a hidden item in a home or /Users/Shared is
+        // an app's own and stays removable (malware likes hiding there).
+        guard !shellFiles.contains(p), p.hasPrefix("/Library/") || p.hasPrefix("/private/") else { return false }
         let name = (p as NSString).lastPathComponent
         return name.hasPrefix(".") && roots.contains { p.hasPrefix($0.prefix) && $0.category != .cli }
     }

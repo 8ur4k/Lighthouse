@@ -249,6 +249,11 @@ enum FeatureSelfTests {
         try? fm.removeItem(atPath: own)
         let gone = InstallFollowUp.match([ev(own, "rmdir")], targets: [tg], ownIndex: [own: [0]], reported: &seen)
         check(String(localized: "following: its own item deleted"), gone.first?.change.reason == .ownItemDeleted)
+        check(String(localized: "following: an Apple-looking launch item running the app's files is caught"),
+              InstallFollowUp.claims(name: "com.apple.spotlight.indexer.plist", program: own + "/mdworker_shared", target: tg) == true
+              && InstallFollowUp.claims(name: "com.apple.foo.plist", program: "/usr/libexec/foo", target: tg) == nil)
+        check(String(localized: "hidden items in a home or /Users/Shared stay removable"),
+              !InstallPaths.isSystemManaged("/Users/Shared/.cache-x") && !InstallPaths.isSystemManaged(h + "/Library/Application Support/.x"))
         try? fm.removeItem(atPath: named)
         try? fm.removeItem(atPath: other)
 
