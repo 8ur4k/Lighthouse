@@ -297,6 +297,8 @@ final class HelperServer: @unchecked Sendable {
             respond(c, id, background: true) { try self.requireRoot(); return try InstallBackups.save(args) }
         case HelperCmd.installBackupRestore:
             respond(c, id, background: true) { try self.requireRoot(); return try InstallBackups.restore(args) }
+        case HelperCmd.fullDiskAccess:
+            respond(c, id) { ["granted": .bool(InstallBackups.hasFullDiskAccess())] }
         case HelperCmd.installBackupDelete:
             respond(c, id, background: true) { try self.requireRoot(); return InstallBackups.delete(args) }
         case HelperCmd.runDiagnostics:

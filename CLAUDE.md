@@ -323,9 +323,18 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   ≤ 2 GB an item / 4 GB a call). Restore never overwrites and only copies what the helper saved itself (ownership kept), so it
   is no arbitrary root write. "Remove Without Leftovers" puts them back (current version first to the Trash / helper delete);
   changed ones only when ticked. Report deleted → copies deleted (helper copies of vanished reports pruned at start).
-  Measured 2026-12-16: the helper's `mount_apfs -s` fails with "Operation not permitted" even as root (most likely the
-  helper lacks Full Disk Access), so no undo copy has been made live yet; the report shows it in `backupNote`.
+  Measured 2026-12-16: the helper's `mount_apfs -s` fails with "Operation not permitted" even as root without Full Disk
+  Access. Helper build 4 answers `fullDiskAccess` (opens TCC.db) and throws "noFullDiskAccess" on such a mount; the
+  Install Detective screen then shows a card that opens the Settings pane and reveals the helper binary in Finder.
   New helper commands are additive, so `helperBuild` 3 (not `helperVersion`): the app gates them on build ≥ 3.
+- Helper build 4 (2026-12-16): `FSWatcher.stop` keeps draining the pipe and SIGKILLs after 2 s, `start` kills its own
+  leftover fs_usage children. Build 3 removed the reader before SIGTERM: fs_usage blocked on the full pipe, never exited,
+  held the kernel trace, and every later fs_usage exited at once (1) — recordings had no process names for hours.
+  Focused mode picks change lines from the raw bytes (`FSUsageParser.changeLines`, > 40 MB/s release) instead of
+  decoding everything: build 3 skipped 300–775 MB per recording ("skipped while busy").
+- Hidden entries directly in the home folder are an install place (`InstallCategory.hidden`, root `~/.`, listed
+  before/after; temporary ones dropped). A new launch item's program outside the report's items adds its item
+  (`launchPayload`: the known-place item, elsewhere the highest folder born during the recording).
 - Following (1.7, `Installs/InstallFollowUp`): a report follows its app for `installFollowDays` (default 7) after it ends —
   one FSEvents stream on a background queue, no root. Counts only what is plainly the app's: writes in items it added
   (counted on the item), its launch plist / bundle changing, its items deleted, a new item in an install place named after it

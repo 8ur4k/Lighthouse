@@ -326,6 +326,55 @@ enum FSUsageParser {
                                                     "clonefileat", "fclonefileat", "link", "symlink", "chmod", "chown", "fsync",
                                                     "creat", "copyfile", "fcopyfile", "open_w", "open_c"]
 
+    /// Change calls that carry a path (a plain `write` goes through a descriptor and has none).
+    private static let pathChangeOps: Set<String> = ["rename", "renameat", "renamex_np", "unlink", "unlinkat", "rmdir", "mkdir", "mkdirat",
+                                                     "truncate", "exchangedata", "clonefile", "clonefileat", "link", "symlink", "chmod",
+                                                     "chown", "creat", "copyfile", "open"]
+
+    /// The lines of raw fs_usage output whose call changes a file (opens only when opened for writing), picked from
+    /// the bytes without decoding the rest.
+    static func changeLines(_ data: Data) -> [String] {
+        var out: [String] = []
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+            let n = raw.count
+            var start = 0
+            while start < n {
+                var end = start
+                while end < n && base[end] != 0x0A { end += 1 }
+                defer { start = end + 1 }
+                // Second token = the call.
+                var i = start
+                while i < end && base[i] == 0x20 { i += 1 }
+                while i < end && base[i] != 0x20 { i += 1 }
+                while i < end && base[i] == 0x20 { i += 1 }
+                let opStart = i
+                while i < end && base[i] != 0x20 { i += 1 }
+                let opLen = i - opStart
+                guard opLen >= 4, opLen <= 12 else { continue }
+                let first = base[opStart]
+                if first == 0x57 {   // "WrData" / "WrMeta"
+                    guard opLen >= 6, base[opStart + 1] == 0x72 else { continue }
+                } else {
+                    let op = String(decoding: UnsafeBufferPointer(start: base + opStart, count: opLen), as: UTF8.self)
+                    guard pathChangeOps.contains(op) else { continue }
+                    if op == "open" {
+                        // The mode, e.g. "(_WC_T___)": only opens for writing.
+                        var j = i, writing = false
+                        while j < end && base[j] != 0x28 && base[j] != 0x2F { j += 1 }
+                        if j < end && base[j] == 0x28 {
+                            j += 1
+                            while j < end && base[j] != 0x29 { if base[j] == 0x57 { writing = true; break }; j += 1 }
+                        }
+                        guard writing else { continue }
+                    }
+                }
+                out.append(String(decoding: UnsafeBufferPointer(start: base + start, count: end - start), as: UTF8.self))
+            }
+        }
+        return out
+    }
+
     static func isImportant(_ op: String) -> Bool {
         importantOps.contains(op) || op.hasPrefix("WrData") || op.hasPrefix("WrMeta")
     }

@@ -126,6 +126,45 @@ enum SelfTest {
         check("fs_usage open for reading is not a change", FSUsageParser.parse(l2).map { !FSUsageParser.isImportant($0.op) } ?? false)
         check("fs_usage failed call is skipped", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
 
+        // Focused mode picks change lines from the bytes (helper build 4): right lines, and fast enough for fs_usage.
+        do {
+            let mk = "12:34:56.820000  mkdir             /Users/someone/Library/Application Support/X   0.000040   bash.11"
+            let picked = FSUsageParser.changeLines(Data([l1, l2, l3, mk, "12:34:56.900000  lstat64    /a/b   0.000006   app.789", "garbage"]
+                .joined(separator: "\n").utf8))
+            check("fs stream: change lines picked from bytes", picked == [l1, l3, mk], picked.joined(separator: " | "))
+            var noise = ""
+            for i in 0..<20_000 {
+                noise += "12:34:56.789012  stat64            /Users/someone/Library/Caches/foo/\(i).db                     0.000014   Google Chrome H.98765\n"
+                noise += "12:34:56.789013  open              F=24       (R_____)  /Applications/Google Chrome.app/Contents/Info.plist   0.000031   Google Chrome H.98765\n"
+                noise += "12:34:56.789014  close             F=24                                                      0.000002   Google Chrome H.98765\n"
+                if i % 1000 == 0 { noise += mk + "\n" }
+            }
+            let data = Data(noise.utf8)
+            let t0 = Date()
+            let found = FSUsageParser.changeLines(data).count
+            let rate = Double(data.count) / max(Date().timeIntervalSince(t0), 0.0001) / 1_000_000
+            #if DEBUG
+            let fastEnough = true
+            #else
+            let fastEnough = rate > 40
+            #endif
+            check("fs stream: byte filter keeps up", found == 20 && fastEnough, String(format: "%.0f MB/s, %d lines", rate, found))
+        }
+
+        // A tool that ignores SIGTERM while its pipe is full is killed (build 3 left fs_usage running for good).
+        do {
+            let w = FSWatcher()
+            w.onEvents = { _ in }
+            w.configure(FSWatcher.Focus(exclude: [], drop: [], focus: ["/nowhere/"], cap: 400))
+            w.testCommand = ("/bin/sh", ["-c", "trap '' TERM; exec /usr/bin/yes 12:34:56.000000"])
+            w.start()
+            Thread.sleep(forTimeInterval: 1)
+            w.stop()
+            Thread.sleep(forTimeInterval: 3)
+            let left = WatchtowerHelper_run("/usr/bin/pgrep", ["-P", "\(getpid())", "yes"]).out.trimmingCharacters(in: .whitespacesAndNewlines)
+            check("fs stream: a stuck tool is killed on stop", left.isEmpty, left.isEmpty ? "" : "still running: \(left)")
+        }
+
         // A flood of output (like unfocused fs_usage): memory stays bounded, focused writes get through, stop is instant.
         do {
             let sample = FileManager.default.temporaryDirectory.appendingPathComponent("wt-fs-flood.txt")

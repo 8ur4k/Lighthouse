@@ -86,6 +86,8 @@ public enum HelperCmd {
     public static let installBackupSave = "installBackupSave"
     public static let installBackupRestore = "installBackupRestore"
     public static let installBackupDelete = "installBackupDelete"
+    /// Helper build 4: whether the helper has Full Disk Access (mounting a snapshot needs it, even as root).
+    public static let fullDiskAccess = "fullDiskAccess"
     public static let runDiagnostics = "diagnostics"
 }
 
