@@ -3277,3 +3277,8 @@
 "You chose Not Now: the sidebar doesn't remind you of these updates." = "\"Şimdi Değil\" dediniz: kenar çubuğu bu güncellemeleri hatırlatmıyor.";
 "Remind Me in the Sidebar" = "Kenar Çubuğunda Hatırlat";
 "Follows Watchtower's language at once, without a restart (clip notice, editor)." = "Watchtower'ın dilini yeniden başlatmadan hemen izler (kayıt bildirimi, düzenleyici).";
+"A module update is ready" = "Bir modül güncellemesi hazır";
+"%lld module updates are ready" = "%lld modül güncellemesi hazır";
+"Update All" = "Tümünü Güncelle";
+"Watchtower %@ is ready" = "Watchtower %@ hazır";
+"You have %@ (%@). Watchtower restarts to install it." = "Şu an %1$@ (%2$@) kullanıyorsunuz. Kurmak için Watchtower yeniden başlar.";

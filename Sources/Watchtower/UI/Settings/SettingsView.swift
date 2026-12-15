@@ -16,9 +16,13 @@ struct SettingsView: View {
         @Bindable var nav = SettingsNav.shared
         TabView(selection: $nav.tab) {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsTab.general)
-            ModulesSettings().tabItem { Label("Modules", systemImage: "shippingbox") }.tag(SettingsTab.modules)
+            ModulesSettings().tabItem { SettingsTabIcon(title: "Modules", symbol: "shippingbox", marked: !app.modules.pending.isEmpty) }
+                .tag(SettingsTab.modules)
             AISettings().tabItem { Label("AI and MCP", systemImage: "sparkles") }.tag(SettingsTab.ai)
-            UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.down.circle") }.tag(SettingsTab.updates)
+            UpdateSettings().tabItem {
+                SettingsTabIcon(title: "Updates", symbol: "arrow.down.circle", marked: app.updater.available != nil || !app.modules.pending.isEmpty)
+            }
+            .tag(SettingsTab.updates)
             DataSettings().tabItem { Label("Data", systemImage: "externaldrive") }.tag(SettingsTab.data)
         }
         .frame(width: 640, height: 500)
@@ -161,6 +165,8 @@ struct UpdateSettings: View {
     var body: some View {
         @Bindable var prefs = app.prefs
         let u = app.updater
+        VStack(spacing: 0) {
+        SettingsUpdateCards()
         Form {
             Section {
                 HStack {
@@ -169,32 +175,10 @@ struct UpdateSettings: View {
                         Text(stateText(u.state)).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if u.available != nil {
-                        Button("Update and Restart") { u.install() }.buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Check Now") { u.check() }
-                    }
+                    if u.available == nil { Button("Check Now") { u.check() } }
                 }
                 Toggle("Check for updates automatically", isOn: $prefs.autoCheckUpdates)
                 Text("Every 10 minutes while Watchtower is open, and when the Mac wakes.").font(.caption).foregroundStyle(.secondary)
-            }
-            let mods = app.modules.pending
-            if !mods.isEmpty {
-                Section("Module updates") {
-                    ForEach(mods) { m in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.title).font(.callout.weight(.semibold))
-                            Text(m.notes).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack {
-                        if app.modules.running { ProgressView().controlSize(.small) }
-                        Spacer()
-                        Button("Update Modules") { app.modules.installAll() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(app.modules.anyBusy || app.modules.appUpdateBusy)
-                    }
-                }
             }
             if u.isDismissed || app.modules.isDismissed {
                 Section {
@@ -217,6 +201,7 @@ struct UpdateSettings: View {
             }
         }
         .formStyle(.grouped)
+        }
     }
 
     func stateText(_ s: UpdateManager.State) -> String {

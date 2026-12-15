@@ -10,6 +10,8 @@ struct ModulesSettings: View {
     @ViewState private var showHelperInfo = false
 
     var body: some View {
+        VStack(spacing: 0) {
+        SettingsUpdateCards(showsAppUpdate: false)
         Form {
             Section {
                 Text("Modules are small services Watchtower installs next to itself. Each one is optional: a section that needs a module offers to install it.")
@@ -24,6 +26,7 @@ struct ModulesSettings: View {
             }
         }
         .formStyle(.grouped)
+        }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
             switch confirm {
             case .helper: Button("Remove", role: .destructive) { Task { _ = await app.helper.uninstall() } }
