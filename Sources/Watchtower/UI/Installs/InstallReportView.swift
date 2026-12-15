@@ -19,7 +19,11 @@ struct InstallReportView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 hero
+                if app.ai.isAvailable { InstallAICard(report: r) }
                 attention
+                if r.followUntil != nil || !r.laterChanges.isEmpty { InstallFollowCard(report: r) }
+                if !r.backedUpItems.isEmpty || r.backupNote != nil || app.installs.backingUp.contains(r.id)
+                    || r.items.contains(where: { $0.backupNote != nil }) { InstallBackupCard(report: r) }
                 itemsCard
                 HStack(alignment: .top, spacing: 16) {
                     InstallCategoryBreakdown(report: r)
@@ -50,7 +54,7 @@ struct InstallReportView: View {
             Button { app.installs.togglePin(r.id) } label: { Label(r.pinned ? String(localized: "Unpin") : String(localized: "Pin"), systemImage: r.pinned ? "pin.slash" : "pin") }
                 .help("A pinned report is not deleted even when its retention time runs out")
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Report", systemImage: "trash") }
-            if !r.removableItems.isEmpty {
+            if r.hasUndo {
                 Button { showUninstall = true } label: { Label("Remove Without Leftovers…", systemImage: "trash.slash.fill") }
                     .buttonStyle(.borderedProminent).tint(.red)
             }
@@ -155,7 +159,7 @@ struct InstallReportView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Needs attention"), symbol: "exclamationmark.shield.fill", tint: .orange,
                                subtitle: String(localized: "Changes that affect the Mac's startup, background or system settings"))
-                    ForEach(risky) { it in ItemRow(item: it, emphasized: true) }
+                    ForEach(risky) { it in ItemRow(item: it, emphasized: true, flag: flag(it)) }
                     ForEach(r.loginItems, id: \.self) { li in
                         HStack(spacing: 10) {
                             Image(systemName: "person.badge.clock.fill").foregroundStyle(.orange).frame(width: 22)
@@ -190,7 +194,7 @@ struct InstallReportView: View {
                                                         set: { if $0 { expanded.insert(cat) } else { expanded.remove(cat) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(cat.explanation).font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
-                            ForEach(items) { it in ItemRow(item: it) }
+                            ForEach(items) { it in ItemRow(item: it, flag: flag(it)) }
                         }
                         .padding(.leading, 6)
                     } label: {
@@ -266,6 +270,11 @@ struct InstallReportView: View {
         }
     }
 
+    private func flag(_ it: InstallItem) -> InstallAIFlag? {
+        guard app.ai.isAvailable else { return nil }
+        return report.aiReview?.flagged.first { $0.path == it.path }
+    }
+
     static func durationText(_ t: TimeInterval) -> String {
         let s = Int(t)
         if s < 60 { return String(localized: "\(s) s") }
@@ -293,6 +302,7 @@ private struct TimelineRow: View {
 private struct ItemRow: View {
     var item: InstallItem
     var emphasized = false
+    var flag: InstallAIFlag? = nil
     @ViewState private var hover = false
     var body: some View {
         let it = item
@@ -302,8 +312,12 @@ private struct ItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(InstallPaths.display(it.path)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle).help(it.path)
-                    Pill(text: it.status.title, color: it.status.color)
+                    Pill(text: it.replaced == true ? String(localized: "Replaced") : it.status.title, color: it.status.color)
+                        .help(it.replaced == true ? String(localized: "It was there before; the installation put a new version in its place.") : "")
+                    if it.later == true { Pill(text: String(localized: "After install"), color: .blue, symbol: "eye.fill").help("Appeared after the report was finished") }
+                    if it.backup != nil { Pill(text: String(localized: "Copy kept"), color: .indigo, symbol: "clock.arrow.circlepath").help("Its earlier state is kept with the report and can be put back") }
                     if it.removedAt != nil { Pill(text: String(localized: "Removed"), color: .secondary) }
+                    if let f = flag { Pill(text: String(localized: "AI: suspicious"), color: InstallAIRisk.color(f.risk), symbol: "sparkles").help(f.reason) }
                 }
                 if emphasized { Text(it.category.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if let d = it.detail { Text(d).font(.caption).foregroundStyle(emphasized ? .orange : .secondary).lineLimit(2) }
@@ -365,29 +379,35 @@ private struct ShellChangeView: View {
     }
 }
 
-/// Choose what to remove; the install's own files only (nothing that existed before is touched).
+/// Choose what to remove (the install's own files only) and what to put back (what it deleted, replaced or changed,
+/// from the copies kept with the report).
 private struct InstallUninstallSheet: View {
     private var app: AppModel { AppModel.shared }
     @Environment(\.dismiss) private var dismiss
     var report: InstallReport
     @ViewState private var chosen: Set<String> = []
+    @ViewState private var chosenRestore: Set<String> = []
     @ViewState private var running = false
     @ViewState private var result: InstallDetective.UninstallResult?
     @ViewState private var prepared = false
 
     var body: some View {
         let items = report.removableItems
+        let restorable = report.restorableItems
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "trash.slash.fill").font(.system(size: 28)).foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(report.title) — Remove Without Leftovers").font(.title3.weight(.bold))
-                    Text("Only items added by this installation are listed; nothing that existed before is touched.").font(.callout).foregroundStyle(.secondary)
+                    Text("Only items added by this installation are removed; what it deleted or replaced is put back as it was.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             if let result {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(result.removed.count) items removed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    if !result.restored.isEmpty {
+                        Label("\(result.restored.count) earlier items put back", systemImage: "arrow.uturn.backward.circle.fill").foregroundStyle(.green)
+                    }
                     ForEach(result.failed, id: \.0) { p, why in
                         Label("\(InstallPaths.display(p)): \(why)", systemImage: "xmark.circle.fill").font(.caption).foregroundStyle(.orange)
                     }
@@ -398,13 +418,17 @@ private struct InstallUninstallSheet: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
+                        if !items.isEmpty {
+                            Text("Remove what it added").font(.callout.weight(.semibold))
+                        }
                         ForEach(items) { it in
                             Toggle(isOn: Binding(get: { chosen.contains(it.path) }, set: { if $0 { chosen.insert(it.path) } else { chosen.remove(it.path) } })) {
                                 HStack(spacing: 8) {
                                     Image(systemName: it.category.symbol).foregroundStyle(it.category.color).frame(width: 18)
                                     VStack(alignment: .leading, spacing: 0) {
                                         Text(InstallPaths.display(it.path)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-                                        Text(it.category.title + (isRootOwned(it.path) ? String(localized: " · administrator-owned (deleted permanently)") : String(localized: " · to the Trash")))
+                                        Text(it.category.title + (isRootOwned(it.path) ? String(localized: " · administrator-owned (deleted permanently)") : String(localized: " · to the Trash"))
+                                             + (it.later == true ? String(localized: " · appeared after the install") : ""))
                                             .font(.caption).foregroundStyle(isRootOwned(it.path) ? .orange : .secondary)
                                     }
                                     Spacer()
@@ -413,10 +437,29 @@ private struct InstallUninstallSheet: View {
                             }
                             .toggleStyle(.checkbox)
                         }
+                        if !restorable.isEmpty {
+                            Text("Put back what it deleted, replaced or changed").font(.callout.weight(.semibold)).padding(.top, items.isEmpty ? 0 : 10)
+                            ForEach(restorable) { it in
+                                Toggle(isOn: Binding(get: { chosenRestore.contains(it.path) }, set: { if $0 { chosenRestore.insert(it.path) } else { chosenRestore.remove(it.path) } })) {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "arrow.uturn.backward").foregroundStyle(.indigo).frame(width: 18)
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            Text(InstallPaths.display(it.path)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                                            Text(restoreText(it)).font(.caption).foregroundStyle(it.status == .modified ? .orange : .secondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        Spacer()
+                                        Text(Fmt.bytes(it.backup?.size ?? 0)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                            }
+                        }
                     }
                 }
-                .frame(minHeight: 160, maxHeight: 360)
+                .frame(minHeight: 160, maxHeight: 420)
                 let rootCount = items.filter { chosen.contains($0.path) && isRootOwned($0.path) }.count
+                    + restorable.filter { chosenRestore.contains($0.path) && $0.backup?.byHelper == true }.count
                 if rootCount > 0 && !app.helper.isConnected {
                     Label("\(rootCount) items need administrator permission but the helper service is not connected; they can't be removed.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
@@ -426,29 +469,41 @@ private struct InstallUninstallSheet: View {
                 }
                 HStack {
                     Text("\(chosen.count) items · \(Fmt.bytes(items.filter { chosen.contains($0.path) }.reduce(0) { $0 + $1.size }))").font(.callout).foregroundStyle(.secondary)
+                    if !chosenRestore.isEmpty {
+                        Text("· \(chosenRestore.count) to put back").font(.callout).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     Button {
                         running = true
                         let list = items.filter { chosen.contains($0.path) }
+                        let back = restorable.filter { chosenRestore.contains($0.path) }
                         Task {
-                            result = await app.installs.uninstall(report.id, items: list)
+                            result = await app.installs.uninstall(report.id, items: list, restore: back)
                             running = false
                         }
                     } label: {
                         if running { ProgressView().controlSize(.small) } else { Text("Remove") }
                     }
-                    .buttonStyle(.borderedProminent).tint(.red).disabled(chosen.isEmpty || running)
+                    .buttonStyle(.borderedProminent).tint(.red).disabled((chosen.isEmpty && chosenRestore.isEmpty) || running)
                 }
             }
         }
         .padding(22)
-        .frame(width: 620)
+        .frame(width: 640)
         .onAppear {
             guard !prepared else { return }
             prepared = true
             chosen = Set(items.map(\.path))
+            // Deleted and replaced items come back by default; changed ones only when chosen (later changes in them are lost).
+            chosenRestore = Set(restorable.filter { $0.status != .modified }.map(\.path))
         }
+    }
+
+    private func restoreText(_ it: InstallItem) -> String {
+        if it.status == .deleted { return String(localized: "Deleted by the installation · put back as it was") }
+        if it.replaced == true { return String(localized: "Replaced by the installation · the new version goes, the earlier one comes back") }
+        return String(localized: "Changed by the installation · the current version goes to the Trash and the earlier one comes back (changes made since then are lost)")
     }
 
     private func isRootOwned(_ p: String) -> Bool {

@@ -47,7 +47,7 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return String(localized: "Install Detective shows which program wrote a file (\"Who did it\"); live file watching never falls behind at busy moments and stops right away.")
+                return String(localized: "Install Detective keeps a copy of what an installation deletes or replaces, so \"Remove Without Leftovers\" can put it back.")
             case .dpi:
                 return String(localized: "A measured fake packet is sent on every site's first try; blocked sites open without being reset.")
             case .replay:

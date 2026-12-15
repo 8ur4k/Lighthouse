@@ -174,6 +174,20 @@ enum SelfTest {
         check("delete: symbolic link trick refused", refused(trap + "/etc/hosts"), DeletionCheck.resolve(trap + "/etc/hosts").reason ?? "accepted!")
         check("delete: user-owned folder refused", refused(trap + "/file"))
         try? FileManager.default.removeItem(atPath: trap)
+        // Install backups (helper build 3): names and places, checked without mounting or copying anything
+        check("backup: snapshot name checked", InstallBackups.validSnapshot("com.apple.TimeMachine.2026-12-16-002404.local")
+              && !InstallBackups.validSnapshot("com.apple.TimeMachine.2026-12-16-002404.local; rm") && !InstallBackups.validSnapshot("../x"))
+        check("backup: report id checked", InstallBackups.validReport(UUID().uuidString) && !InstallBackups.validReport("../../etc"))
+        check("backup: app places accepted", InstallBackups.allowed("/Library/LaunchDaemons/com.example.helper.plist") != nil
+              && InstallBackups.allowed("/Applications/Example.app") != nil)
+        check("backup: system, home and macOS places refused", InstallBackups.allowed("/private/etc/sudoers") == nil
+              && InstallBackups.allowed("/Users/someone/Library/x") == nil && InstallBackups.allowed("/Library/LaunchDaemons/com.apple.x.plist") == nil
+              && InstallBackups.allowed("/Library/Application Support/Watchtower Helper/x") == nil && InstallBackups.allowed("/Applications/../etc/x") == nil)
+        let walk = "/private/tmp/wt-selftest-walk-\(getpid())"
+        try? FileManager.default.createDirectory(atPath: walk + "/real/a", withIntermediateDirectories: true)
+        symlink("/private/etc", walk + "/link")
+        check("backup: no link on the way", InstallBackups.inside(walk, "/real/a") != nil && InstallBackups.inside(walk, "/link/hosts") == nil)
+        try? FileManager.default.removeItem(atPath: walk)
         check("critical processes are protected", CriticalProcesses.contains(path: "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow")
               && CriticalProcesses.contains(path: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer")
               && !CriticalProcesses.contains(path: "/Applications/Safari.app/Contents/MacOS/Safari")

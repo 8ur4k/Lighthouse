@@ -314,6 +314,24 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Clean uninstall: launch items via the helper's `disableLaunchItem` (user agents: launchctl bootout), user files to the
   Trash, root-owned ones via `deletePaths` (its allowed roots). Pre-existing files are never touched; shell files can be
   restored from the kept copy. `Watchtower --install-selftest` checks classification, BTM parsing and a made-up install.
+- Undo copies (1.7, helper build 3, `Installs/InstallUndo`, helper `InstallBackups`): every recording starts with an APFS
+  snapshot (`tmutil localsnapshot`: works as the user, near instant; pending dates in `installSnapshots`, deleted after use or
+  at the next start). After the report, items that existed before and were deleted / replaced (`replaced`: there before, born
+  during the recording) / changed are copied out of it: the helper mounts it read-only (mounting needs root,
+  `/var/run/io.watchtower.helper/snapshot`), the app copies home-folder items into `installs/<id>.backup/`, the helper keeps the
+  others in `Watchtower Helper/install-backups/<id>/` (root 0700, only places `DeletionCheck` allows, no links on the way,
+  ≤ 2 GB an item / 4 GB a call). Restore never overwrites and only copies what the helper saved itself (ownership kept), so it
+  is no arbitrary root write. "Remove Without Leftovers" puts them back (current version first to the Trash / helper delete);
+  changed ones only when ticked. Report deleted → copies deleted (helper copies of vanished reports pruned at start).
+  New helper commands are additive, so `helperBuild` 3 (not `helperVersion`): the app gates them on build ≥ 3.
+- Following (1.7, `Installs/InstallFollowUp`): a report follows its app for `installFollowDays` (default 7) after it ends —
+  one FSEvents stream on a background queue, no root. Counts only what is plainly the app's: writes in items it added
+  (counted on the item), its launch plist / bundle changing, its items deleted, a new item in an install place named after it
+  (bundle id / name ≥ 4 letters) or a launch plist running its files, Terminal lines naming it (60 s poll). Those become
+  `later` changes / `later` items (removable). Anything else needs a recording: "Record While It Runs" resumes the report with
+  fs_usage while the app runs (now, or armed for its next launch).
+- AI review (`Installs/InstallAI`): the whole report as metadata (paths with ~, kinds, status, sizes, writers, launch
+  programs, signer, servers, later changes; Terminal lines only as counts) → `aiReview` with flagged items by id.
 
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,

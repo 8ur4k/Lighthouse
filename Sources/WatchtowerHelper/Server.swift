@@ -50,6 +50,7 @@ final class HelperServer: @unchecked Sendable {
             ensureDir(WT.helperStateDir, mode: 0o755)
             ensureDir(captureDir, mode: 0o711)
             cleanupCaptures(olderThan: 0)
+            InstallBackups.unmount()   // left over from a crash
         }
         enforcer.hostLookup = { [weak self] ip in self?.capture.host(for: ip) }
         enforcer.onChange = { [weak self] in self?.pushStatus() }
@@ -281,6 +282,23 @@ final class HelperServer: @unchecked Sendable {
             respond(c, id, background: true) { try self.launchItem(args) }
         case HelperCmd.uninstall:
             respond(c, id, background: true) { try self.uninstall() }
+        case HelperCmd.snapshotMount:
+            respond(c, id, background: true) {
+                try self.requireRoot()
+                return ["path": .string(try InstallBackups.mount(args["name"]?.stringValue ?? ""))]
+            }
+        case HelperCmd.snapshotUnmount:
+            respond(c, id, background: true) {
+                try self.requireRoot()
+                InstallBackups.unmount()
+                return ["ok": true]
+            }
+        case HelperCmd.installBackupSave:
+            respond(c, id, background: true) { try self.requireRoot(); return try InstallBackups.save(args) }
+        case HelperCmd.installBackupRestore:
+            respond(c, id, background: true) { try self.requireRoot(); return try InstallBackups.restore(args) }
+        case HelperCmd.installBackupDelete:
+            respond(c, id, background: true) { try self.requireRoot(); return InstallBackups.delete(args) }
         case HelperCmd.runDiagnostics:
             respond(c, id, background: true) { self.diagnostics() }
         default:
