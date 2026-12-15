@@ -122,7 +122,7 @@ struct TabStrip<T: Hashable & Identifiable>: View {
 }
 
 /// Segmented choice with equal-width segments that always stays inside its frame. The system segmented picker sizes
-/// segments to their text and ignored a fixed width: longer labels ("En yüksek") overflowed the row and pushed it out
+/// segments to their text and ignored a fixed width: longer labels ("Highest") overflowed the row and pushed it out
 /// of line. Labels here shrink a little or truncate instead.
 struct SegPicker<T: Hashable>: View {
     @Binding var selection: T
@@ -677,10 +677,10 @@ struct SignatureBadge: View {
             switch info.kind {
             case .apple: Pill(text: "Apple", color: .secondary, symbol: "apple.logo")
             case .appStore: Pill(text: "App Store", color: .blue, symbol: "checkmark.seal.fill")
-            case .developerID: Pill(text: info.notarized == true ? "Doğrulanmış geliştirici" : "Geliştirici imzalı", color: .green, symbol: "checkmark.seal.fill")
-            case .adhoc: Pill(text: "Geçici imza", color: .orange, symbol: "seal")
-            case .unsigned: Pill(text: "İmzasız", color: .red, symbol: "exclamationmark.triangle.fill")
-            case .invalid: Pill(text: "İmza bozuk", color: .red, symbol: "xmark.seal.fill")
+            case .developerID: Pill(text: info.notarized == true ? String(localized: "Verified developer") : String(localized: "Developer signed"), color: .green, symbol: "checkmark.seal.fill")
+            case .adhoc: Pill(text: String(localized: "Ad-hoc signature"), color: .orange, symbol: "seal")
+            case .unsigned: Pill(text: String(localized: "Unsigned"), color: .red, symbol: "exclamationmark.triangle.fill")
+            case .invalid: Pill(text: String(localized: "Broken signature"), color: .red, symbol: "xmark.seal.fill")
             default: Pill(text: info.label, color: .secondary)
             }
         }
@@ -703,11 +703,11 @@ struct HelperRequiredNote: View {
             HStack(spacing: 12) {
                 Image(systemName: "key.horizontal.fill").foregroundStyle(.yellow).font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(feature) için yardımcı servis gerekiyor").font(.callout.weight(.semibold))
-                    Text("Yardımcı servis yönetici yetkisiyle çalışır; kurulumda Mac şifreniz bir kez sorulur.").font(.caption).foregroundStyle(.secondary)
+                    Text("The helper service is needed for \(feature)").font(.callout.weight(.semibold))
+                    Text("The helper service runs with administrator rights; your Mac password is asked once during installation.").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(app.helper.status == .installing ? "Kuruluyor…" : (app.helper.status == .outdated ? "Güncelle" : "Kur")) {
+                Button(app.helper.status == .installing ? String(localized: "Installing…") : (app.helper.status == .outdated ? String(localized: "Update") : String(localized: "Install"))) {
                     Task { _ = await app.helper.install() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -790,25 +790,25 @@ struct QuickLookPreview: NSViewRepresentable {
 enum TR {
     static let relative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "tr_TR")
+        f.locale = Locale.current
         f.unitsStyle = .short
         return f
     }()
     static func ago(_ d: Date?) -> String {
         guard let d else { return "—" }
-        if abs(d.timeIntervalSinceNow) < 60 { return "az önce" }
+        if abs(d.timeIntervalSinceNow) < 60 { return String(localized: "just now") }
         return relative.localizedString(for: d, relativeTo: Date())
     }
     static func date(_ d: Date?) -> String {
         guard let d else { return "—" }
-        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: "tr_TR")))
+        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale.current))
     }
     static func day(_ d: Date?) -> String {
         guard let d else { return "—" }
-        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "tr_TR")))
+        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale.current))
     }
     static func time(_ d: Date) -> String {
-        d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(Locale(identifier: "tr_TR")))
+        d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(Locale.current))
     }
     static func percent(_ v: Double) -> String { "%" + String(format: v < 10 ? "%.1f" : "%.0f", v) }
 }
@@ -821,7 +821,7 @@ typealias ViewState = SwiftUI.State
 
 /// A table row identified by its place in the list, not by the item it shows. The live tables (processes, apps,
 /// network apps) re-sort every second; keyed by the item's own id, NSTableView removed and re-inserted every row that
-/// moved and measured each one's height again (most of the app's CPU on Performans › Tüm Süreçler). Keyed by position,
+/// moved and measured each one's height again (most of the app's CPU on Performance › All Processes). Keyed by position,
 /// only the cells' contents change. Keep every row of such a table the same height.
 struct Slot<Item>: Identifiable {
     let id: Int

@@ -67,8 +67,8 @@ final class SystemMonitor {
 
     var memoryPressureText: String {
         switch snapshot.memory.pressureLevel {
-        case 4: return "Kritik"
-        case 2: return "Yüksek"
+        case 4: return String(localized: "Critical")
+        case 2: return String(localized: "High")
         default: return "Normal"
         }
     }
@@ -76,9 +76,9 @@ final class SystemMonitor {
     var thermalText: String {
         switch snapshot.thermal {
         case .nominal: return "Normal"
-        case .fair: return "Ilık"
-        case .serious: return "Sıcak (kısıtlama olabilir)"
-        case .critical: return "Kritik"
+        case .fair: return String(localized: "Warm")
+        case .serious: return String(localized: "Hot (may be throttled)")
+        case .critical: return String(localized: "Critical")
         @unknown default: return "—"
         }
     }

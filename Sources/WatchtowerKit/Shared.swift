@@ -151,9 +151,9 @@ public enum Fmt {
 
     public static func duration(_ seconds: Double) -> String {
         let s = Int(max(0, seconds))
-        if s < 60 { return "\(s) sn" }
-        if s < 3600 { return "\(s / 60) dk \(s % 60) sn" }
-        if s < 86400 { return "\(s / 3600) sa \((s % 3600) / 60) dk" }
-        return "\(s / 86400) gün \((s % 86400) / 3600) sa"
+        if s < 60 { return String(localized: "\(s) s") }
+        if s < 3600 { return String(localized: "\(s / 60) min \(s % 60) s") }
+        if s < 86400 { return String(localized: "\(s / 3600) h \((s % 3600) / 60) min") }
+        return String(localized: "\(s / 86400) d \((s % 86400) / 3600) h")
     }
 }

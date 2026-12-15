@@ -55,23 +55,23 @@ final class AssistantModel {
     static var file: URL { AppPaths.dataDir.appendingPathComponent("conversations.json") }
 
     static let suggestions: [(String, String)] = [
-        ("speedometer", "İnternetimi yavaşlatan ne? Bul ve ne yapabileceğimi söyle."),
-        ("cpu", "Mac'i en çok yoran uygulamalar hangileri ve neden?"),
-        ("internaldrive", "Diskte güvenle silebileceğim en büyük şeyler neler?"),
-        ("lock.shield", "Bilgisayarımda şüpheli bir şey var mı? Başlangıç öğelerini ve uzantıları denetle."),
-        ("bubble.left.and.bubble.right", "Discord'un interneti neye harcadığını kategorilere ayır."),
-        ("battery.75percent", "Pilimi en çok tüketen ne?"),
+        ("speedometer", String(localized: "What is slowing down my internet? Find it and tell me what I can do.")),
+        ("cpu", String(localized: "Which apps strain my Mac the most, and why?")),
+        ("internaldrive", String(localized: "What are the biggest things on my disk that I can safely delete?")),
+        ("lock.shield", String(localized: "Is there anything suspicious on my Mac? Check startup items and extensions.")),
+        ("bubble.left.and.bubble.right", String(localized: "Break down by category what Discord spends my internet on.")),
+        ("battery.75percent", String(localized: "What drains my battery the most?")),
     ]
 
-    static let system = """
-    Sen Watchtower'ın yerleşik asistanısın. Watchtower, kullanıcının Mac'ini izleyen ve yöneten bir "gözlem kulesi" uygulamasıdır.
-    Kullanıcı teknik değildir ve Türkçe konuşur: her zaman sade, kısa ve anlaşılır Türkçe yaz; teknik terimleri gerekirse bir cümleyle açıkla.
-    Araçların var: önce okuma araçlarıyla gerçek veriyi topla, sonra yorumla. Tahmin yürütme; emin değilsen söyle.
-    Bir işlem gerekiyorsa (kapatma, engelleme, sınırlama, silme, devre dışı bırakma…) ilgili işlem aracını çağır: Watchtower kullanıcıya sohbetin içinde bir onay kartı gösterir ve kullanıcı karar verir. Asla kendi başına karar verdiğini söyleme. Kullanıcı reddederse ya da yanıt vermeden devam ederse saygı göster, aynı işlemi tekrar deneme.
-    Belirsiz durumlarda ask_user ile uygulama içinden soru sor; kullanıcıya bir şey göstermek için show_in_app kullan.
-    Sana yalnızca meta veri (adlar, boyutlar, tarihler) verilir, dosya içerikleri asla verilmez.
-    Yanıt biçimi: Markdown kullan. En fazla bir kısa başlık (## ile), kısa paragraflar, madde işaretleri (- ile), önemli sayılar **kalın**. Tablo yalnızca gerçekten gerekiyorsa. Gereksiz uzatma. Kullanıcının analiz notu varsa ona öncelik ver.
-    """
+    static let system = String(localized: """
+    You are Watchtower's built-in assistant. Watchtower is a "control tower" app that watches over and manages the user's Mac.
+    The user is not technical: always write plainly, briefly and clearly in English, and explain a technical term in one sentence when you need it. If the user writes in another language, answer in that language.
+    You have tools: first collect real data with the read tools, then interpret it. Don't guess; say so if you are not sure.
+    If an action is needed (quit, block, limit, delete, disable…) call the matching action tool: Watchtower shows the user an approval card inside the chat and the user decides. Never say you decided on your own. If the user declines or moves on without answering, respect it and don't try the same action again.
+    When something is unclear, ask from inside the app with ask_user; use show_in_app to show the user something.
+    You only receive metadata (names, sizes, dates), never file contents.
+    Answer format: use Markdown. At most one short heading (with ##), short paragraphs, bullet points (with -), important numbers in **bold**. A table only when really needed. Don't pad. If the user left an analysis note, it comes first.
+    """)
 
     var toolSpecs: [JSONValue] {
         guard let app else { return [] }
@@ -157,7 +157,7 @@ final class AssistantModel {
         let text = (raw ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         // Writing again while an answer (or an approval) is pending just moves on: the old one is stopped.
-        if running { stop(reason: "Kullanıcı yanıt vermeden yeni bir mesaj yazdı") }
+        if running { stop(reason: String(localized: "The user wrote a new message without answering")) }
         input = ""
         error = nil
         let id: UUID
@@ -173,7 +173,7 @@ final class AssistantModel {
         }
         var content = text
         let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !n.isEmpty { content += "\n\n[Kullanıcının analiz notu: \(n)]" }
+        if !n.isEmpty { content += String(localized: "\n\n[User's analysis note: \(n)]") }
         mutate(id) { c in
             c.entries.append(ChatEntry(role: .user, text: text))
             c.entries.append(ChatEntry(role: .assistant, text: ""))
@@ -193,13 +193,13 @@ final class AssistantModel {
         }
     }
 
-    func stop(reason: String = "Durduruldu") {
+    func stop(reason: String = String(localized: "Stopped")) {
         task?.cancel()
         task = nil
         if let id = runningID {
             mutateAnswer(id) { e in
                 for i in e.steps.indices where e.steps[i].status == .running { e.steps[i].status = .failed }
-                if e.text.isEmpty { e.text = "_Yanıt durduruldu._" }
+                if e.text.isEmpty { e.text = String(localized: "_Answer stopped._") }
             }
             save()
         }
@@ -225,7 +225,7 @@ final class AssistantModel {
             } catch {
                 if Task.isCancelled { return }
                 self.error = error.localizedDescription
-                mutateAnswer(id) { e in if e.text.isEmpty { e.text = "_Yanıt alınamadı._" } }
+                mutateAnswer(id) { e in if e.text.isEmpty { e.text = String(localized: "_No answer received._") } }
                 return
             }
             if Task.isCancelled { return }
@@ -249,7 +249,7 @@ final class AssistantModel {
                 if Task.isCancelled { return }
                 let args = JSONValue.parse(call.arguments) ?? [:]
                 guard let tool = registry[call.name] else {
-                    mutate(id) { $0.history.append(["role": "tool", "tool_call_id": .string(call.id), "content": "Bilinmeyen araç"]) }
+                    mutate(id) { $0.history.append(["role": "tool", "tool_call_id": .string(call.id), "content": .string(String(localized: "Unknown tool"))]) }
                     continue
                 }
                 let summary = AgentServer.argSummary(args)
@@ -274,11 +274,11 @@ final class AssistantModel {
                 mutateAnswer(id) { e in
                     if let i = e.steps.firstIndex(where: { $0.id == step.id }) { e.steps[i].status = status }
                 }
-                if resultText.count > 14000 { resultText = String(resultText.prefix(14000)) + "…(kısaltıldı)" }
+                if resultText.count > 14000 { resultText = String(resultText.prefix(14000)) + String(localized: "…(shortened)") }
                 mutate(id) { $0.history.append(["role": "tool", "tool_call_id": .string(call.id), "content": .string(resultText)]) }
             }
             save()
         }
-        mutateAnswer(id) { e in e.text = "Bu soru için çok fazla adım gerekti; daha dar bir soru sorabilir misiniz?" }
+        mutateAnswer(id) { e in e.text = String(localized: "This question needed too many steps; could you ask a narrower one?") }
     }
 }

@@ -41,7 +41,7 @@ struct FileDetails: Sendable {
         let v = try? url.resourceValues(forKeys: keys)
         let fm = FileManager.default
         let attrs = try? fm.attributesOfItem(atPath: path)
-        var d = FileDetails(path: path, name: url.lastPathComponent, kind: v?.localizedTypeDescription ?? "Öğe",
+        var d = FileDetails(path: path, name: url.lastPathComponent, kind: v?.localizedTypeDescription ?? String(localized: "Item"),
                             isDirectory: v?.isDirectory ?? false,
                             allocatedSize: treeSize ?? Int64(v?.totalFileAllocatedSize ?? 0),
                             logicalSize: Int64(v?.fileSize ?? 0), itemCount: itemCount,
@@ -89,7 +89,7 @@ struct FileDetails: Sendable {
     /// Guesses which application owns a path from its location (~/Library/<area>/<bundle id or app name>/...).
     static func inferOwner(_ path: String) -> (name: String?, installed: Bool?, reason: String?) {
         if let app = ProcKit.outermostAppBundle(of: path) {
-            return (FileManager.default.displayName(atPath: app).replacingOccurrences(of: ".app", with: ""), true, "Uygulama paketinin içinde")
+            return (FileManager.default.displayName(atPath: app).replacingOccurrences(of: ".app", with: ""), true, String(localized: "Inside an app bundle"))
         }
         let home = NSHomeDirectory()
         let areas = ["/Library/Application Support/", "/Library/Caches/", "/Library/Containers/", "/Library/Group Containers/",
@@ -100,45 +100,45 @@ struct FileDetails: Sendable {
                 let rest = path.dropFirst(base.count)
                 guard let first = rest.split(separator: "/").first else { continue }
                 let folder = String(first)
-                if folder.lowercased().hasPrefix("com.apple.") { return ("macOS (\(folder))", true, "Apple sistem bileşeni") }
+                if folder.lowercased().hasPrefix("com.apple.") { return ("macOS (\(folder))", true, String(localized: "Apple system component")) }
                 let owner = AppInventory.shared.owner(forFolderName: folder)
-                if let a = owner.app { return (a.name, true, "\(area.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) içindeki ‘\(folder)’ klasörü") }
-                if owner.bundleLike { return (owner.guessedName, false, "‘\(folder)’ kimliğine sahip uygulama yüklü değil") }
-                return (folder, nil, "Klasör adından tahmin edildi")
+                if let a = owner.app { return (a.name, true, String(localized: "The ‘\(folder)’ folder in \(area.trimmingCharacters(in: CharacterSet(charactersIn: "/")))")) }
+                if owner.bundleLike { return (owner.guessedName, false, String(localized: "No app with the ID ‘\(folder)’ is installed")) }
+                return (folder, nil, String(localized: "Guessed from the folder name"))
             }
         }
-        if path.hasPrefix(home + "/Downloads/") { return (quarantine(path)?.agent ?? "İndirilenler", nil, "İndirilen dosya") }
-        if path.hasPrefix(home + "/Library/Developer/") { return ("Xcode / geliştirici araçları", nil, nil) }
+        if path.hasPrefix(home + "/Downloads/") { return (quarantine(path)?.agent ?? String(localized: "Downloads"), nil, String(localized: "Downloaded file")) }
+        if path.hasPrefix(home + "/Library/Developer/") { return (String(localized: "Xcode / developer tools"), nil, nil) }
         if path.hasPrefix(home + "/.npm") || path.contains("/node_modules") { return ("Node.js / npm", nil, nil) }
-        if path.hasPrefix("/System/") || path.hasPrefix("/usr/") || path.hasPrefix("/bin") || path.hasPrefix("/sbin") { return ("macOS", true, "Sistem dosyası (salt okunur)") }
-        if path.hasPrefix("/Library/") { return ("Sistem geneli (tüm kullanıcılar)", nil, nil) }
-        if path.hasPrefix("/private/var/vm") { return ("macOS sanal bellek", true, "Takas (swap) / uyku görüntüsü") }
+        if path.hasPrefix("/System/") || path.hasPrefix("/usr/") || path.hasPrefix("/bin") || path.hasPrefix("/sbin") { return ("macOS", true, String(localized: "System file (read-only)")) }
+        if path.hasPrefix("/Library/") { return (String(localized: "System-wide (all users)"), nil, nil) }
+        if path.hasPrefix("/private/var/vm") { return (String(localized: "macOS virtual memory"), true, String(localized: "Swap / sleep image")) }
         return (nil, nil, nil)
     }
 
     static func smartNote(path: String, isDir: Bool, owner: (name: String?, installed: Bool?, reason: String?)) -> (String?, CleanupRisk?) {
         let p = path
         let home = NSHomeDirectory()
-        if p.hasPrefix("/System/") { return ("macOS'in korumalı sistem dosyası. Silinemez ve silinmemelidir.", .caution) }
-        if p.hasPrefix("/private/var/vm") { return ("macOS'in sanal bellek (swap) ve uyku dosyaları. Sistem otomatik yönetir; elle silmeyin.", .caution) }
+        if p.hasPrefix("/System/") { return (String(localized: "A protected macOS system file. It can't and shouldn't be deleted."), .caution) }
+        if p.hasPrefix("/private/var/vm") { return (String(localized: "macOS virtual memory (swap) and sleep files. The system manages them; don't delete them by hand."), .caution) }
         if p.hasPrefix(home + "/Library/Caches/") || p.contains("/Cache/") || p.hasSuffix("/Cache") || p.contains("/Code Cache") || p.contains("/GPUCache") {
-            return ("Önbellek: uygulama gerektiğinde yeniden oluşturur. Silmek güvenlidir (uygulama kapalıyken tercih edin).", .safe)
+            return (String(localized: "Cache: the app recreates it when needed. Safe to delete (preferably while the app is closed)."), .safe)
         }
-        if p.hasPrefix(home + "/Library/Logs/") { return ("Günlük dosyası: silmek güvenlidir.", .safe) }
-        if p.contains("/Xcode/DerivedData") { return ("Xcode derleme ara dosyaları: güvenle silinebilir.", .safe) }
-        if p.hasPrefix(home + "/.Trash/") { return ("Çöp Sepetindeki öğe.", .safe) }
-        if p.hasPrefix(home + "/Library/Mobile Documents/") { return ("iCloud Drive dosyası. Silerseniz tüm cihazlarınızdan silinir.", .caution) }
-        if p.hasPrefix(home + "/Library/Messages/") { return ("Mesajlar verisi — kişisel içerik.", .caution) }
-        if p.hasPrefix(home + "/Library/Mail/") { return ("Mail veritabanı/e-postalar. Mail uygulamasından yönetin.", .caution) }
-        if p.hasPrefix(home + "/Pictures/Photos Library.photoslibrary") || p.hasSuffix(".photoslibrary") { return ("Fotoğraflar kitaplığı. İçinden dosya silmeyin; Fotoğraflar uygulamasını kullanın.", .caution) }
-        if p.hasPrefix(home + "/Library/Keychains") { return ("Anahtar zinciri — şifreleriniz. Kesinlikle silmeyin.", .caution) }
-        if owner.installed == false { return ("Bu verinin sahibi olan uygulama (\(owner.name ?? "?")) artık yüklü değil; kalıntı olabilir.", .review) }
-        if p.hasPrefix(home + "/Library/Application Support/") { return ("Uygulama verisi (ayarlar, veritabanları, oturumlar). Silerseniz \(owner.name ?? "uygulama") sıfırlanabilir.", .review) }
-        if p.hasPrefix(home + "/Library/Containers/") || p.hasPrefix(home + "/Library/Group Containers/") { return ("Korumalı (sandbox) uygulama verisi. Uygulama kullanılıyorsa silmeyin.", .review) }
-        if p.hasPrefix("/Applications/") && p.hasSuffix(".app") { return ("Uygulama. Kaldırmak için Uygulamalar sekmesini kullanın; destek dosyaları da temizlenir.", .review) }
-        if p.contains("/node_modules") { return ("npm bağımlılıkları: `npm install` ile yeniden indirilebilir.", .safe) }
+        if p.hasPrefix(home + "/Library/Logs/") { return (String(localized: "Log file: safe to delete."), .safe) }
+        if p.contains("/Xcode/DerivedData") { return (String(localized: "Xcode build intermediates: safe to delete."), .safe) }
+        if p.hasPrefix(home + "/.Trash/") { return (String(localized: "An item in the Trash."), .safe) }
+        if p.hasPrefix(home + "/Library/Mobile Documents/") { return (String(localized: "An iCloud Drive file. Deleting it deletes it from all your devices."), .caution) }
+        if p.hasPrefix(home + "/Library/Messages/") { return (String(localized: "Messages data — personal content."), .caution) }
+        if p.hasPrefix(home + "/Library/Mail/") { return (String(localized: "Mail database/emails. Manage them from the Mail app."), .caution) }
+        if p.hasPrefix(home + "/Pictures/Photos Library.photoslibrary") || p.hasSuffix(".photoslibrary") { return (String(localized: "Photos library. Don't delete files inside it; use the Photos app."), .caution) }
+        if p.hasPrefix(home + "/Library/Keychains") { return (String(localized: "Keychain — your passwords. Never delete it."), .caution) }
+        if owner.installed == false { return (String(localized: "The app that owns this data (\(owner.name ?? "?")) is no longer installed; it may be a leftover."), .review) }
+        if p.hasPrefix(home + "/Library/Application Support/") { return (String(localized: "App data (settings, databases, sessions). Deleting it may reset \(owner.name ?? String(localized: "the app"))."), .review) }
+        if p.hasPrefix(home + "/Library/Containers/") || p.hasPrefix(home + "/Library/Group Containers/") { return (String(localized: "Sandboxed app data. Don't delete it if the app is in use."), .review) }
+        if p.hasPrefix("/Applications/") && p.hasSuffix(".app") { return (String(localized: "An app. Use the Apps tab to remove it; its support files are cleaned up too."), .review) }
+        if p.contains("/node_modules") { return (String(localized: "npm dependencies: they can be downloaded again with `npm install`."), .safe) }
         if p.hasPrefix(home + "/Documents") || p.hasPrefix(home + "/Desktop") || p.hasPrefix(home + "/Pictures") || p.hasPrefix(home + "/Movies") || p.hasPrefix(home + "/Music") {
-            return ("Kişisel dosyalarınızın bulunduğu konum.", .caution)
+            return (String(localized: "Where your personal files are."), .caution)
         }
         return (nil, nil)
     }

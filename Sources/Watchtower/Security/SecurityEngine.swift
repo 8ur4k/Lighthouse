@@ -23,10 +23,10 @@ struct LaunchItem: Identifiable, Sendable, Hashable {
     enum Scope: String, Sendable { case userAgent, globalAgent, daemon, loginItem
         var title: String {
             switch self {
-            case .userAgent: return "Kullanıcı başlatma aracı"
-            case .globalAgent: return "Genel başlatma aracı"
-            case .daemon: return "Sistem servisi (root)"
-            case .loginItem: return "Giriş öğesi"
+            case .userAgent: return String(localized: "User launch agent")
+            case .globalAgent: return String(localized: "Global launch agent")
+            case .daemon: return String(localized: "System service (root)")
+            case .loginItem: return String(localized: "Login item")
             }
         }
     }
@@ -50,7 +50,7 @@ struct LaunchItem: Identifiable, Sendable, Hashable {
     var reasons: [String] = []
 
     var riskLevel: Int { riskScore >= 50 ? 2 : (riskScore >= 20 ? 1 : 0) }
-    var riskTitle: String { ["Güvenli görünüyor", "İncelemeye değer", "Şüpheli"][riskLevel] }
+    var riskTitle: String { [String(localized: "Looks safe"), String(localized: "Worth a look"), String(localized: "Suspicious")][riskLevel] }
     var riskColor: Color { [Color.green, .orange, .red][riskLevel] }
     var displayName: String { ownerApp ?? label }
 }
@@ -213,19 +213,19 @@ final class SecurityModel {
             seen.insert(path)
             if path.hasPrefix("/System/") || path.hasPrefix("/usr/libexec/") || path.hasPrefix("/usr/sbin/") || path.hasPrefix("/usr/bin/") || path.hasPrefix("/sbin/") || path.hasPrefix("/bin/") { continue }
             if !FileManager.default.fileExists(atPath: path) {
-                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: "Çalışıyor ama programın dosyası diskten silinmiş. Güncellenen uygulamalarda normaldir; tanımıyorsanız inceleyin.", signing: nil, level: 1))
+                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: String(localized: "It is running but its program file was deleted from disk. Normal for apps that were updated; inspect it if you don't recognize it."), signing: nil, level: 1))
                 continue
             }
             guard let sig = SignatureCache.shared.lookup(path) else { continue }
             switch sig.kind {
             case .unsigned:
                 let tmp = path.hasPrefix("/tmp") || path.hasPrefix("/private/tmp") || path.hasPrefix("/Users/Shared") || path.contains("/.")
-                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: tmp ? "İmzasız ve geçici/gizli bir klasörden çalışıyor." : "İmzasız program: kimin yaptığı doğrulanamıyor.", signing: sig, level: tmp ? 2 : 1))
+                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: tmp ? String(localized: "Unsigned and running from a temporary/hidden folder.") : String(localized: "Unsigned program: who made it can't be verified."), signing: sig, level: tmp ? 2 : 1))
             case .invalid:
-                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: "Kod imzası bozuk: program imzalandıktan sonra değiştirilmiş olabilir.", signing: sig, level: 2))
+                out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: String(localized: "Broken code signature: the program may have been changed after it was signed."), signing: sig, level: 2))
             case .adhoc:
                 if !path.contains("/Homebrew/") && !path.hasPrefix("/opt/homebrew") && !path.contains("/.cargo/") && !path.contains("Watchtower") {
-                    out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: "Geçici (ad-hoc) imzalı: genellikle geliştirici araçları veya kendi derlenmiş programlar.", signing: sig, level: 0))
+                    out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: String(localized: "Ad-hoc signed: usually developer tools or self-built programs."), signing: sig, level: 0))
                 }
             default: break
             }
@@ -236,7 +236,7 @@ final class SecurityModel {
     // MARK: Disable / restore launch items
 
     func disable(_ item: LaunchItem, helper: HelperClient) async -> String? {
-        guard let plist = item.plistPath else { return "Bu öğenin bir plist dosyası yok." }
+        guard let plist = item.plistPath else { return String(localized: "This item has no plist file.") }
         if item.scope == .userAgent {
             _ = Shell.runFull("/bin/launchctl", ["bootout", "gui/\(getuid())/\(item.label)"], timeout: 10)
             let short = String(UUID().uuidString.prefix(8))
@@ -245,13 +245,13 @@ final class SecurityModel {
             let dest = "\(AppPaths.quarantineDir.path)/\(short)-\(fileName)"
             do {
                 try FileManager.default.moveItem(atPath: plist, toPath: dest)
-            } catch { return "Taşınamadı: \(error.localizedDescription)" }
+            } catch { return String(localized: "Could not move: \(error.localizedDescription)") }
             quarantined.append(QuarantinedLaunchItem(label: item.label, originalPath: plist, storedPath: dest, date: Date(), root: false))
             saveQuarantine()
             refresh()
             return nil
         }
-        guard helper.isConnected else { return "Sistem genelindeki öğeler için yardımcı servis gerekiyor." }
+        guard helper.isConnected else { return String(localized: "The helper service is needed for system-wide items.") }
         do {
             let r = try await helper.request(HelperCmd.disableLaunchItem, ["path": .string(plist), "label": .string(item.label)])
             if let stored = r["storedPath"]?.stringValue {
@@ -265,7 +265,7 @@ final class SecurityModel {
 
     func restore(_ q: QuarantinedLaunchItem, helper: HelperClient) async -> String? {
         if q.root {
-            guard helper.isConnected else { return "Yardımcı servis gerekiyor." }
+            guard helper.isConnected else { return String(localized: "The helper service is needed.") }
             do { _ = try await helper.request(HelperCmd.disableLaunchItem, ["restore": .string(q.storedPath), "path": .string(q.originalPath), "label": .string(q.label)]) }
             catch { return error.localizedDescription }
         } else {
@@ -323,74 +323,74 @@ enum SecurityScanner {
         var out: [PostureCheck] = []
         let sip = Shell.run("/usr/bin/csrutil", ["status"], timeout: 5).lowercased()
         let sipOn = sip.contains("enabled")
-        out.append(PostureCheck(id: "sip", title: "Sistem Bütünlüğü Koruması", symbol: "lock.shield", status: sipOn ? .good : .bad,
-                                value: sipOn ? "Açık" : "Kapalı",
-                                detail: sipOn ? "macOS'in çekirdek dosyaları değiştirilmeye karşı korunuyor." : "SIP kapalı: zararlı yazılımlar sistem dosyalarını değiştirebilir. Kurtarma modundan `csrutil enable` ile açın.", settingsAnchor: nil))
+        out.append(PostureCheck(id: "sip", title: String(localized: "System Integrity Protection"), symbol: "lock.shield", status: sipOn ? .good : .bad,
+                                value: sipOn ? String(localized: "On") : String(localized: "Off"),
+                                detail: sipOn ? String(localized: "macOS core files are protected against changes.") : String(localized: "SIP is off: malware can change system files. Turn it on from Recovery mode with `csrutil enable`."), settingsAnchor: nil))
 
         let gk = Shell.run("/usr/sbin/spctl", ["--status"], timeout: 5).lowercased()
         let gkOn = gk.contains("enabled")
         out.append(PostureCheck(id: "gatekeeper", title: "Gatekeeper", symbol: "checkmark.seal", status: gkOn ? .good : .bad,
-                                value: gkOn ? "Açık" : "Kapalı",
-                                detail: gkOn ? "Yalnızca imzalı ve onaylı uygulamalar sorunsuz açılır." : "Gatekeeper kapalı: doğrulanmamış uygulamalar uyarısız çalışabilir.", settingsAnchor: "privacy"))
+                                value: gkOn ? String(localized: "On") : String(localized: "Off"),
+                                detail: gkOn ? String(localized: "Only signed and approved apps open without trouble.") : String(localized: "Gatekeeper is off: unverified apps can run without a warning."), settingsAnchor: "privacy"))
 
         let fv = Shell.run("/usr/bin/fdesetup", ["status"], timeout: 5)
         let fvOn = fv.contains("is On")
-        out.append(PostureCheck(id: "filevault", title: "FileVault Disk Şifreleme", symbol: "lock.doc", status: fvOn ? .good : .warning,
-                                value: fvOn ? "Açık" : (fv.contains("progress") ? "Şifreleniyor" : "Kapalı"),
-                                detail: fvOn ? "Disk şifreli: Mac çalınsa bile verileriniz okunamaz." : "Disk şifrelenmemiş. Mac kaybolursa dosyalarınız okunabilir.", settingsAnchor: "filevault"))
+        out.append(PostureCheck(id: "filevault", title: String(localized: "FileVault Disk Encryption"), symbol: "lock.doc", status: fvOn ? .good : .warning,
+                                value: fvOn ? String(localized: "On") : (fv.contains("progress") ? String(localized: "Encrypting") : String(localized: "Off")),
+                                detail: fvOn ? String(localized: "The disk is encrypted: your data can't be read even if the Mac is stolen.") : String(localized: "The disk is not encrypted. If the Mac is lost, your files can be read."), settingsAnchor: "filevault"))
 
         let fw = Shell.run("/usr/libexec/ApplicationFirewall/socketfilterfw", ["--getglobalstate"], timeout: 5)
         let fwOn = fw.contains("enabled") || fw.contains("State = 1") || fw.contains("State = 2")
         let stealth = Shell.run("/usr/libexec/ApplicationFirewall/socketfilterfw", ["--getstealthmode"], timeout: 5).contains("on")
-        out.append(PostureCheck(id: "firewall", title: "Güvenlik Duvarı", symbol: "flame", status: fwOn ? .good : .warning,
-                                value: fwOn ? (stealth ? "Açık · Gizli mod" : "Açık") : "Kapalı",
-                                detail: fwOn ? "Gelen bağlantılar denetleniyor." : "Güvenlik duvarı kapalı: dinleyen servisler ağdaki herkese açık olabilir (özellikle kafe/otel Wi‑Fi'larında).", settingsAnchor: "firewall"))
+        out.append(PostureCheck(id: "firewall", title: String(localized: "Firewall"), symbol: "flame", status: fwOn ? .good : .warning,
+                                value: fwOn ? (stealth ? String(localized: "On · Stealth mode") : String(localized: "On")) : String(localized: "Off"),
+                                detail: fwOn ? String(localized: "Incoming connections are checked.") : String(localized: "The firewall is off: listening services may be open to everyone on the network (especially on café/hotel Wi‑Fi)."), settingsAnchor: "firewall"))
 
         let xp = NSDictionary(contentsOfFile: "/Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Info.plist")
         let xpVer = xp?["CFBundleShortVersionString"] as? String ?? "?"
         let xpDate = (try? FileManager.default.attributesOfItem(atPath: "/Library/Apple/System/Library/CoreServices/XProtect.bundle"))?[.modificationDate] as? Date
         let xpOld = xpDate.map { Date().timeIntervalSince($0) > 60 * 86400 } ?? false
-        out.append(PostureCheck(id: "xprotect", title: "XProtect (Apple Antivirüs)", symbol: "ant", status: xpOld ? .warning : .good,
-                                value: "Sürüm \(xpVer)",
-                                detail: "Apple'ın yerleşik zararlı yazılım tarayıcısı." + (xpDate.map { " Son güncelleme: \($0.formatted(date: .abbreviated, time: .omitted))." } ?? "") + (xpOld ? " İmzalar 2 aydan eski, güncellemeleri kontrol edin." : ""), settingsAnchor: xpOld ? "update" : nil))
+        out.append(PostureCheck(id: "xprotect", title: String(localized: "XProtect (Apple antivirus)"), symbol: "ant", status: xpOld ? .warning : .good,
+                                value: String(localized: "Version \(xpVer)"),
+                                detail: String(localized: "Apple's built-in malware scanner.") + (xpDate.map { String(localized: " Last update: \($0.formatted(date: .abbreviated, time: .omitted)).") } ?? "") + (xpOld ? String(localized: " The signatures are older than 2 months, check for updates.") : ""), settingsAnchor: xpOld ? "update" : nil))
 
         let su = NSDictionary(contentsOfFile: "/Library/Preferences/com.apple.SoftwareUpdate.plist")
         let autoCheck = (su?["AutomaticCheckEnabled"] as? Bool) ?? true
         let critical = (su?["CriticalUpdateInstall"] as? Bool) ?? true
         let config = (su?["ConfigDataInstall"] as? Bool) ?? true
         let okUpd = autoCheck && critical && config
-        out.append(PostureCheck(id: "updates", title: "Otomatik Güvenlik Güncellemeleri", symbol: "arrow.triangle.2.circlepath", status: okUpd ? .good : .warning,
-                                value: okUpd ? "Açık" : "Kısmen kapalı",
-                                detail: okUpd ? "Güvenlik yamaları ve XProtect tanımları otomatik yükleniyor." : "Güvenlik yanıtları veya sistem veri dosyaları otomatik yüklenmiyor.", settingsAnchor: "update"))
+        out.append(PostureCheck(id: "updates", title: String(localized: "Automatic Security Updates"), symbol: "arrow.triangle.2.circlepath", status: okUpd ? .good : .warning,
+                                value: okUpd ? String(localized: "On") : String(localized: "Partly off"),
+                                detail: okUpd ? String(localized: "Security patches and XProtect definitions install automatically.") : String(localized: "Security responses or system data files don't install automatically."), settingsAnchor: "update"))
 
         let disabled = Shell.run("/bin/launchctl", ["print-disabled", "system"], timeout: 5)
         func serviceEnabled(_ label: String) -> Bool { disabled.contains("\"\(label)\" => enabled") || disabled.contains("\"\(label)\" => false") }
         let ssh = serviceEnabled("com.openssh.sshd")
-        out.append(PostureCheck(id: "ssh", title: "Uzaktan Giriş (SSH)", symbol: "terminal", status: ssh ? .warning : .good,
-                                value: ssh ? "Açık" : "Kapalı",
-                                detail: ssh ? "Ağdaki biri şifrenizle bu Mac'e komut satırından bağlanabilir. Kullanmıyorsanız kapatın." : "Uzaktan komut satırı erişimi kapalı.", settingsAnchor: "privacy"))
+        out.append(PostureCheck(id: "ssh", title: String(localized: "Remote Login (SSH)"), symbol: "terminal", status: ssh ? .warning : .good,
+                                value: ssh ? String(localized: "On") : String(localized: "Off"),
+                                detail: ssh ? String(localized: "Someone on the network can connect to this Mac's command line with your password. Turn it off if you don't use it.") : String(localized: "Remote command line access is off."), settingsAnchor: "privacy"))
         let screen = serviceEnabled("com.apple.screensharing")
-        out.append(PostureCheck(id: "screensharing", title: "Ekran Paylaşımı", symbol: "rectangle.on.rectangle", status: screen ? .warning : .good,
-                                value: screen ? "Açık" : "Kapalı",
-                                detail: screen ? "Ağdaki kişiler ekranınızı görüp kontrol edebilir (yetkiliyse)." : "Uzaktan ekran erişimi kapalı.", settingsAnchor: nil))
+        out.append(PostureCheck(id: "screensharing", title: String(localized: "Screen Sharing"), symbol: "rectangle.on.rectangle", status: screen ? .warning : .good,
+                                value: screen ? String(localized: "On") : String(localized: "Off"),
+                                detail: screen ? String(localized: "People on the network can see and control your screen (if allowed).") : String(localized: "Remote screen access is off."), settingsAnchor: nil))
 
         let lw = NSDictionary(contentsOfFile: "/Library/Preferences/com.apple.loginwindow.plist")
         let autoLogin = lw?["autoLoginUser"] as? String
-        out.append(PostureCheck(id: "autologin", title: "Otomatik Giriş", symbol: "person.badge.key", status: autoLogin == nil ? .good : .warning,
-                                value: autoLogin == nil ? "Kapalı" : "Açık (\(autoLogin!))",
-                                detail: autoLogin == nil ? "Mac açılışta şifre istiyor." : "Mac açılınca şifresiz giriş yapıyor: fiziksel erişimi olan herkes kullanabilir.", settingsAnchor: nil))
+        out.append(PostureCheck(id: "autologin", title: String(localized: "Automatic Login"), symbol: "person.badge.key", status: autoLogin == nil ? .good : .warning,
+                                value: autoLogin == nil ? String(localized: "Off") : String(localized: "On (\(autoLogin!))"),
+                                detail: autoLogin == nil ? String(localized: "The Mac asks for a password at startup.") : String(localized: "The Mac logs in without a password at startup: anyone with physical access can use it."), settingsAnchor: nil))
         let guest = (lw?["GuestEnabled"] as? Bool) ?? false
         if guest {
-            out.append(PostureCheck(id: "guest", title: "Misafir Hesabı", symbol: "person.crop.circle.badge.questionmark", status: .info, value: "Açık",
-                                    detail: "Misafir kullanıcı şifresiz giriş yapabilir (verileriniz korunur).", settingsAnchor: nil))
+            out.append(PostureCheck(id: "guest", title: String(localized: "Guest Account"), symbol: "person.crop.circle.badge.questionmark", status: .info, value: String(localized: "On"),
+                                    detail: String(localized: "A guest user can log in without a password (your data stays protected)."), settingsAnchor: nil))
         }
         let lockdown = (UserDefaults(suiteName: ".GlobalPreferences")?.bool(forKey: "LDMGlobalEnabled")) ?? false
-        out.append(PostureCheck(id: "lockdown", title: "Kilitlenme Modu", symbol: "lock.trianglebadge.exclamationmark", status: .info,
-                                value: lockdown ? "Açık" : "Kapalı",
-                                detail: "Hedefli saldırılara karşı aşırı koruma modu. Çoğu kullanıcının ihtiyacı yoktur.", settingsAnchor: nil))
+        out.append(PostureCheck(id: "lockdown", title: String(localized: "Lockdown Mode"), symbol: "lock.trianglebadge.exclamationmark", status: .info,
+                                value: lockdown ? String(localized: "On") : String(localized: "Off"),
+                                detail: String(localized: "An extreme protection mode against targeted attacks. Most users don't need it."), settingsAnchor: nil))
         let os = OSInfo.display
-        out.append(PostureCheck(id: "os", title: "macOS Sürümü", symbol: "apple.logo", status: .info, value: os,
-                                detail: "Sistem güncellemeleri güvenlik açıklarını kapatır; bekleyen güncelleme varsa yükleyin.", settingsAnchor: "update"))
+        out.append(PostureCheck(id: "os", title: String(localized: "macOS Version"), symbol: "apple.logo", status: .info, value: os,
+                                detail: String(localized: "System updates close security holes; install any pending update."), settingsAnchor: "update"))
         return out
     }
 
@@ -443,7 +443,7 @@ enum SecurityScanner {
     }
 
     static func owner(of item: LaunchItem, plist: [String: Any]) -> String? {
-        if item.label == WT.helperLabel { return "Watchtower Yardımcı Servisi" }
+        if item.label == WT.helperLabel { return String(localized: "Watchtower Helper Service") }
         if let e = item.executable, let app = ProcKit.outermostAppBundle(of: e) {
             return FileManager.default.displayName(atPath: app).replacingOccurrences(of: ".app", with: "")
         }
@@ -465,51 +465,51 @@ enum SecurityScanner {
         let exe = item.executable ?? ""
         let interpreters = ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/python3", "/usr/bin/osascript", "/usr/bin/perl", "/usr/bin/ruby", "/usr/bin/env", "/usr/local/bin/node", "/opt/homebrew/bin/node", "/usr/bin/curl"]
         if !item.exists {
-            s += 8; r.append("Çalıştıracağı program artık yok (kaldırılmış bir uygulamadan kalmış olabilir).")
+            s += 8; r.append(String(localized: "The program it would run no longer exists (it may be left over from a removed app)."))
         }
         if item.label == WT.helperLabel && exe == WT.helperInstallPath {
             item.riskScore = 0
-            item.reasons = ["Watchtower'ın kendi servisi: ağ kuralları, paket ve dosya izleme için. Ayarlar'dan kaldırılabilir."]
+            item.reasons = [String(localized: "Watchtower's own service: for network rules, packet and file watching. It can be removed in Settings.")]
             return
         }
         // `brew services` agents run programs built on this Mac: no signature (or an ad-hoc one) is normal for them.
         let homebrew = item.label.hasPrefix("homebrew.mxcl.")
             && (exe.hasPrefix("/opt/homebrew/") || exe.hasPrefix("/usr/local/Cellar/") || exe.hasPrefix("/usr/local/opt/"))
         if homebrew, let sig = item.signing, sig.kind == .unsigned || sig.kind == .adhoc {
-            r.append("Homebrew ile kurulmuş bir geliştirici servisi; bu Mac'te derlendiği için imzasız olması normal.")
+            r.append(String(localized: "A developer service installed with Homebrew; being unsigned is normal because it was built on this Mac."))
         } else if let sig = item.signing {
             switch sig.kind {
-            case .unsigned: s += 35; r.append("Program imzasız: kimin yaptığı doğrulanamıyor.")
-            case .invalid: s += 45; r.append("Kod imzası geçersiz: dosya imzalandıktan sonra değiştirilmiş.")
-            case .adhoc: s += 20; r.append("Yalnızca geçici (ad-hoc) imza var.")
+            case .unsigned: s += 35; r.append(String(localized: "The program is unsigned: who made it can't be verified."))
+            case .invalid: s += 45; r.append(String(localized: "Invalid code signature: the file was changed after it was signed."))
+            case .adhoc: s += 20; r.append(String(localized: "Only an ad-hoc signature."))
             case .apple, .appStore: s -= 10
-            case .developerID: if sig.notarized == true { s -= 5 } else { s += 5; r.append("Geliştirici imzası var ama Apple onayından (notarization) geçmemiş.") }
+            case .developerID: if sig.notarized == true { s -= 5 } else { s += 5; r.append(String(localized: "Has a developer signature but did not pass Apple's notarization.")) }
             default: break
             }
         }
         let lower = exe.lowercased()
         if lower.hasPrefix("/tmp") || lower.hasPrefix("/private/tmp") || lower.hasPrefix("/users/shared") || lower.hasPrefix("/var/folders") {
-            s += 30; r.append("Geçici veya paylaşılan bir klasörden çalışıyor.")
+            s += 30; r.append(String(localized: "Runs from a temporary or shared folder."))
         }
         if exe.components(separatedBy: "/").contains(where: { $0.hasPrefix(".") && $0.count > 1 }) {
-            s += 25; r.append("Gizli bir klasörde duruyor.")
+            s += 25; r.append(String(localized: "Sits in a hidden folder."))
         }
         if interpreters.contains(exe) || interpreters.contains(where: { exe.hasSuffix(($0 as NSString).lastPathComponent) && exe.hasPrefix("/") && !exe.contains(".app/") }) {
             let joined = item.arguments.joined(separator: " ")
-            s += 15; r.append("Bir betik yorumlayıcısı çalıştırıyor: \(joined.prefix(120))")
-            if joined.contains("curl") || joined.contains("base64") || joined.contains("http") { s += 25; r.append("Komut satırında indirme/şifre çözme izi var.") }
+            s += 15; r.append(String(localized: "Runs a script interpreter: \(joined.prefix(120))"))
+            if joined.contains("curl") || joined.contains("base64") || joined.contains("http") { s += 25; r.append(String(localized: "Its command line shows signs of downloading/decrypting.")) }
         }
         if item.label.hasPrefix("com.apple.") && !(item.signing?.kind == .apple) {
-            s += 40; r.append("Apple'a ait gibi adlandırılmış ama Apple imzalı değil.")
+            s += 40; r.append(String(localized: "Named like it belongs to Apple, but not signed by Apple."))
         }
         if !homebrew && item.keepAlive && item.runAtLoad && (item.signing?.kind == .unsigned || item.signing?.kind == .adhoc) {
-            s += 10; r.append("Sürekli açık kalacak şekilde ayarlanmış.")
+            s += 10; r.append(String(localized: "Set up to stay running all the time."))
         }
         if let c = item.created, Date().timeIntervalSince(c) < 7 * 86400 {
-            s += 5; r.append("Son 7 gün içinde eklendi.")
+            s += 5; r.append(String(localized: "Added in the last 7 days."))
         }
         if r.isEmpty {
-            r.append(item.signing?.isTrustedVendor == true ? "İmzalı ve doğrulanmış bir geliştiriciye ait." : "Belirgin bir risk işareti yok.")
+            r.append(item.signing?.isTrustedVendor == true ? String(localized: "Signed by a verified developer.") : String(localized: "No clear risk signs."))
         }
         item.riskScore = max(0, s)
         item.reasons = r
@@ -520,11 +520,11 @@ enum SecurityScanner {
     /// "activated enabled" and friends from systemextensionsctl, in plain Turkish.
     static func stateTitle(_ raw: String) -> String {
         let r = raw.lowercased()
-        if r.contains("uninstall") { return "Yeniden başlatınca kaldırılacak" }
-        if r.contains("waiting for user") { return "Onayınızı bekliyor" }
-        if r.contains("activated") && r.contains("enabled") { return "Etkin" }
-        if r.contains("disabled") { return "Kapalı" }
-        if r.contains("terminated") { return "Durdurulmuş" }
+        if r.contains("uninstall") { return String(localized: "Will be removed on restart") }
+        if r.contains("waiting for user") { return String(localized: "Waiting for your approval") }
+        if r.contains("activated") && r.contains("enabled") { return String(localized: "Enabled") }
+        if r.contains("disabled") { return String(localized: "Off") }
+        if r.contains("terminated") { return String(localized: "Stopped") }
         return raw
     }
 
@@ -562,10 +562,10 @@ enum SecurityScanner {
                 .components(separatedBy: " (").first ?? category
             let cat: String
             switch kind {
-            case let c where c.contains("network"): cat = "Ağ uzantısı (VPN/filtre)"
-            case let c where c.contains("endpoint"): cat = "Güvenlik (Endpoint Security)"
-            case let c where c.contains("driver"): cat = "Sürücü"
-            case let c where c.contains("cmio"): cat = "Kamera uzantısı"
+            case let c where c.contains("network"): cat = String(localized: "Network extension (VPN/filter)")
+            case let c where c.contains("endpoint"): cat = String(localized: "Security (Endpoint Security)")
+            case let c where c.contains("driver"): cat = String(localized: "Driver")
+            case let c where c.contains("cmio"): cat = String(localized: "Camera extension")
             default: cat = kind
             }
             out.append(SystemExtensionInfo(bundleID: bid, name: name, teamID: team, category: cat, state: stateTitle(state),
@@ -615,7 +615,7 @@ enum SecurityScanner {
                         for c in cs { perms += (c["matches"] as? [String] ?? []) }
                     }
                     let attrs = try? fm.attributesOfItem(atPath: extDir + "/" + id)
-                    out.append(BrowserExtension(browser: browser, profile: profile.isEmpty ? "Varsayılan" : profile, extID: id, name: name, version: m["version"] as? String ?? ver,
+                    out.append(BrowserExtension(browser: browser, profile: profile.isEmpty ? String(localized: "Default") : profile, extID: id, name: name, version: m["version"] as? String ?? ver,
                                                 permissions: Array(Set(perms)).sorted(), enabled: true, path: dir, installed: attrs?[.creationDate] as? Date))
                 }
             }
@@ -672,33 +672,33 @@ enum SecurityScanner {
     // MARK: Privacy permissions (TCC)
 
     static let tccNames: [String: (String, String)] = [
-        "kTCCServiceCamera": ("Kamera", "camera"),
-        "kTCCServiceMicrophone": ("Mikrofon", "mic"),
-        "kTCCServiceScreenCapture": ("Ekran Kaydı", "rectangle.dashed.badge.record"),
-        "kTCCServiceAccessibility": ("Erişilebilirlik (bilgisayarı kontrol)", "accessibility"),
-        "kTCCServiceSystemPolicyAllFiles": ("Tam Disk Erişimi", "externaldrive.badge.checkmark"),
-        "kTCCServiceListenEvent": ("Girdi İzleme (klavye)", "keyboard"),
-        "kTCCServicePostEvent": ("Girdi Gönderme", "keyboard.badge.ellipsis"),
-        "kTCCServiceAppleEvents": ("Otomasyon", "gearshape.2"),
-        "kTCCServiceAddressBook": ("Kişiler", "person.crop.circle"),
-        "kTCCServiceCalendar": ("Takvim", "calendar"),
-        "kTCCServiceReminders": ("Anımsatıcılar", "checklist"),
-        "kTCCServicePhotos": ("Fotoğraflar", "photo"),
-        "kTCCServiceSystemPolicyDesktopFolder": ("Masaüstü klasörü", "menubar.dock.rectangle"),
-        "kTCCServiceSystemPolicyDocumentsFolder": ("Belgeler klasörü", "doc"),
-        "kTCCServiceSystemPolicyDownloadsFolder": ("İndirilenler klasörü", "arrow.down.circle"),
-        "kTCCServiceSystemPolicyRemovableVolumes": ("Çıkarılabilir diskler", "externaldrive"),
-        "kTCCServiceSystemPolicyNetworkVolumes": ("Ağ diskleri", "server.rack"),
+        "kTCCServiceCamera": (String(localized: "Camera"), "camera"),
+        "kTCCServiceMicrophone": (String(localized: "Microphone"), "mic"),
+        "kTCCServiceScreenCapture": (String(localized: "Screen Recording"), "rectangle.dashed.badge.record"),
+        "kTCCServiceAccessibility": (String(localized: "Accessibility (control the computer)"), "accessibility"),
+        "kTCCServiceSystemPolicyAllFiles": (String(localized: "Full Disk Access"), "externaldrive.badge.checkmark"),
+        "kTCCServiceListenEvent": (String(localized: "Input Monitoring (keyboard)"), "keyboard"),
+        "kTCCServicePostEvent": (String(localized: "Input Sending"), "keyboard.badge.ellipsis"),
+        "kTCCServiceAppleEvents": (String(localized: "Automation"), "gearshape.2"),
+        "kTCCServiceAddressBook": (String(localized: "Contacts"), "person.crop.circle"),
+        "kTCCServiceCalendar": (String(localized: "Calendars"), "calendar"),
+        "kTCCServiceReminders": (String(localized: "Reminders"), "checklist"),
+        "kTCCServicePhotos": (String(localized: "Photos"), "photo"),
+        "kTCCServiceSystemPolicyDesktopFolder": (String(localized: "Desktop folder"), "menubar.dock.rectangle"),
+        "kTCCServiceSystemPolicyDocumentsFolder": (String(localized: "Documents folder"), "doc"),
+        "kTCCServiceSystemPolicyDownloadsFolder": (String(localized: "Downloads folder"), "arrow.down.circle"),
+        "kTCCServiceSystemPolicyRemovableVolumes": (String(localized: "Removable disks"), "externaldrive"),
+        "kTCCServiceSystemPolicyNetworkVolumes": (String(localized: "Network disks"), "server.rack"),
         "kTCCServiceBluetoothAlways": ("Bluetooth", "dot.radiowaves.left.and.right"),
-        "kTCCServiceDeveloperTool": ("Geliştirici Aracı", "hammer"),
-        "kTCCServiceEndpointSecurityClient": ("Güvenlik İzleme", "shield.lefthalf.filled"),
-        "kTCCServiceMediaLibrary": ("Medya Arşivi", "music.note"),
-        "kTCCServiceSpeechRecognition": ("Konuşma Tanıma", "waveform"),
-        "kTCCServiceLiverpool": ("Konum bazlı", "location"),
-        "kTCCServiceFileProviderDomain": ("Dosya Sağlayıcı", "folder.badge.gearshape"),
-        "kTCCServiceSystemPolicyAppBundles": ("Uygulama Yönetimi", "app.badge"),
-        "kTCCServiceSystemPolicyAppData": ("Diğer Uygulamaların Verisi", "tray.full"),
-        "kTCCServiceWebBrowserPublicKeyCredential": ("Geçiş Anahtarları", "person.badge.key"),
+        "kTCCServiceDeveloperTool": (String(localized: "Developer Tool"), "hammer"),
+        "kTCCServiceEndpointSecurityClient": (String(localized: "Security Monitoring"), "shield.lefthalf.filled"),
+        "kTCCServiceMediaLibrary": (String(localized: "Media Library"), "music.note"),
+        "kTCCServiceSpeechRecognition": (String(localized: "Speech Recognition"), "waveform"),
+        "kTCCServiceLiverpool": (String(localized: "Location based"), "location"),
+        "kTCCServiceFileProviderDomain": (String(localized: "File Provider"), "folder.badge.gearshape"),
+        "kTCCServiceSystemPolicyAppBundles": (String(localized: "App Management"), "app.badge"),
+        "kTCCServiceSystemPolicyAppData": (String(localized: "Other Apps' Data"), "tray.full"),
+        "kTCCServiceWebBrowserPublicKeyCredential": (String(localized: "Passkeys"), "person.badge.key"),
     ]
 
     static func tccEntries() -> ([TCCEntry], Bool) {
@@ -778,6 +778,6 @@ enum SecurityScanner {
         let t = Shell.run("/usr/bin/profiles", ["status", "-type", "enrollment"], timeout: 8)
         guard !t.isEmpty else { return nil }
         let mdm = t.lowercased().contains("mdm enrollment: yes")
-        return mdm ? "Bu Mac bir kurum (MDM) tarafından yönetiliyor. Yönetici ayarları uzaktan değiştirebilir." : "Bu Mac herhangi bir kurum tarafından yönetilmiyor (MDM yok)."
+        return mdm ? String(localized: "This Mac is managed by an organization (MDM). Its administrators can change settings remotely.") : String(localized: "This Mac is not managed by any organization (no MDM).")
     }
 }

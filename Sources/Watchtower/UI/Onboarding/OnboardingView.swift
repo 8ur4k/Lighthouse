@@ -17,13 +17,13 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider().opacity(0.4)
             HStack {
-                if page == 1 { Button("Geri") { withAnimation(.snappy) { page = 0 } } }
+                if page == 1 { Button("Back") { withAnimation(.snappy) { page = 0 } } }
                 Spacer()
                 if page == 0 {
-                    Button("Devam") { withAnimation(.snappy) { page = 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    Button("Continue") { withAnimation(.snappy) { page = 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Sonra") { finish() }
-                    Button("Başla") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    Button("Later") { finish() }
+                    Button("Get Started") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
             }
             .padding(16)
@@ -44,14 +44,14 @@ struct OnboardingView: View {
                 RadarSweep().frame(width: 170, height: 170)
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92, height: 92)
             }
-            Text("Watchtower'a hoş geldiniz").font(.largeTitle.weight(.bold))
-            Text("Mac'inizin gözlem kulesi. İnternetinizi, işlemcinizi, diskinizi, cihazlarınızı ve güvenliğinizi tek yerden izler; neyin neden olduğunu sade bir dille anlatır ve yönetmenizi sağlar.")
+            Text("Welcome to Watchtower").font(.largeTitle.weight(.bold))
+            Text("Your Mac's control tower. It watches your internet, CPU, disk, devices and security in one place, explains in plain words what is happening and why, and lets you manage it.")
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 560)
             HStack(spacing: 14) {
-                FeatureTile(symbol: "network", color: .blue, title: "Ağ", text: "Hangi uygulama nereye ne kadar veri gönderiyor; VPN arkasında bile")
-                FeatureTile(symbol: "gauge.with.dots.needle.67percent", color: .orange, title: "Performans", text: "Mac'i yoran her şey, nedeniyle birlikte")
-                FeatureTile(symbol: "internaldrive.fill", color: .purple, title: "Depolama", text: "Halka harita, önizleme ve güvenli temizlik")
-                FeatureTile(symbol: "shield.lefthalf.filled", color: .red, title: "Güvenlik", text: "Şüpheli başlangıç öğeleri, uzantılar, izinler")
+                FeatureTile(symbol: "network", color: .blue, title: String(localized: "Network"), text: String(localized: "Which app sends how much data where; even behind a VPN"))
+                FeatureTile(symbol: "gauge.with.dots.needle.67percent", color: .orange, title: String(localized: "Performance"), text: String(localized: "Everything that slows the Mac down, with the reason"))
+                FeatureTile(symbol: "internaldrive.fill", color: .purple, title: String(localized: "Storage"), text: String(localized: "Ring map, previews and safe cleanup"))
+                FeatureTile(symbol: "shield.lefthalf.filled", color: .red, title: String(localized: "Security"), text: String(localized: "Suspicious startup items, extensions, permissions"))
             }
             .padding(.horizontal, 24)
         }
@@ -62,28 +62,28 @@ struct OnboardingView: View {
         let p = app.permissions
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Watchtower'a gereken izinler").font(.title2.weight(.bold))
-                Text("Her izin bir özelliği açar. İstediğinizi şimdi, istediğinizi daha sonra verebilirsiniz. Watchtower verilerinizi hiçbir yere göndermez.")
+                Text("Permissions Watchtower needs").font(.title2.weight(.bold))
+                Text("Each permission turns on a feature. Give the ones you want now and the rest later. Watchtower never sends your data anywhere.")
                     .font(.callout).foregroundStyle(.secondary)
-                PermissionRow(symbol: "externaldrive.fill.badge.checkmark", color: .purple, title: "Tam Disk Erişimi",
-                              text: "Diskin tamamını haritalamak, gizlilik izinlerini ve güvenlik ayarlarını okumak için. Ayarlarda Watchtower'ı listeye ekleyip açın.",
-                              granted: p.fullDiskAccess == .granted, action: "Ayarları Aç") { PermissionCenter.openSettings("fda") }
-                PermissionRow(symbol: "lock.shield.fill", color: .green, title: "Yardımcı Servis (yönetici)",
-                              text: "İnternet engelleme/hız sınırı, VPN arkası trafik analizi ve sistem süreçlerini yönetmek için. macOS sizden parolanızı ister.",
-                              granted: app.helper.isConnected, action: app.helper.status == .installing ? "Kuruluyor…" : "Kur") { Task { _ = await app.helper.install() } }
-                PermissionRow(symbol: "bell.badge.fill", color: .red, title: "Bildirimler",
-                              text: "Disk dolunca, yeni bir uygulama internete bağlanınca veya şüpheli bir şey olunca haber vermek için.",
-                              granted: p.notifications == .granted, action: "İzin Ver") { p.requestNotifications() }
-                PermissionRow(symbol: "location.fill", color: .blue, title: "Konum (yalnız Wi‑Fi adı için)",
-                              text: "macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnız bu izinle paylaşır. Konumunuz kullanılmaz ve kaydedilmez.",
-                              granted: p.location == .granted, action: "İzin Ver") { p.requestLocation() }
+                PermissionRow(symbol: "externaldrive.fill.badge.checkmark", color: .purple, title: String(localized: "Full Disk Access"),
+                              text: String(localized: "To map the whole disk and read privacy permissions and security settings. In Settings, add Watchtower to the list and turn it on."),
+                              granted: p.fullDiskAccess == .granted, action: String(localized: "Open Settings")) { PermissionCenter.openSettings("fda") }
+                PermissionRow(symbol: "lock.shield.fill", color: .green, title: String(localized: "Helper Service (administrator)"),
+                              text: String(localized: "For internet blocking/speed limits, traffic analysis behind a VPN and managing system processes. macOS asks for your password."),
+                              granted: app.helper.isConnected, action: app.helper.status == .installing ? String(localized: "Installing…") : String(localized: "Install")) { Task { _ = await app.helper.install() } }
+                PermissionRow(symbol: "bell.badge.fill", color: .red, title: String(localized: "Notifications"),
+                              text: String(localized: "To tell you when the disk fills up, a new app connects to the internet or something suspicious happens."),
+                              granted: p.notifications == .granted, action: String(localized: "Allow")) { p.requestNotifications() }
+                PermissionRow(symbol: "location.fill", color: .blue, title: String(localized: "Location (only for the Wi‑Fi name)"),
+                              text: String(localized: "macOS shares the name of the Wi‑Fi network you're on only with this permission. Your location is not used or stored."),
+                              granted: p.location == .granted, action: String(localized: "Allow")) { p.requestLocation() }
                 PermissionRow(symbol: "dot.radiowaves.left.and.right", color: .teal, title: "Bluetooth",
-                              text: "Yakındaki cihaz radarı ve takip cihazı (AirTag vb.) uyarısı için. Radarı ilk açtığınızda sorulur.",
-                              granted: CBManager.authorization == .allowedAlways, action: "Radarı Aç") { app.devices.setRadar(true); app.devicesTab = .radar }
+                              text: String(localized: "For the nearby device radar and the tracker (AirTag etc.) warning. Asked the first time you open the radar."),
+                              granted: CBManager.authorization == .allowedAlways, action: String(localized: "Open Radar")) { app.devices.setRadar(true); app.devicesTab = .radar }
                 if app.ai.isAvailable == false {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "sparkles").foregroundStyle(.pink)
-                        Text("İsteğe bağlı: DeepSeek API anahtarınızı Ayarlar › Yapay Zeka bölümünde gösterilen dosyaya yapıştırırsanız yapay zeka özellikleri kendiliğinden açılır.")
+                        Text("Optional: if you paste your DeepSeek API key into the file shown in Settings › AI, the AI features turn on by themselves.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(.top, 4)
@@ -133,7 +133,7 @@ struct PermissionRow: View {
             }
             Spacer()
             if granted {
-                Label("Verildi", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout.weight(.semibold))
+                Label("Granted", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout.weight(.semibold))
             } else {
                 Button(action, action: perform)
             }
@@ -167,16 +167,16 @@ struct MenuBarView: View {
                           label: h.ready ? String(h.overall) : "…").frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Watchtower").font(.headline)
-                    Text(h.ready ? h.summary : "İlk ölçümler yapılıyor…").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(h.ready ? h.summary : String(localized: "Taking the first measurements…")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
                 if app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
             }
             HStack(spacing: 10) {
-                MiniStat(title: "İndirme", value: Fmt.rate(n.appsInRate), color: .wtDown)
-                MiniStat(title: "Yükleme", value: Fmt.rate(n.appsOutRate), color: .wtUp)
-                MiniStat(title: "İşlemci", value: TR.percent(s.cpuTotal), color: .orange)
-                MiniStat(title: "Bellek", value: Fmt.memory(s.memory.used), color: .green)
+                MiniStat(title: String(localized: "Download"), value: Fmt.rate(n.appsInRate), color: .wtDown)
+                MiniStat(title: String(localized: "Upload"), value: Fmt.rate(n.appsOutRate), color: .wtUp)
+                MiniStat(title: String(localized: "CPU"), value: TR.percent(s.cpuTotal), color: .orange)
+                MiniStat(title: String(localized: "Memory"), value: Fmt.memory(s.memory.used), color: .green)
             }
             if let top = app.insights.first(where: { $0.severity >= .warning }) {
                 HStack(alignment: .top, spacing: 8) {
@@ -193,8 +193,8 @@ struct MenuBarView: View {
                     Image(systemName: "globe.europe.africa.fill").foregroundStyle(dpi.isActive ? Color.mint : Color.secondary)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("DPI Bypass").font(.caption.weight(.semibold))
-                        Text(dpi.isActive ? "Açık · \(dpi.config.scope == .all ? "tüm cihaz" : "seçili uygulamalar")"
-                                          : (dpi.status.safeMode ? "Güvenli modda durdu" : "Kapalı"))
+                        Text(dpi.isActive ? String(localized: "On · \(dpi.config.scope == .all ? String(localized: "whole device") : String(localized: "chosen apps"))")
+                                          : (dpi.status.safeMode ? String(localized: "Stopped in safe mode") : String(localized: "Off")))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -203,24 +203,24 @@ struct MenuBarView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("İnterneti en çok kullananlar").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                Text("Top internet users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                 ForEach(app.network.apps.filter { !$0.isVPNCarrier && $0.totalRate > 0 }.sorted { $0.totalRate > $1.totalRate }.prefix(3)) { a in
                     HStack { AppIconView(path: a.path, size: 16); Text(a.name).font(.caption).lineLimit(1); Spacer(); Text(Fmt.rate(a.totalRate)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 }
-                Text("İşlemciyi en çok kullananlar").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
+                Text("Top CPU users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
                 ForEach(app.processes.groups.sorted { $0.cpu > $1.cpu }.prefix(3)) { g in
                     HStack { AppIconView(path: g.path, size: 16); Text(g.name).font(.caption).lineLimit(1); Spacer(); Text(TR.percent(g.cpu)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 }
             }
             if let rel = app.updater.available {
-                Button { app.updater.install() } label: { Label("Güncelle: \(rel.version) (\(String(rel.build)))", systemImage: "arrow.down.circle.fill") }
+                Button { app.updater.install() } label: { Label("Update: \(rel.version) (\(String(rel.build)))", systemImage: "arrow.down.circle.fill") }
                     .buttonStyle(.borderedProminent).tint(.green)
             }
             Divider()
             HStack {
-                Button("Watchtower'ı Aç") { openWindow(id: "main"); NSApp.activate() }.buttonStyle(.borderedProminent)
+                Button("Open Watchtower") { openWindow(id: "main"); NSApp.activate() }.buttonStyle(.borderedProminent)
                 Spacer()
-                Button("Çık") { app.quitNow() }
+                Button("Quit") { app.quitNow() }
             }
         }
         .padding(14)

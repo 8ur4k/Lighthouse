@@ -54,7 +54,7 @@ public final class ReplayEditorModel {
     public var waveMic: [Float] = []
 
     // History
-    /// One step of the history: the edit and whether the sound rows were split off ("Sesleri ayır" is undoable too).
+    /// One step of the history: the edit and whether the sound rows were split off ("Split sounds" is undoable too).
     private struct Snapshot: Equatable {
         var edit: ReplayEdit
         var audioSplit: Bool
@@ -65,7 +65,7 @@ public final class ReplayEditorModel {
     public var canUndo = false
     public var canRedo = false
 
-    /// Settings of "Kaydet", remembered across clips (the gear button changes them).
+    /// Settings of "Save", remembered across clips (the gear button changes them).
     public var exportSettings = ExportSettings.load() {
         didSet { if exportSettings != oldValue { exportSettings.save() } }
     }
@@ -106,9 +106,9 @@ public final class ReplayEditorModel {
 
     public static func laneName(_ lane: Int) -> String {
         switch lane {
-        case ReplayEdit.video: return "Görüntü"
-        case ReplayEdit.system: return "Sistem sesi"
-        default: return "Mikrofon"
+        case ReplayEdit.video: return String(localized: "Picture")
+        case ReplayEdit.system: return String(localized: "System sound")
+        default: return String(localized: "Microphone")
         }
     }
 
@@ -125,7 +125,7 @@ public final class ReplayEditorModel {
             while !FileManager.default.fileExists(atPath: url.path) {
                 if Date().timeIntervalSince(start) > 1800 {
                     preparing = false
-                    loadError = "Kayıt hazırlanamadı ya da silindi."
+                    loadError = String(localized: "The clip could not be prepared or was deleted.")
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(200))
@@ -137,7 +137,7 @@ public final class ReplayEditorModel {
         do {
             let t = try await ReplayTracks.load(asset)
             tracks = t
-            guard let v = t.video else { loadError = "Bu dosyada görüntü yok."; return }
+            guard let v = t.video else { loadError = String(localized: "This file has no picture."); return }
             duration = t.duration
             edit = ReplayEdit(duration: duration)
             box.set(edit)
@@ -151,7 +151,7 @@ public final class ReplayEditorModel {
             try await buildPreview(asset: asset, tracks: t)
             loaded = true
         } catch {
-            loadError = "Kayıt açılamadı: \(error.localizedDescription)"
+            loadError = String(localized: "The clip could not be opened: \(error.localizedDescription)")
             return
         }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
@@ -637,7 +637,7 @@ public final class ReplayEditorModel {
         guard let cg = try? await gen.image(at: CMTime(seconds: currentTime, preferredTimescale: 600)).image else { return nil }
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
-        let out = ReplayLibrary.uniqueURL(in: url.deletingLastPathComponent(), name: "\(name) — kare \(ReplayFormat.clock(currentTime).replacingOccurrences(of: ":", with: "."))", ext: "png")
+        let out = ReplayLibrary.uniqueURL(in: url.deletingLastPathComponent(), name: String(localized: "\(name) — frame \(ReplayFormat.clock(currentTime).replacingOccurrences(of: ":", with: "."))"), ext: "png")
         do { try data.write(to: out) } catch { return nil }
         return out
     }
@@ -650,10 +650,10 @@ public final class ReplayEditorModel {
             public var id: String { rawValue }
             public var title: String {
                 switch self {
-                case .source: return "Kaynağa yakın"
-                case .high: return "Yüksek"
-                case .medium: return "Orta"
-                case .low: return "Düşük"
+                case .source: return String(localized: "Close to the source")
+                case .high: return String(localized: "High")
+                case .medium: return String(localized: "Fair")
+                case .low: return String(localized: "Low")
                 }
             }
         }
@@ -670,7 +670,7 @@ public final class ReplayEditorModel {
 
         static var fileURL: URL { Replay.supportDir.appendingPathComponent("editor-save.json") }
 
-        /// The remembered "Kaydet" settings (defaults when none were saved or the file is unreadable).
+        /// The remembered "Save" settings (defaults when none were saved or the file is unreadable).
         public static func load() -> ExportSettings {
             guard let d = try? Data(contentsOf: fileURL), let s = try? JSONDecoder().decode(ExportSettings.self, from: d) else { return ExportSettings() }
             return s
@@ -698,7 +698,7 @@ public final class ReplayEditorModel {
 
     public var canSave: Bool { loaded && resultDuration > 0.1 }
 
-    /// "Kaydet": hands the result to a background job and returns at once (the window closes; the recordings list
+    /// "Save": hands the result to a background job and returns at once (the window closes; the recordings list
     /// shows the clip as being saved until it is written).
     @discardableResult
     public func save(_ s: ExportSettings) -> Bool {
@@ -723,7 +723,7 @@ public final class ReplayEditorModel {
 }
 
 /// Edited clips being written after their editor window closed. The editor process stays (without a Dock icon) until
-/// they are done; the recordings list shows each as "Kaydediliyor" with its progress.
+/// they are done; the recordings list shows each as "Saving" with its progress.
 @MainActor
 public enum ReplayBackgroundSaves {
     public private(set) static var running = 0
@@ -754,10 +754,10 @@ public enum ReplayBackgroundSaves {
         if replaceOriginal {
             target = source.deletingPathExtension().appendingPathExtension(container.ext)
         } else {
-            target = ReplayLibrary.uniqueURL(in: dir, name: "\(name) (düzenlendi)", ext: container.ext)
+            target = ReplayLibrary.uniqueURL(in: dir, name: String(localized: "\(name) (edited)"), ext: container.ext)
             var n = 2
             while reserved.contains(target.path) {
-                target = ReplayLibrary.uniqueURL(in: dir, name: "\(name) (düzenlendi \(n))", ext: container.ext)
+                target = ReplayLibrary.uniqueURL(in: dir, name: String(localized: "\(name) (edited \(n))"), ext: container.ext)
                 n += 1
             }
         }
@@ -803,7 +803,7 @@ public enum ReplayBackgroundSaves {
                 if let failed {
                     let a = NSAlert()
                     a.alertStyle = .warning
-                    a.messageText = "“\(final.deletingPathExtension().lastPathComponent)” kaydedilemedi"
+                    a.messageText = String(localized: "“\(final.deletingPathExtension().lastPathComponent)” could not be saved")
                     a.informativeText = failed
                     NSApp.activate()
                     a.runModal()

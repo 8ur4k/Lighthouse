@@ -11,7 +11,7 @@ struct FileInspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Ayrıntılar").font(.headline)
+                    Text("Details").font(.headline)
                     Spacer()
                     Button { storage.select(nil) } label: { Image(systemName: "xmark.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }
@@ -32,57 +32,57 @@ struct FileInspector: View {
                     }
                     if let v = storage.aiVerdicts[d.path] {
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack { AIVerdictChip(verdict: v); Text("önem \(v.importance)/100").font(.caption2).foregroundStyle(.secondary) }
+                            HStack { AIVerdictChip(verdict: v); Text("importance \(v.importance)/100").font(.caption2).foregroundStyle(.secondary) }
                             Text(v.reason).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    InspectorSection(title: "Boyut") {
-                        KV(key: "Diskte kapladığı", value: Fmt.bytes(d.allocatedSize))
-                        if d.logicalSize != d.allocatedSize && d.logicalSize > 0 { KV(key: "Gerçek boyut", value: Fmt.bytes(d.logicalSize)) }
-                        if let c = d.itemCount { KV(key: "İçindeki öğe", value: c.formatted()) }
+                    InspectorSection(title: String(localized: "Size")) {
+                        KV(key: String(localized: "Size on disk"), value: Fmt.bytes(d.allocatedSize))
+                        if d.logicalSize != d.allocatedSize && d.logicalSize > 0 { KV(key: String(localized: "Actual size"), value: Fmt.bytes(d.logicalSize)) }
+                        if let c = d.itemCount { KV(key: String(localized: "Items inside"), value: c.formatted()) }
                     }
-                    InspectorSection(title: "Zaman çizelgesi") {
-                        KV(key: "Oluşturuldu", value: TR.date(d.created))
-                        KV(key: "Değiştirildi", value: TR.date(d.modified))
-                        if let o = d.lastOpened { KV(key: "Son açılış", value: TR.date(o)) }
-                        KV(key: "Son erişim", value: TR.date(d.accessed))
-                        if let a = d.dateAdded { KV(key: "Klasöre eklendi", value: TR.date(a)) }
-                        if let u = d.useCount { KV(key: "Kaç kez açıldı", value: "\(u)") }
+                    InspectorSection(title: String(localized: "Timeline")) {
+                        KV(key: String(localized: "Created"), value: TR.date(d.created))
+                        KV(key: String(localized: "Changed"), value: TR.date(d.modified))
+                        if let o = d.lastOpened { KV(key: String(localized: "Last opened"), value: TR.date(o)) }
+                        KV(key: String(localized: "Last opened"), value: TR.date(d.accessed))
+                        if let a = d.dateAdded { KV(key: String(localized: "Added to folder"), value: TR.date(a)) }
+                        if let u = d.useCount { KV(key: String(localized: "Times opened"), value: "\(u)") }
                     }
-                    InspectorSection(title: "Kaynak ve sahip") {
-                        if let c = d.creatorApp { KV(key: "Oluşturan uygulama", value: c) }
+                    InspectorSection(title: String(localized: "Source and owner")) {
+                        if let c = d.creatorApp { KV(key: String(localized: "Created by app"), value: c) }
                         if let o = d.ownerApp {
-                            KV(key: "Ait olduğu uygulama", value: o + (d.ownerInstalled == false ? " (yüklü değil)" : ""))
+                            KV(key: String(localized: "Belongs to app"), value: o + (d.ownerInstalled == false ? String(localized: " (not installed)") : ""))
                         }
                         if let r = d.ownerReason { Text(r).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                        if let by = d.downloadedBy { KV(key: "İndiren", value: by) }
-                        if let at = d.downloadedAt { KV(key: "İndirilme", value: TR.date(at)) }
+                        if let by = d.downloadedBy { KV(key: String(localized: "Downloaded by"), value: by) }
+                        if let at = d.downloadedAt { KV(key: String(localized: "Downloaded from"), value: TR.date(at)) }
                         ForEach(d.whereFrom.prefix(2), id: \.self) { w in
                             Text(w).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                         }
-                        if let p = d.posixOwner { KV(key: "Dosya sahibi", value: p) }
-                        if let p = d.permissions { KV(key: "İzinler", value: p, mono: true) }
+                        if let p = d.posixOwner { KV(key: String(localized: "File owner"), value: p) }
+                        if let p = d.permissions { KV(key: String(localized: "Permissions"), value: p, mono: true) }
                         if !d.tags.isEmpty { KV(key: "Etiketler", value: d.tags.joined(separator: ", ")) }
                     }
-                    InspectorSection(title: "Şu an kim kullanıyor?") {
+                    InspectorSection(title: String(localized: "Who is using it right now?")) {
                         if storage.detailsUsersLoading {
-                            HStack { ProgressView().controlSize(.small); Text("Kontrol ediliyor…").font(.caption).foregroundStyle(.secondary) }
+                            HStack { ProgressView().controlSize(.small); Text("Checking…").font(.caption).foregroundStyle(.secondary) }
                         } else if let users = storage.detailsUsers {
-                            if users.isEmpty { Text("Hiçbir uygulama bu öğeyi açık tutmuyor.").font(.caption).foregroundStyle(.secondary) }
+                            if users.isEmpty { Text("No app keeps this item open.").font(.caption).foregroundStyle(.secondary) }
                             ForEach(users, id: \.pid) { u in
                                 HStack { Text(u.name).font(.callout); Spacer(); Text("PID \(String(u.pid))").font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
                             }
                         } else {
-                            Button("Açık tutan uygulamaları bul") { storage.findUsers() }.controlSize(.small)
+                            Button("Find apps keeping it open") { storage.findUsers() }.controlSize(.small)
                         }
                     }
                     ActionsRow(details: d)
-                    AIExplainButton(kind: d.isDirectory ? "klasör" : "dosya", subject: d.name, facts: {
-                        var f: [String: String] = ["yol": d.path, "tür": d.kind, "boyut": Fmt.bytes(d.allocatedSize), "oluşturulma": TR.date(d.created), "değiştirilme": TR.date(d.modified), "son erişim": TR.date(d.accessed)]
-                        if let c = d.itemCount { f["öğe sayısı"] = "\(c)" }
-                        if let o = d.ownerApp { f["ilişkili uygulama"] = o + (d.ownerInstalled == false ? " (yüklü değil)" : "") }
-                        if let c = d.creatorApp { f["oluşturan"] = c }
-                        if let w = d.whereFrom.first, let host = URL(string: w)?.host { f["indirildiği site"] = host }
+                    AIExplainButton(kind: d.isDirectory ? String(localized: "folder") : String(localized: "file"), subject: d.name, facts: {
+                        var f: [String: String] = [String(localized: "path"): d.path, String(localized: "type"): d.kind, String(localized: "size"): Fmt.bytes(d.allocatedSize), String(localized: "created"): TR.date(d.created), String(localized: "modified"): TR.date(d.modified), String(localized: "last opened"): TR.date(d.accessed)]
+                        if let c = d.itemCount { f[String(localized: "item count")] = "\(c)" }
+                        if let o = d.ownerApp { f[String(localized: "related app")] = o + (d.ownerInstalled == false ? String(localized: " (not installed)") : "") }
+                        if let c = d.creatorApp { f[String(localized: "created by")] = c }
+                        if let w = d.whereFrom.first, let host = URL(string: w)?.host { f[String(localized: "downloaded from site")] = host }
                         return f
                     })
                 } else {
@@ -101,7 +101,7 @@ struct InspectorSection<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title.uppercased(with: Locale(identifier: "tr_TR"))).font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+            Text(title.uppercased(with: Locale.current)).font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
             content
         }
     }
@@ -134,25 +134,25 @@ struct ActionsRow: View {
         let protected = StorageModel.isProtected(d.path)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button("Aç") { NSWorkspace.shared.open(URL(fileURLWithPath: d.path)) }
-                Button("Finder'da Göster") { storage.reveal(d.path) }
+                Button("Open") { NSWorkspace.shared.open(URL(fileURLWithPath: d.path)) }
+                Button("Show in Finder") { storage.reveal(d.path) }
             }
             HStack {
                 if storage.isCollected(d.path) {
-                    Button("Listeden Çıkar") { storage.uncollect(d.path) }
+                    Button("Remove from List") { storage.uncollect(d.path) }
                 } else {
-                    Button("Silme Listesine Ekle") { storage.collect(path: d.path, size: d.allocatedSize) }.disabled(protected)
+                    Button("Add to Delete List") { storage.collect(path: d.path, size: d.allocatedSize) }.disabled(protected)
                 }
-                Button("Çöp Sepetine Taşı", role: .destructive) { confirm = true }.disabled(protected)
+                Button("Move to Trash", role: .destructive) { confirm = true }.disabled(protected)
             }
-            if protected { Text("Bu konum macOS'un çalışması için korunuyor; Watchtower silmenize izin vermez.").font(.caption2).foregroundStyle(.secondary) }
+            if protected { Text("This location is protected so macOS can run; Watchtower won't let you delete it.").font(.caption2).foregroundStyle(.secondary) }
         }
-        .confirmationDialog("\(d.name) Çöp Sepetine taşınsın mı?", isPresented: $confirm) {
-            Button("Çöp Sepetine Taşı (\(Fmt.bytes(d.allocatedSize)))", role: .destructive) {
+        .confirmationDialog("Move \(d.name) to the Trash?", isPresented: $confirm) {
+            Button("Move to Trash (\(Fmt.bytes(d.allocatedSize)))", role: .destructive) {
                 let f = storage.trash([d.path])
-                app.flash(f.isEmpty ? "Çöp Sepetine taşındı" : f[0].1, ok: f.isEmpty)
+                app.flash(f.isEmpty ? String(localized: "Moved to the Trash") : f[0].1, ok: f.isEmpty)
                 if f.isEmpty { storage.select(nil) }
             }
-        } message: { Text("İsterseniz Çöp Sepeti'nden geri alabilirsiniz.") }
+        } message: { Text("You can get it back from the Trash if you like.") }
     }
 }

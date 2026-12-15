@@ -7,10 +7,10 @@ struct StorageView: View {
     var body: some View {
         @Bindable var storage = app.storage
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Depolama", subtitle: "Neyin yer kapladığını görün, neyin silinebileceğini anlayın, güvenle temizleyin", symbol: "internaldrive.fill", tint: .purple) {
+            ScreenHeader(title: String(localized: "Storage"), subtitle: String(localized: "See what takes up space, understand what can be deleted, clean up safely"), symbol: "internaldrive.fill", tint: .purple) {
                 HStack(spacing: 8) {
                     if storage.tree != nil && !storage.scanning {
-                        Button { storage.rescan() } label: { Label("Yeniden Tara", systemImage: "arrow.clockwise") }
+                        Button { storage.rescan() } label: { Label("Scan Again", systemImage: "arrow.clockwise") }
                     }
                     ScanTargetMenu()
                 }
@@ -52,9 +52,9 @@ struct ScanTargetMenu: View {
                 Button { app.storage.scan(t) } label: { Label(t.name, systemImage: t.symbol) }
             }
             Divider()
-            Button("Klasör Seç…") { pickFolder(app.storage) }
+            Button("Choose Folder…") { pickFolder(app.storage) }
         } label: {
-            Label("Tara", systemImage: "scope")
+            Label("Scan", systemImage: "scope")
         }
         .fixedSize()
     }
@@ -65,8 +65,8 @@ struct ScanTargetMenu: View {
     p.canChooseDirectories = true
     p.canChooseFiles = false
     p.allowsMultipleSelection = false
-    p.prompt = "Tara"
-    p.message = "Watchtower'ın analiz edeceği klasörü seçin"
+    p.prompt = String(localized: "Scan")
+    p.message = String(localized: "Choose the folder for Watchtower to analyze")
     if p.runModal() == .OK, let u = p.url {
         storage.scan(ScanTarget(path: u.path, name: u.lastPathComponent, symbol: "folder"))
     }
@@ -100,15 +100,15 @@ struct VolumeCard: View {
                         Image(systemName: v.isInternal ? "internaldrive" : "externaldrive").foregroundStyle(.secondary)
                         Text(v.name).font(.callout.weight(.semibold)).lineLimit(1)
                     }
-                    Text("\(Fmt.bytes(v.available)) boş · \(Fmt.bytes(v.total))").font(.caption).foregroundStyle(.secondary)
+                    Text("\(Fmt.bytes(v.available)) free · \(Fmt.bytes(v.total))").font(.caption).foregroundStyle(.secondary)
                     if v.purgeable > 500_000_000 {
-                        Text("+\(Fmt.bytes(v.purgeable)) macOS gerekirse boşaltır").font(.caption2).foregroundStyle(.secondary)
-                            .help("Boşaltılabilir alan: iCloud ile eşlenmiş dosyalar, önbellekler ve yerel Time Machine anlık görüntüleri. macOS yer gerektiğinde bunları kendisi siler.")
+                        Text("+\(Fmt.bytes(v.purgeable)) macOS frees if needed").font(.caption2).foregroundStyle(.secondary)
+                            .help("Purgeable space: files synced with iCloud, caches and local Time Machine snapshots. macOS deletes these itself when it needs room.")
                     }
                 }
                 if v.isRemovable {
                     Button { try? NSWorkspace.shared.unmountAndEjectDevice(at: v.url) } label: { Image(systemName: "eject.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Çıkar")
+                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Eject")
                 }
             }
         }
@@ -125,8 +125,8 @@ struct ScanLanding: View {
                     Image(systemName: "internaldrive.fill").font(.system(size: 34)).foregroundStyle(.purple)
                 }
                 .padding(.top, 20)
-                Text("Diskinizi haritalayalım").font(.title2.weight(.bold))
-                Text("Watchtower seçtiğiniz yeri birkaç saniyede tarar; her klasörü halka harita olarak gösterir. Tıklayarak içine girer, önizler, nelerin güvenle silinebileceğini görürsünüz. Dosya içerikleri okunmaz.")
+                Text("Let's map your disk").font(.title2.weight(.bold))
+                Text("Watchtower scans the place you choose in a few seconds and shows every folder as a ring map. Click to go inside, preview, and see what can be deleted safely. File contents are not read.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 560)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
                     ForEach(app.storage.suggestedTargets, id: \.self) { t in
@@ -149,7 +149,7 @@ struct ScanLanding: View {
                     Button { pickFolder(app.storage) } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "folder.badge.plus").font(.title3).foregroundStyle(.secondary).frame(width: 28)
-                            Text("Başka bir klasör…").font(.callout.weight(.semibold))
+                            Text("Another folder…").font(.callout.weight(.semibold))
                             Spacer()
                         }
                         .padding(12)
@@ -164,11 +164,11 @@ struct ScanLanding: View {
                         HStack(spacing: 10) {
                             Image(systemName: "lock.shield").foregroundStyle(.orange).font(.title3)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Tam Disk Erişimi verilmemiş").font(.callout.weight(.semibold))
-                                Text("Mail, Mesajlar, Safari ve bazı sistem klasörleri okunamaz; bunların boyutu \"erişilemeyen\" olarak sayılır.").font(.caption).foregroundStyle(.secondary)
+                                Text("Full Disk Access not granted").font(.callout.weight(.semibold))
+                                Text("Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\".").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("İzin Ver") { PermissionCenter.openSettings("fda") }
+                            Button("Allow") { PermissionCenter.openSettings("fda") }
                         }
                     }
                     .frame(maxWidth: 720)
@@ -189,19 +189,19 @@ struct ScanProgressView: View {
                 RadarSweep(tint: .purple).frame(width: 190, height: 190)
                 VStack(spacing: 2) {
                     Text(Fmt.bytes(p.bytes)).font(.title2.weight(.bold).monospacedDigit())
-                    Text("bulundu").font(.caption).foregroundStyle(.secondary)
+                    Text("found").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Text("\(app.storage.target?.name ?? "") taranıyor…").font(.title3.weight(.semibold))
+            Text("Scanning \(app.storage.target?.name ?? "")…").font(.title3.weight(.semibold))
             HStack(spacing: 22) {
-                KVSmall("Dosya", p.files.formatted())
-                KVSmall("Klasör", p.directories.formatted())
-                KVSmall("Süre", String(format: "%.1f sn", p.elapsed))
-                if p.restricted > 0 { KVSmall("Erişilemeyen", p.restricted.formatted()) }
+                KVSmall(String(localized: "File"), p.files.formatted())
+                KVSmall(String(localized: "Folder"), p.directories.formatted())
+                KVSmall(String(localized: "Time"), String(format: "%.1f sn", p.elapsed))
+                if p.restricted > 0 { KVSmall(String(localized: "Inaccessible"), p.restricted.formatted()) }
             }
             .frame(maxWidth: p.restricted > 0 ? 440 : 330)
             Text(AIPrivacy.path(p.currentPath)).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 520)
-            Button("İptal") { app.storage.cancelScan() }
+            Button("Cancel") { app.storage.cancelScan() }
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -241,11 +241,11 @@ struct MapTab: View {
 struct MapLegend: View {
     var body: some View {
         VStack(spacing: 4) {
-            Text("Her renk yandaki listede bir öğedir. Dış halkalar o öğenin içindekilerdir.")
+            Text("Each color is an item in the list beside it. The outer rings are what's inside that item.")
             HStack(spacing: 12) {
-                Label("Halkaya tıkla: içine gir", systemImage: "cursorarrow.click")
-                Label("Ortaya tıkla: geri", systemImage: "arrow.up.circle")
-                HStack(spacing: 4) { Circle().fill(Color.white.opacity(0.22)).frame(width: 8, height: 8); Text("küçük öğeler") }
+                Label("Click a ring: go inside", systemImage: "cursorarrow.click")
+                Label("Click the center: back", systemImage: "arrow.up.circle")
+                HStack(spacing: 4) { Circle().fill(Color.white.opacity(0.22)).frame(width: 8, height: 8); Text("small items") }
             }
             .labelStyle(TightLabelStyle())
         }
@@ -277,12 +277,12 @@ struct Breadcrumb: View {
                 }
             }
             Spacer()
-            TextField("Bu klasörde ara", text: $s.filterText).textFieldStyle(.roundedBorder).frame(width: 180)
-            Picker("Sırala", selection: $s.sortMode) {
+            TextField("Search in this folder", text: $s.filterText).textFieldStyle(.roundedBorder).frame(width: 180)
+            Picker("Sort", selection: $s.sortMode) {
                 ForEach(StorageModel.SortMode.allCases.filter { $0 != .ai || app.ai.isAvailable }) { m in Text(m.title).tag(m) }
             }
             .frame(width: 190)
-            Toggle("Gizlileri göster", isOn: $s.showHidden).toggleStyle(.checkbox)
+            Toggle("Show hidden", isOn: $s.showHidden).toggleStyle(.checkbox)
         }
     }
 }
@@ -302,8 +302,8 @@ struct ChildrenList: View {
                             .tag(i)
                             .contextMenu { ItemContextMenu(path: storage.realPath(i), size: tree.size[Int(i)], isDir: tree.isDir(i), index: i) }
                     }
-                    if kids.count > 1500 { Text("… ve \(kids.count - 1500) öğe daha").foregroundStyle(.secondary) }
-                    if kids.isEmpty { Text(storage.filterText.isEmpty ? "Bu klasör boş." : "Eşleşen öğe yok.").foregroundStyle(.secondary) }
+                    if kids.count > 1500 { Text("… and \(kids.count - 1500) more items").foregroundStyle(.secondary) }
+                    if kids.isEmpty { Text(storage.filterText.isEmpty ? String(localized: "This folder is empty.") : String(localized: "No matching items.")).foregroundStyle(.secondary) }
                 }
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
@@ -335,14 +335,14 @@ struct ChildRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(tree.name(i)).lineLimit(1).truncationMode(.middle)
-                    if StorageModel.isProtected(path) { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).help("Sistem için korunuyor") }
-                    if storage.isCollected(path) { Image(systemName: "tray.full.fill").font(.caption2).foregroundStyle(.purple).help("Silme listesinde") }
+                    if StorageModel.isProtected(path) { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).help("Protected for the system") }
+                    if storage.isCollected(path) { Image(systemName: "tray.full.fill").font(.caption2).foregroundStyle(.purple).help("In the delete list") }
                     if let v = storage.aiVerdicts[path] { AIVerdictChip(verdict: v) }
                 }
                 HStack(spacing: 8) {
-                    if isDir { Text("\(tree.fileCount[Int(i)].formatted()) öğe") }
-                    if let m = tree.modified(i) { Text("değişti \(TR.ago(m))") }
-                    if let a = tree.accessed(i), let m = tree.modified(i), a.timeIntervalSince(m) > 86400 { Text("açıldı \(TR.ago(a))") }
+                    if isDir { Text("\(tree.fileCount[Int(i)].formatted()) items") }
+                    if let m = tree.modified(i) { Text("changed \(TR.ago(m))") }
+                    if let a = tree.accessed(i), let m = tree.modified(i), a.timeIntervalSince(m) > 86400 { Text("opened \(TR.ago(a))") }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
             }
@@ -351,7 +351,7 @@ struct ChildRow: View {
             Text(Fmt.bytes(tree.size[Int(i)])).font(.callout.monospacedDigit()).frame(width: 74, alignment: .trailing)
             if isDir && !tree.isPackage(i) {
                 Button { withAnimation(.snappy) { storage.drill(i) } } label: { Image(systemName: "chevron.right.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).help("İçine gir")
+                    .buttonStyle(.plain).help("Go inside")
             }
         }
         .padding(.vertical, 2)
@@ -369,19 +369,19 @@ struct AITriageBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles").foregroundStyle(.pink)
-                Text(storage.aiRunning ? "Yapay zeka inceliyor…" : "Bu klasördekileri yapay zekaya puanlat").font(.caption.weight(.semibold))
+                Text(storage.aiRunning ? String(localized: "AI is reviewing…") : String(localized: "Have the AI score what's in this folder")).font(.caption.weight(.semibold))
                 if storage.aiRunning { ProgressView().controlSize(.mini) }
                 Spacer()
-                Button(showNote ? "Notu gizle" : "Not ekle") { showNote.toggle() }.buttonStyle(.borderless).font(.caption)
-                Button("Puanlat") {
+                Button(showNote ? String(localized: "Hide note") : String(localized: "Add note")) { showNote.toggle() }.buttonStyle(.borderless).font(.caption)
+                Button("Score") {
                     let idx = Array(indices.prefix(150))
                     Task { await storage.runAITriage(ai: app.ai, items: storage.inputs(forTreeIndices: idx), note: storage.aiNote) ; if storage.aiError == nil { storage.sortMode = .ai } }
                 }
                 .controlSize(.small).disabled(storage.aiRunning || indices.isEmpty)
-                .help("Yalnız adlar, yollar, boyutlar ve tarihler gönderilir; dosya içerikleri asla gönderilmez.")
+                .help("Only names, paths, sizes and dates are sent; file contents are never sent.")
             }
             if showNote {
-                TextField("Ör: Oyunlarla ilgili olanları bul · Adobe'dan kalanları işaretle · Fotoğraflara dokunma", text: $s.aiNote, axis: .vertical)
+                TextField("E.g.: Find the gaming-related ones · Mark Adobe leftovers · Don't touch photos", text: $s.aiNote, axis: .vertical)
                     .textFieldStyle(.roundedBorder).font(.caption).lineLimit(1...3)
             }
             if let e = storage.aiError { Text(e).font(.caption).foregroundStyle(.red) }
@@ -403,22 +403,22 @@ struct ItemContextMenu: View {
     var body: some View {
         let storage = app.storage
         let protected = StorageModel.isProtected(path)
-        Button("Aç") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-        Button("Finder'da göster") { storage.reveal(path) }
-        if let i = index { Button("Ayrıntılar ve önizleme") { storage.select(i) } }
+        Button("Open") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        Button("Show in Finder") { storage.reveal(path) }
+        if let i = index { Button("Details and preview") { storage.select(i) } }
         Divider()
         if storage.isCollected(path) {
-            Button("Silme listesinden çıkar") { storage.uncollect(path) }
+            Button("Remove from delete list") { storage.uncollect(path) }
         } else {
-            Button("Silme listesine ekle") { storage.collect(path: path, size: size) }.disabled(protected)
+            Button("Add to delete list") { storage.collect(path: path, size: size) }.disabled(protected)
         }
-        Button("Çöp Sepetine taşı") {
+        Button("Move to Trash") {
             let f = storage.trash([path])
-            if let e = f.first { app.flash("\((e.0 as NSString).lastPathComponent): \(e.1)", ok: false) } else { app.flash("Çöp Sepetine taşındı · \(Fmt.bytes(size))") }
+            if let e = f.first { app.flash("\((e.0 as NSString).lastPathComponent): \(e.1)", ok: false) } else { app.flash(String(localized: "Moved to the Trash · \(Fmt.bytes(size))")) }
         }
         .disabled(protected)
         Divider()
-        Button("Yolu kopyala") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(path, forType: .string) }
+        Button("Copy path") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(path, forType: .string) }
     }
 }
 
@@ -435,7 +435,7 @@ struct CollectorTray: View {
         HStack(spacing: 12) {
             Image(systemName: "tray.full.fill").font(.title3).foregroundStyle(.purple)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Silme listesi: \(storage.collector.count) öğe · \(Fmt.bytes(storage.collectorTotal))").font(.callout.weight(.semibold))
+                Text("Delete list: \(storage.collector.count) items · \(Fmt.bytes(storage.collectorTotal))").font(.callout.weight(.semibold))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(storage.collector) { c in
@@ -452,38 +452,38 @@ struct CollectorTray: View {
                 }
             }
             Spacer()
-            Button("Listeyi Boşalt") { storage.collector.removeAll() }.buttonStyle(.borderless)
+            Button("Empty List") { storage.collector.removeAll() }.buttonStyle(.borderless)
             Menu {
-                Button("Kalıcı Olarak Sil…", role: .destructive) { confirmDelete = true }
+                Button("Delete Permanently…", role: .destructive) { confirmDelete = true }
             } label: {
-                Text("Çöp Sepetine Taşı")
+                Text("Move to Trash")
             } primaryAction: { confirmTrash = true }
             .fixedSize()
             .disabled(working)
         }
         .padding(12)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
-        .confirmationDialog("\(storage.collector.count) öğe Çöp Sepetine taşınsın mı?", isPresented: $confirmTrash) {
-            Button("Çöp Sepetine Taşı (\(Fmt.bytes(storage.collectorTotal)))") {
+        .confirmationDialog("Move \(storage.collector.count) items to the Trash?", isPresented: $confirmTrash) {
+            Button("Move to Trash (\(Fmt.bytes(storage.collectorTotal)))") {
                 let total = storage.collectorTotal
                 let fails = storage.trash(storage.collector.map(\.path))
-                app.flash(fails.isEmpty ? "\(Fmt.bytes(total)) Çöp Sepetine taşındı" : "\(fails.count) öğe taşınamadı: \(fails.first?.1 ?? "")", ok: fails.isEmpty)
+                app.flash(fails.isEmpty ? String(localized: "\(Fmt.bytes(total)) moved to the Trash") : String(localized: "\(fails.count) items could not be moved: \(fails.first?.1 ?? "")"), ok: fails.isEmpty)
             }
-        } message: { Text("Çöp Sepeti'nden geri alabilirsiniz. Yer, Çöp Sepeti boşaltılınca açılır.") }
-        .confirmationDialog("Kalıcı silme geri alınamaz", isPresented: $confirmDelete) {
-            Button("Devam", role: .destructive) { confirmDelete2 = true }
-        } message: { Text("\(storage.collector.count) öğe (\(Fmt.bytes(storage.collectorTotal))) Çöp Sepeti'ne uğramadan silinecek.") }
-        .alert("Emin misiniz?", isPresented: $confirmDelete2) {
-            Button("Kalıcı Olarak Sil", role: .destructive) {
+        } message: { Text("You can get them back from the Trash. The space is freed when the Trash is emptied.") }
+        .confirmationDialog("Permanent deletion can't be undone", isPresented: $confirmDelete) {
+            Button("Continue", role: .destructive) { confirmDelete2 = true }
+        } message: { Text("\(storage.collector.count) items (\(Fmt.bytes(storage.collectorTotal))) will be deleted without going through the Trash.") }
+        .alert("Are you sure?", isPresented: $confirmDelete2) {
+            Button("Delete Permanently", role: .destructive) {
                 working = true
                 Task {
                     let total = storage.collectorTotal
                     let fails = await storage.deletePermanently(storage.collector.map(\.path), helper: app.helper.isConnected ? app.helper : nil)
-                    app.flash(fails.isEmpty ? "\(Fmt.bytes(total)) kalıcı olarak silindi" : "\(fails.count) öğe silinemedi: \(fails.first?.1 ?? "")", ok: fails.isEmpty)
+                    app.flash(fails.isEmpty ? String(localized: "\(Fmt.bytes(total)) permanently deleted") : String(localized: "\(fails.count) items could not be deleted: \(fails.first?.1 ?? "")"), ok: fails.isEmpty)
                     working = false
                 }
             }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { Text("Bu dosyalar hiçbir yerden geri getirilemez.") }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("These files can't be brought back from anywhere.") }
     }
 }

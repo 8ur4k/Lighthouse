@@ -276,10 +276,10 @@ final class RawInjector: @unchecked Sendable {
     /// Injects `payload` as data of the connection on `fd`. Returns false (and records why) when it cannot.
     @discardableResult
     func inject(on fd: Int32, payload: [UInt8], ttl: Int, badSeq: Bool, boundIf: UInt32?) -> Bool {
-        guard let st = Self.tcpState(fd) else { return fail("TCP_INFO okunamadı") }
-        guard st.state == 4 else { return fail("bağlantı kurulmamış (durum \(st.state))") }     // TCPS_ESTABLISHED
+        guard let st = Self.tcpState(fd) else { return fail("TCP_INFO could not be read") }
+        guard st.state == 4 else { return fail("not connected (state \(st.state))") }     // TCPS_ESTABLISHED
         guard let local = SockAddr.local(fd), let remote = SockAddr.peer(fd), local.family == remote.family else {
-            return fail("adresler okunamadı")
+            return fail("addresses could not be read")
         }
         let seq = badSeq ? st.sndNxt &- 10_000 : st.sndNxt
         let tcp = Self.tcpSegment(src: local, dst: remote, seq: seq, ack: st.rcvNxt, payload: payload)
@@ -337,7 +337,7 @@ final class RawInjector: @unchecked Sendable {
         defer { lock.unlock() }
         if raw4 < 0 {
             raw4 = socket(AF_INET, SOCK_RAW, IPPROTO_RAW)
-            guard raw4 >= 0 else { lastError = "ham soket açılamadı: \(errnoMessage())"; return false }
+            guard raw4 >= 0 else { lastError = "raw socket could not be opened: \(errnoMessage())"; return false }
             Sock.setInt(raw4, IPPROTO_IP, IP_HDRINCL, 1)
         }
         // BSD raw sockets take ip_len and ip_off in host byte order; the kernel fills in the header checksum.
@@ -354,20 +354,20 @@ final class RawInjector: @unchecked Sendable {
         let packet = ip + tcp
         if let b = boundIf { Sock.setInt(raw4, IPPROTO_IP, IP_BOUND_IF, Int32(b)) } else { Sock.setInt(raw4, IPPROTO_IP, IP_BOUND_IF, 0) }
         let n = dst.with(port: 0).withSockaddr { sa, len in packet.withUnsafeBytes { sendto(raw4, $0.baseAddress, $0.count, 0, sa, len) } }
-        guard n == packet.count else { lastError = "sahte paket gönderilemedi: \(errnoMessage())"; return false }
+        guard n == packet.count else { lastError = "fake packet could not be sent: \(errnoMessage())"; return false }
         sent += 1
         return true
     }
 
     private func sendIPv6(tcp: [UInt8], src: SockAddr, dst: SockAddr, ttl: Int, boundIf: UInt32?) -> Bool {
         let fd = socket(AF_INET6, SOCK_RAW, IPPROTO_TCP)
-        guard fd >= 0 else { return fail("ham IPv6 soket açılamadı: \(errnoMessage())") }
+        guard fd >= 0 else { return fail("raw IPv6 socket could not be opened: \(errnoMessage())") }
         defer { close(fd) }
         Sock.setInt(fd, IPPROTO_IPV6, IPV6_UNICAST_HOPS, Int32(max(1, min(255, ttl))))
         if let b = boundIf { Sock.setInt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, Int32(b)) }
         _ = src.with(port: 0).withSockaddr { bind(fd, $0, $1) }
         let n = dst.with(port: 0).withSockaddr { sa, len in tcp.withUnsafeBytes { sendto(fd, $0.baseAddress, $0.count, 0, sa, len) } }
-        guard n == tcp.count else { return fail("sahte IPv6 paketi gönderilemedi: \(errnoMessage())") }
+        guard n == tcp.count else { return fail("fake IPv6 packet could not be sent: \(errnoMessage())") }
         lock.lock()
         sent += 1
         lock.unlock()

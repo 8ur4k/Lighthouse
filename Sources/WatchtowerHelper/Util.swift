@@ -151,19 +151,19 @@ enum DeletionCheck {
 
     /// The path to delete (parent folders resolved) or the reason it is refused.
     static func resolve(_ raw: String) -> (path: String?, reason: String?) {
-        guard let p = Paths.normalize(raw), p != "/" else { return (nil, "Geçersiz yol") }
+        guard let p = Paths.normalize(raw), p != "/" else { return (nil, "Invalid path") }
         let name = (p as NSString).lastPathComponent
         let parent = (p as NSString).deletingLastPathComponent
-        guard !name.isEmpty, name != ".", name != ".." else { return (nil, "Geçersiz yol") }
-        guard let rp = realpath(parent, nil) else { return (nil, "Klasör bulunamadı") }
+        guard !name.isEmpty, name != ".", name != ".." else { return (nil, "Invalid path") }
+        guard let rp = realpath(parent, nil) else { return (nil, "Folder not found") }
         let realParent = Paths.normalize(String(cString: rp)) ?? String(cString: rp)
         free(rp)
         let target = (realParent == "/" ? "" : realParent) + "/" + name
-        if Paths.isProtected(target) { return (nil, "Korunan sistem konumu; silinmedi") }
+        if Paths.isProtected(target) { return (nil, "Protected system location; not deleted") }
         guard allowedRoots.contains(where: { target.hasPrefix($0) && target.count > $0.count }) else {
-            return (nil, "Bu konum yönetici yetkisiyle silinebilecek yerlerden değil; silinmedi")
+            return (nil, "This location is not one that may be deleted with administrator rights; not deleted")
         }
-        if deniedPrefixes.contains(where: { target.hasPrefix($0) }) { return (nil, "macOS ya da Watchtower bileşeni; silinmedi") }
+        if deniedPrefixes.contains(where: { target.hasPrefix($0) }) { return (nil, "A macOS or Watchtower component; not deleted") }
         if let why = unsafeFolder(on: realParent) { return (nil, why) }
         return (target, nil)
     }
@@ -176,11 +176,11 @@ enum DeletionCheck {
         for c in dir.split(separator: "/") { path += "/" + c; chain.append(path) }
         for (i, d) in chain.enumerated() {
             var st = stat()
-            guard lstat(d, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return "Klasör bulunamadı" }
-            guard st.st_uid == 0 else { return "Kullanıcı klasörü içindeki korumalı öğe; güvenlik nedeniyle silinmedi" }
+            guard lstat(d, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return "Folder not found" }
+            guard st.st_uid == 0 else { return "A protected item inside a user folder; not deleted for safety" }
             let walkedThrough = i < chain.count - 1
             if walkedThrough, (st.st_mode & 0o022) != 0, (st.st_mode & S_ISVTX) == 0 {
-                return "Klasör izinleri güvenli değil; silinmedi"
+                return "The folder permissions are not safe; not deleted"
             }
         }
         return nil

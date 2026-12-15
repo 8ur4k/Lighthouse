@@ -155,21 +155,21 @@ final class AgentCenter {
     func closeSession(_ s: AgentSession) {
         s.connected = false
         // Any approval still waiting from this agent is answered "denied" so nothing hangs.
-        for a in approvals where a.agent == s.name { resolve(a, .denied(note: "Bağlantı kapandı")) }
+        for a in approvals where a.agent == s.name { resolve(a, .denied(note: String(localized: "Connection closed"))) }
     }
 
     /// Shows an in-app approval card and suspends until the user answers.
     func requestApproval(agent: String, title: String, detail: String, risk: Int, symbol: String = "hand.raised.fill",
                          options: [ApprovalOption]? = nil, allowsText: Bool = true, isQuestion: Bool = false) async -> ApprovalResult {
-        let opts = options ?? [ApprovalOption(id: "approve", title: "Onayla", role: risk >= 2 ? .destructive : .primary),
-                               ApprovalOption(id: "deny", title: "Reddet", role: .cancel)]
+        let opts = options ?? [ApprovalOption(id: "approve", title: String(localized: "Approve"), role: risk >= 2 ? .destructive : .primary),
+                               ApprovalOption(id: "deny", title: String(localized: "Deny"), role: .cancel)]
         let req = ApprovalRequest(agent: agent, title: title, detail: detail, risk: risk, symbol: symbol, options: opts, allowsText: allowsText, isQuestion: isQuestion)
         return await withCheckedContinuation { cont in
             req.continuation = cont
             withAnimation(.spring(duration: 0.4)) { approvals.append(req) }
             if !NSApp.isActive {
                 NSApp.requestUserAttention(.informationalRequest)
-                Notifier.shared.send(id: "approval-\(req.id)", title: "\(agent) onayınızı bekliyor", body: title, cooldown: 0, sound: true)
+                Notifier.shared.send(id: "approval-\(req.id)", title: String(localized: "\(agent) is waiting for your approval"), body: title, cooldown: 0, sound: true)
             }
         }
     }
@@ -181,9 +181,9 @@ final class AgentCenter {
         c.resume(returning: result)
         let verdict: String
         switch result {
-        case .approved: verdict = "onaylandı"
-        case .denied: verdict = "reddedildi"
-        case .answered(let o, let t): verdict = "yanıtlandı: " + (t?.isEmpty == false ? t! : (req.options.first { $0.id == o }?.title ?? o ?? ""))
+        case .approved: verdict = String(localized: "approved")
+        case .denied: verdict = String(localized: "denied")
+        case .answered(let o, let t): verdict = String(localized: "answered: ") + (t?.isEmpty == false ? t! : (req.options.first { $0.id == o }?.title ?? o ?? ""))
         }
         onLog?(req.agent, "\(req.title) — \(verdict)", req.isQuestion ? nil : req.detail)
     }

@@ -76,7 +76,7 @@ public enum JSONValue: Codable, Equatable, Sendable, CustomStringConvertible {
         switch self {
         case .bool(let b): return b
         case .number(let d): return d != 0
-        case .string(let s): return ["true", "1", "yes", "evet"].contains(s.lowercased())
+        case .string(let s): return ["true", "1", "yes", String(localized: "yes")].contains(s.lowercased())
         default: return nil
         }
     }

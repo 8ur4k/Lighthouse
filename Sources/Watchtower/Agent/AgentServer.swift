@@ -39,12 +39,12 @@ final class AgentServer {
         // Only Watchtower's own MCP bridge may connect; a client whose identity cannot be read is refused too.
         if let leaf = ownLeaf {
             guard let token = conn.peerAuditToken, CodeSign.validate(auditToken: token, leafHash: leaf, identifier: "io.watchtower.mcp") else {
-                app.log(.ai, "Tanınmayan bir program yapay zeka bağlantısı denedi; reddedildi", detail: ProcKit.path(of: conn.peerPID), severity: 2)
+                app.log(.ai, String(localized: "An unknown program tried an AI connection; it was refused"), detail: ProcKit.path(of: conn.peerPID), severity: 2)
                 conn.close()
                 return
             }
         }
-        let session = app.agent.openSession(name: "MCP istemcisi", kind: .mcp)
+        let session = app.agent.openSession(name: String(localized: "MCP client"), kind: .mcp)
         let key = ObjectIdentifier(conn)
         connections[key] = (conn, session)
         conn.onLine = { [weak self] data in
@@ -92,7 +92,7 @@ final class AgentServer {
             let requested = params["protocolVersion"]?.stringValue ?? AgentServer.protocolVersions[0]
             let version = AgentServer.protocolVersions.contains(requested) ? requested : AgentServer.protocolVersions[0]
             if let n = params["clientInfo"]?["name"]?.stringValue { session.name = AgentServer.prettyClientName(n) }
-            app.log(.ai, "\(session.name) Watchtower'a bağlandı (MCP)", severity: 1, actor: session.name)
+            app.log(.ai, String(localized: "\(session.name) connected to Watchtower (MCP)"), severity: 1, actor: session.name)
             reply(conn, id: id, result: [
                 "protocolVersion": .string(version),
                 "capabilities": ["tools": ["listChanged": false], "logging": [:]],
@@ -135,7 +135,7 @@ final class AgentServer {
                     self.reply(conn, id: id, result: ["content": [["type": "text", "text": .string(result.prettyString())]], "structuredContent": AgentServer.wrapStructured(result), "isError": false])
                 } catch {
                     session.finish(step, status: .failed, detail: error.localizedDescription)
-                    self.reply(conn, id: id, result: ["content": [["type": "text", "text": .string("Hata: \(error.localizedDescription)")]], "isError": true])
+                    self.reply(conn, id: id, result: ["content": [["type": "text", "text": .string(String(localized: "Error: \(error.localizedDescription)"))]], "isError": true])
                 }
             }
         default:
@@ -163,11 +163,11 @@ final class AgentServer {
         return raw
     }
 
-    static let instructions = """
+    static let instructions = String(localized: """
     Watchtower is the user's macOS control tower. Use its tools to observe network, performance, storage, devices and security.
-    The user is not technical and speaks Turkish: explain findings simply in Turkish.
+    The user is not technical: explain findings simply, in the language the user writes in.
     Rules: never assume; read data first (get_system_overview is a good start). Every action tool (quit, block, limit, trash, disable…) shows an approval card inside the Watchtower app and waits for the user — if the user declines, accept it and do not retry the same action.
     Use ask_user to ask clarifying questions inside the app, show_in_app to show the user what you mean, and report_progress for short status notes.
     You only ever receive metadata (names, sizes, dates), never file contents.
-    """
+    """)
 }

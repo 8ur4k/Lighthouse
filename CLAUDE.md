@@ -1,7 +1,8 @@
 # Watchtower — notes for Claude sessions
 
 Watchtower is a native macOS (26+) SwiftUI app: system "control tower" for network, performance, storage,
-devices and security, with an optional root helper, DeepSeek AI and an MCP bridge. All UI text is Turkish.
+devices and security, with an optional root helper, DeepSeek AI and an MCP bridge. The interface is English (default) and
+Turkish (Settings › General › Language). Everything in the repo (code, comments, README, media) is English.
 The owner is non‑technical and writes in Turkish; answer in Turkish.
 
 ## Build & release (no Xcode — Command Line Tools only)
@@ -9,8 +10,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `scripts/build.sh [debug|release]` → assembles and signs `dist/Watchtower.app` (app, helper, MCP bridge).
 - `scripts/release.sh "<notes>"` → bumps build number (VERSION file = marketing version), builds release,
   zips to `dist/updates/Watchtower-<ver>-<build>.zip`, writes `dist/updates/appcast.json`.
-  The running app watches that feed file and shows the update banner instantly ("Güncelle ve Yeniden Başlat").
-  **When the user asks for a change/update: edit code → run `scripts/release.sh "Türkçe değişiklik notu"`.**
+  The running app watches that feed file and shows the update banner instantly ("Update and restart").
+  **When the user asks for a change/update: edit code → run `scripts/release.sh "<English change note>"`.**
   For the very first install use `scripts/install.sh` (copies to /Applications and launches).
 - The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
@@ -84,7 +85,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `/var/run/io.watchtower.dpi/control.sock`). It works without the app and starts at boot. The app (`Engine/DPIClient`,
   `UI/DPI/DPIView`) only shows its status, changes settings, installs/updates it (admin prompt, same osascript + `codesign -R`
   route as the helper), disables it (marker file + `launchctl disable`) or removes it. Shared types: `WatchtowerKit/DPIShared`.
-- Raise `DPI.serviceBuild` whenever the service code changes (the app then offers "Güncelle"); raise `DPI.version` only for
+- Raise `DPI.serviceBuild` whenever the service code changes (the app then offers "Update"); raise `DPI.version` only for
   an incompatible control-protocol change (the app then calls the service outdated).
 - pf anchor `com.apple/251.WatchtowerDPI` (after the helper's 250) sends users' (uid > 0) TCP 80/443, and DNS when secure DNS
   is on, through `route-to lo0` + `rdr` to the local relay (127.0.0.1:18443) / DNS forwarder (:18053). The service runs as
@@ -104,7 +105,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Türk Telekom (measured 2026-12): DNS for blocked names is cut on UDP/TCP 53 to public resolvers (DoH works); the SNI
   filter reassembles TCP segments, even out of order, but not a ClientHello split into two TLS records. After one reset
   for a site it inspects that site strictly (every address, every technique) for a minute or more: whatever is sent
-  first must already work. Many bank, government and operator sites (Ziraat, İş Bankası, e-Devlet, Turkcell, PTT…)
+  first must already work. Many bank, government and operator sites (Ziraat, Is Bankasi, e-Devlet, Turkcell, PTT…)
   reset a ClientHello split into records, and Microsoft's sign-in (login.live.com) never answers one.
 - So the strong techniques (TLS record split, disorder, configured fake) go only to sites the user lists by hand
   (`strongHosts`); every other site gets the TCP split plus the measured fake (`fakeEverySite`, see below). There is no
@@ -187,38 +188,38 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `ReplayEdit` via `ReplayGains.edit` and `ReplayVideoFX`. The editor is opened through LaunchServices
   (`openApplication`, new instance) so it comes to the front; a plain child process stayed behind other windows.
 - Editor 1.4: one "Video" row by default (picture + its sound as a strip; picture edits/cuts apply to the sound too,
-  `audioSelections`), "Sesleri ayır" shows system/mic rows. Delete leaves an empty gap (removed segment) with a button
+  `audioSelections`), "Split sounds" shows system/mic rows. Delete leaves an empty gap (removed segment) with a button
   that closes it (`collapsed`): the time line is drawn through `ReplayTimelineMap` (closed gaps take no room); drags use
   the map frozen at drag start. Gaps are never in the result either way. Only the ruler moves the playhead; Shift+scroll
-  pans, Ctrl/⌘+scroll zooms (`ScrollCatcher`, local scroll monitor). Red "Çık" closes the window at once.
+  pans, Ctrl/⌘+scroll zooms (`ScrollCatcher`, local scroll monitor). Red "Quit" closes the window at once.
 - Editor 1.4.1: no side panel (it was clutter). Settings live in small popovers: right click on a part (`RightClickCatcher`
-  → our own `PartMenu` popover (coloured icons, Sil in red; not NSMenu): Efektler / Ses seviyesi / Sil; on a gap
-  "Videoya geri ekle" / "Boşluğu kapat") and clickable chips
+  → our own `PartMenu` popover (coloured icons, Delete in red; not NSMenu): Effects / Volume / Delete; on a gap
+  "Add back to the video" / "Close the gap") and clickable chips
   on the parts (`PartChip`: effect, sound level) that show what was done and open it to change/remove. Shortcuts sit
   behind the "?" button. `--edit-snapshot` also renders both popovers.
   `WatchtowerReplay --edit-snapshot <clip> <folder>` renders the window to PNGs through split → delete → split sound →
   close gap (look check without screen recording permission).
-- The "clip saved" notice is our own panel (HUD), not a system notification: "Düzenle" + "QuickCut" (keep the last
+- The "clip saved" notice is our own panel (HUD), not a system notification: "Edit" + "QuickCut" (keep the last
   1/3/5/10/… minutes shorter than the clip; `ReplayQuickCut`: passthrough from the key frame at or before the cut,
   re-encode fallback; the original goes to the Trash). The Replay bundle has its own icon (`Resources/ReplayIcon.icns`,
   `scripts/make-replay-icon.swift`) so Cmd+Tab tells the editor apart from Watchtower.
 - Saving is instant from the user's view (build 9): the hotkey shows the notice at once (`ClipJob` + observable
   `ClipNotice`, `ClipHUDView`) with the clip's final name fixed up front; the file is written to a hidden
-  `.<name>.saving-<id>.<ext>` and renamed when complete, so the editor opened from "Düzenle" just waits for the file
+  `.<name>.saving-<id>.<ext>` and renamed when complete, so the editor opened from "Edit" just waits for the file
   (`ReplayEditorModel.preparing`). QuickCut chosen while writing cancels the write and restarts it with only the last
   pieces (`ReplayAgent.tail`, ~N min + ≤4 s); after it is done, `ReplayQuickCut.run` cuts the file. A cancelled
   AVAssetWriter leaves a `.sb-…` scratch file a moment later: cleaned up 3 s after. `--hud-snapshot <folder>` renders the notice.
   The notice (`ReplayAgent.hudView`) must hold its `ClipJob` strongly: once saved nothing else does (1.4.3 held it weakly:
-  QuickCut vanished and Düzenle did nothing when the clip became ready; selftest "Hazır bildirimde…").
-- Kayıtlar (first card of the Replay screen, big 16:9 tiles): click plays inside the Watchtower window
+  QuickCut vanished and Edit did nothing when the clip became ready; selftest "QuickCut and Edit on the ready notice").
+- Clips (first card of the Replay screen, big 16:9 tiles): click plays inside the Watchtower window
   (`ReplayPlayerOverlay`, `replay.playing`; AVPlayerView's own button at the bottom right goes really full screen; Esc
   closes), the scissors button edits, the square boxes select for bulk Trash.
-- Editor 1.4.6: "Kes" (was Böl). "Kaydet" saves at once with the remembered settings (`ExportSettings`, gear button,
-  `editor-save.json` in the support folder) and closes the window; its arrow offers "Bu kayda özel ayarlarla kaydet…"
+- Editor 1.4.6: "Cut" (was "Split"). "Save" saves at once with the remembered settings (`ExportSettings`, gear button,
+  `editor-save.json` in the support folder) and closes the window; its arrow offers "Save with settings just for this clip…"
   (asked once, not remembered). The clip is written by `ReplayBackgroundSaves` to a hidden `.<name>.saving-edit-….<ext>`;
   the editor process stays without a Dock icon until done (`quitWhenIdle`), posts progress (distributed
   `io.watchtower.replay.saveProgress`) and Watchtower shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
-  "Sesleri ayır" is part of the undo history. An open gap (removed, not closed, between kept parts) stays in the result
+  "Split sounds" is part of the undo history. An open gap (removed, not closed, between kept parts) stays in the result
   black and silent (`ReplayEdit.isBlankIndex`), in the preview and the saved file; a closed gap and trimmed ends are
   left out.
 - `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
@@ -239,7 +240,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Only the main window is ever hidden, never a sheet: 1.2.5 also hid the "what's new" sheet shown after an update and
   never showed it again, so an invisible modal blocked the whole app. At the reveal and at the end every window of the
   app below alpha 1 is set back to 1.
-- Off via the `launchAnimation` default (Settings › Genel) or Reduce Motion. Check the look without launching:
+- Off via the `launchAnimation` default (Settings › General) or Reduce Motion. Check the look without launching:
   `Watchtower --intro-frames <folder>` writes still PNGs; `--intro-demo` runs the scene next to a running copy with a
   stand-in window (starts nothing) and prints its timings.
 
@@ -247,7 +248,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - nettop can print several sockets of one process under the same key (one mDNS listener per interface:
   `udp6 *:5353<->*:*`). `NetworkEngine` sums such rows per sample; comparing them row by row produced phantom traffic
   (15 MB/s, hundreds of GB per day). nettop's per-process counters are the upper bound for what its flows may account.
-- Internet totals (today, history, data-limit rules, the overview "İnternet" figures, live header rates) leave out the
+- Internet totals (today, history, data-limit rules, the overview "Internet" figures, live header rates) leave out the
   `vpnTunnel` carrier (would count every byte twice) and the `local` category (`UsageStore.internetOnly`): Continuity
   Camera alone moved 8.5 GB a day over link-local addresses. Local bytes are kept apart (`todayLocal`, `localInRate`).
   A socket with no fixed peer (`*` remote, e.g. WebRTC) is not "local" unless it sits on a discovery port, and a
@@ -260,7 +261,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   properties only when the value changed (an equal write still redraws its readers), and don't animate values that
   change every second (a width/trim animation redraws the window every frame).
 
-## Ses Mikseri (1.5) notes
+## Sound Mixer (1.5) notes
 - `Audio/AppAudioRoute`: per app a Core Audio process tap (`CATapDescription`, `mutedWhenTapped`) + private aggregate device
   (chosen output as main sub-device, tap with drift compensation) + IOProc copying tap → output with gain 0–3 (soft limit
   above 0.8). Muted = tap with `.muted`, no IO. The IOProc runs only while the app plays (stopped 3 s after it goes quiet).
@@ -272,13 +273,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
   not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
-- Mikrofon Önceliği (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
+- Microphone Priority (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
   On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
   connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
   AirPods a moment after they appear, so a one-shot set would lose. Outside the window a hand-picked mic is left alone;
   picking one in the app closes the window. None of the list connected → the system input is not touched.
 
-## Kurulum Dedektifi (1.5) notes
+## Install Detective (1.5) notes
 - `Installs/InstallDetective`: auto triggers cost nothing (NSWorkspace mount / launch notifications, a vnode watch on
   /Applications and ~/Applications; disk images checked with DiskArbitration, model "Disk Image"). A recording turns on the
   helper's focused fs_usage (`HelperClient.setDetectiveFS`; shared with the Storage live list), lists the known places
@@ -293,7 +294,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   restored from the kept copy. `Watchtower --install-selftest` checks classification, BTM parsing and a made-up install.
 
 ## Module updates (sidebar marks + yellow strip)
-- `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Ağ + Kurallar + Kurulum Dedektifi,
+- `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
   DPI → DPI Bypass, Replay → Replay Buffer. `pending` = outdated or a newer bundled build (`helperImprovementAvailable`,
   `dpi/replay.updateAvailable`). The sidebar row shows an orange mark that only informs (tooltip: shared sections and
   `Module.notes`); the yellow strip under the green app-update strip installs all pending modules at once: the root
@@ -322,6 +323,24 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   - `Security/`, `Devices/` engines; `AI/` DeepSeek; `Agent/` tool registry + MCP server + approvals; `Update/`
   - `UI/` SwiftUI screens, `App/` entry point + AppModel (single @MainActor @Observable store)
 
+## Interface languages (1.6)
+- English is the development language: every text in the code is English. Turkish is `Resources/Localization/tr.lproj/
+  Localizable.strings` (build.sh copies `en.lproj` + `tr.lproj` into the app and the Replay bundle; Info.plists say
+  development region `en`, localizations en/tr). The helper, DPI service and MCP bridge are English only.
+- SwiftUI literals (`Text("…")`, `Button("…")`, `Toggle`, `Section`, `.help`, alerts…) are looked up by themselves; any other
+  user-facing `String` must be `String(localized: "…")`. Keys use `%lld` (Int), `%@` (String), `%lf`; a Turkish value with
+  several arguments uses positional `%1$@`. Never build a sentence from fragments (word order differs): localize whole
+  sentences, e.g. `pause ? String(localized: "Pause \(name)?") : String(localized: "Resume \(name)?")`.
+- **Every new or changed text needs its Turkish line** in tr.lproj. `scripts/l10n-check.sh` lists texts without one
+  (names such as "DeepSeek" or "PID" may stay).
+- `AppLanguage` (Settings › General › Language): the choice is stored as `appLanguage` and written to `AppleLanguages` for
+  the app domain and `io.watchtower.replay` in `WatchtowerApp.init`, before any text loads (so it applies in that same
+  launch); changing it offers "Restart Now" (relaunch + `launchctl kickstart -k` of the Replay agent).
+  `Watchtower --l10n-sample -AppleLanguages '(tr)'` prints the loaded language and a few texts.
+- Stored or protocol values never depend on the language: activity actor "You" (older logs: "Siz"), AI verdicts
+  "delete"/"review"/"keep" and risk "low"/"medium"/"high" (the Turkish prompts keep these English values; `AIVerdict.label`
+  shows them translated). Dates and numbers use `Locale.current`.
+
 ## Rules that must hold
 - AI (DeepSeek or MCP) never acts by itself: every action tool goes through an in‑app approval card.
 - AI only ever receives metadata (names, paths with home → `~`, sizes, dates) — never file contents.
@@ -339,4 +358,4 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Per-process GPU time: the AGXDeviceUserClient entries are not registered services, so IOServiceGetMatching finds
   none; walk the children of each IOAccelerator (`SystemSampler.gpuTimeByPid`).
 - Segmented choices use `SegPicker` (UI/Components), not `.pickerStyle(.segmented)`: the system control sizes segments
-  to their text and ignores a fixed width, so longer labels ("En yüksek") overflowed and broke the row's alignment.
+  to their text and ignores a fixed width, so longer labels ("Highest") overflowed and broke the row's alignment.

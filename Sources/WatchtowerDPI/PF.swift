@@ -61,7 +61,7 @@ final class PFManager {
         checkMainRuleset()
         let r = run("/sbin/pfctl", ["-a", DPI.pfAnchor, "-f", "-"], input: text, timeout: 15)
         guard r.status == 0 else {
-            lastError = "Güvenlik duvarı kuralları yüklenemedi: \(Self.messages(r.err))"
+            lastError = "Firewall rules could not be loaded: \(Self.messages(r.err))"
             Log.write("pfctl load failed (\(r.status)): \(Self.messages(r.err))")
             return false
         }
@@ -95,7 +95,7 @@ final class PFManager {
         let r = run("/sbin/pfctl", ["-E"], timeout: 10)
         let all = r.out + "\n" + r.err
         guard let range = all.range(of: #"Token\s*:\s*[0-9]+"#, options: .regularExpression) else {
-            lastError = "Güvenlik duvarı (pf) etkinleştirilemedi: \(Self.messages(r.err))"
+            lastError = "The firewall (pf) could not be enabled: \(Self.messages(r.err))"
             Log.write("pfctl -E failed: \(r.err)")
             return false
         }

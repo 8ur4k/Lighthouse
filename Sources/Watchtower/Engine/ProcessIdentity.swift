@@ -160,7 +160,7 @@ final class IdentityCache: @unchecked Sendable {
             groupName = KnownProcesses.friendlyName(execName) ?? execName
             groupPath = path
         }
-        if pid == 0 { groupKey = "kernel_task"; groupName = "kernel_task (çekirdek)"; groupPath = nil }
+        if pid == 0 { groupKey = "kernel_task"; groupName = String(localized: "kernel_task (kernel)"); groupPath = nil }
 
         return ProcIdentity(pid: pid, path: path, execName: execName, displayName: display, appBundlePath: outer,
                             appName: appName, bundleID: bundleID, groupKey: groupKey, groupName: groupName,
@@ -177,33 +177,33 @@ final class IdentityCache: @unchecked Sendable {
         }
         if let sub {
             let s = sub.lowercased()
-            if s.contains("network") { return "Ağ servisi" }
-            if s.contains("audio") { return "Ses servisi" }
-            if s.contains("video_capture") || s.contains("videocapture") { return "Kamera servisi" }
-            if s.contains("storage") { return "Depolama servisi" }
-            if s.contains("unzip") || s.contains("patch") { return "Güncelleme yardımcısı" }
-            if s.contains("printing") { return "Yazdırma" }
-            if s.contains("data_decoder") { return "Veri çözücü" }
-            return "Yardımcı servis"
+            if s.contains("network") { return String(localized: "Network service") }
+            if s.contains("audio") { return String(localized: "Audio service") }
+            if s.contains("video_capture") || s.contains("videocapture") { return String(localized: "Camera service") }
+            if s.contains("storage") { return String(localized: "Storage service") }
+            if s.contains("unzip") || s.contains("patch") { return String(localized: "Update helper") }
+            if s.contains("printing") { return String(localized: "Printing") }
+            if s.contains("data_decoder") { return String(localized: "Data decoder") }
+            return String(localized: "Helper service")
         }
         if let type {
             switch type {
-            case "renderer": return "Arayüz / sekme (renderer)"
-            case "gpu-process": return "Grafik (GPU işlemi)"
-            case "utility": return "Yardımcı servis"
-            case "zygote": return "Başlatıcı"
-            case "crashpad-handler": return "Çökme raporlayıcı"
-            case "plugin", "ppapi": return "Eklenti"
+            case "renderer": return String(localized: "Interface / tab (renderer)")
+            case "gpu-process": return String(localized: "Graphics (GPU process)")
+            case "utility": return String(localized: "Helper service")
+            case "zygote": return String(localized: "Launcher")
+            case "crashpad-handler": return String(localized: "Crash reporter")
+            case "plugin", "ppapi": return String(localized: "Plug-in")
             default: return type
             }
         }
         let l = execName.lowercased()
-        if l.contains("(renderer)") { return "Arayüz / sekme (renderer)" }
-        if l.contains("(gpu)") { return "Grafik (GPU işlemi)" }
-        if l.contains("(plugin)") { return "Eklenti" }
-        if l.contains("webcontent") { return "Web sayfası içeriği" }
-        if l.contains("networking") { return "Ağ servisi" }
-        if l.contains("crashpad") { return "Çökme raporlayıcı" }
+        if l.contains("(renderer)") { return String(localized: "Interface / tab (renderer)") }
+        if l.contains("(gpu)") { return String(localized: "Graphics (GPU process)") }
+        if l.contains("(plugin)") { return String(localized: "Plug-in") }
+        if l.contains("webcontent") { return String(localized: "Web page content") }
+        if l.contains("networking") { return String(localized: "Network service") }
+        if l.contains("crashpad") { return String(localized: "Crash reporter") }
         return nil
     }
 }

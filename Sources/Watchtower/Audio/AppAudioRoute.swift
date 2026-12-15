@@ -70,7 +70,7 @@ final class AppAudioRoute: @unchecked Sendable {
         desc.muteBehavior = muteOnly ? .muted : .mutedWhenTapped
         var tap = AudioObjectID(kAudioObjectUnknown)
         let st = AudioHardwareCreateProcessTap(desc, &tap)
-        guard st == noErr, tap != kAudioObjectUnknown else { throw Failure("Ses yakalanamadı", st) }
+        guard st == noErr, tap != kAudioObjectUnknown else { throw Failure(String(localized: "Audio could not be captured"), st) }
         tapID = tap
         if muteOnly { return }
 
@@ -87,7 +87,7 @@ final class AppAudioRoute: @unchecked Sendable {
         ]
         var agg = AudioObjectID(kAudioObjectUnknown)
         let st2 = AudioHardwareCreateAggregateDevice(dict as CFDictionary, &agg)
-        guard st2 == noErr, agg != kAudioObjectUnknown else { throw Failure("Ses aygıtı hazırlanamadı", st2) }
+        guard st2 == noErr, agg != kAudioObjectUnknown else { throw Failure(String(localized: "Audio device could not be prepared"), st2) }
         aggregateID = agg
 
         let tapChannels = Int(CAProp.get(tap, kAudioTapPropertyFormat, AudioStreamBasicDescription())?.mChannelsPerFrame ?? 2)
@@ -96,7 +96,7 @@ final class AppAudioRoute: @unchecked Sendable {
         let st3 = AudioDeviceCreateIOProcIDWithBlock(&proc, agg, ioQueue) { _, inInput, _, outOutput, _ in
             AppAudioRoute.render(input: inInput, output: outOutput, tapChannels: max(1, tapChannels), state: state)
         }
-        guard st3 == noErr, let proc else { throw Failure("Ses yolu açılamadı", st3) }
+        guard st3 == noErr, let proc else { throw Failure(String(localized: "Audio route could not be opened"), st3) }
         procID = proc
     }
 

@@ -216,5 +216,5 @@ enum AppPaths {
     static var activityFile: URL { dataDir.appendingPathComponent("activity.json") }
     static var settingsFile: URL { dataDir.appendingPathComponent("settings.json") }
     static var quarantineDir: URL { dataDir.appendingPathComponent("Quarantine", isDirectory: true) }
-    static var capturesDir: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.appendingPathComponent("Watchtower Kayıtları", isDirectory: true) }
+    static var capturesDir: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.appendingPathComponent("Watchtower Captures", isDirectory: true) }
 }

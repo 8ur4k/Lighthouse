@@ -128,12 +128,12 @@ final class DPIClient {
         case notInstalled, disabled, installing, connecting, running, outdated, failed(String)
         var title: String {
             switch self {
-            case .notInstalled: return "Kurulu değil"
-            case .disabled: return "Devre dışı"
-            case .installing: return "Kuruluyor…"
-            case .connecting: return "Bağlanıyor…"
-            case .running: return "Çalışıyor"
-            case .outdated: return "Güncelleme gerekiyor"
+            case .notInstalled: return String(localized: "Not installed")
+            case .disabled: return String(localized: "Disabled")
+            case .installing: return String(localized: "Installing…")
+            case .connecting: return String(localized: "Connecting…")
+            case .running: return String(localized: "Running")
+            case .outdated: return String(localized: "Update needed")
             case .failed(let m): return m
             }
         }
@@ -143,7 +143,7 @@ final class DPIClient {
     var status = DPIStatus()
     var config = DPIConfig()
     var configLoaded = false
-    /// The installed service is an older build than the one inside this app (works, but "Güncelle" is offered).
+    /// The installed service is an older build than the one inside this app (works, but "Update" is offered).
     var updateAvailable = false
     /// Build of the installed service. Before build 2 there were no site lists: the strong techniques went to every site.
     var installedBuild = 0
@@ -203,7 +203,7 @@ final class DPIClient {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.conn = nil
-                for (_, w) in self.waiters { w.resume(throwing: DPIError(message: "Servis bağlantısı kapandı")) }
+                for (_, w) in self.waiters { w.resume(throwing: DPIError(message: String(localized: "Service connection closed"))) }
                 self.waiters.removeAll()
                 if self.state == .running || self.state == .outdated { self.state = .connecting }
             }
@@ -225,7 +225,7 @@ final class DPIClient {
                 }
                 _ = try? await request(DPICmd.subscribe, timeout: 6)
             } catch {
-                state = .failed("Servis yanıt vermiyor")
+                state = .failed(String(localized: "The service is not responding"))
             }
         }
     }
@@ -243,7 +243,7 @@ final class DPIClient {
         } else {
             let since = unreachableSince ?? Date()
             unreachableSince = since
-            next = Date().timeIntervalSince(since) < 12 ? .connecting : .failed("Servise ulaşılamıyor")
+            next = Date().timeIntervalSince(since) < 12 ? .connecting : .failed(String(localized: "The service can't be reached"))
         }
         if state != next { state = next }
         if next == .notInstalled || next == .disabled, status != DPIStatus() { status = DPIStatus() }
@@ -254,7 +254,7 @@ final class DPIClient {
             if msg["ok"]?.boolValue == true {
                 w.resume(returning: msg["result"] ?? .null)
             } else {
-                w.resume(throwing: DPIError(message: msg["error"]?.stringValue ?? "Bilinmeyen hata"))
+                w.resume(throwing: DPIError(message: msg["error"]?.stringValue ?? String(localized: "Unknown error")))
             }
             return
         }
@@ -267,15 +267,15 @@ final class DPIClient {
         let s = DPIStatus(data)
         if s != status {
             if status.version != 0 && s.active != status.active {
-                onEvent?(s.active ? "DPI Bypass açıldı" : "DPI Bypass kapandı",
-                         s.active ? "Web bağlantıları DPI atlatma yöntemleriyle gönderiliyor." : (s.safeReason ?? s.error ?? "Bağlantılar doğrudan gidiyor."))
+                onEvent?(s.active ? String(localized: "DPI Bypass turned on") : String(localized: "DPI Bypass turned off"),
+                         s.active ? String(localized: "Web connections are sent with DPI bypass techniques.") : (s.safeReason ?? s.error ?? String(localized: "Connections go directly.")))
             }
             status = s
         }
     }
 
     func request(_ cmd: String, _ args: JSONValue = [:], timeout: Double = 15) async throws -> JSONValue {
-        guard let conn, !conn.isClosed else { throw DPIError(message: "DPI Bypass servisi bağlı değil") }
+        guard let conn, !conn.isClosed else { throw DPIError(message: String(localized: "The DPI Bypass service is not connected")) }
         let id = nextID
         nextID += 1
         let msg: JSONValue = ["id": .num(id), "cmd": .string(cmd), "args": args]
@@ -284,7 +284,7 @@ final class DPIClient {
             conn.send(json: msg)
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: DPIError(message: "Zaman aşımı")) }
+                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: DPIError(message: String(localized: "Timed out"))) }
             }
         }
     }
@@ -313,7 +313,7 @@ final class DPIClient {
                     self.apply(status: r)
                     self.actionError = nil
                 } catch {
-                    self.actionError = "Ayar uygulanamadı: \(error.localizedDescription)"
+                    self.actionError = String(localized: "The setting could not be applied: \(error.localizedDescription)")
                     if let cfg = try? await self.request(DPICmd.getConfig, timeout: 5).decode(DPIConfig.self), self.pendingConfig == nil {
                         self.config = cfg
                     }
@@ -336,7 +336,7 @@ final class DPIClient {
         do {
             _ = try await request(DPICmd.verify, timeout: 45)
         } catch {
-            actionError = "Doğrulama yapılamadı: \(error.localizedDescription)"
+            actionError = String(localized: "The check could not run: \(error.localizedDescription)")
         }
     }
 
@@ -351,7 +351,7 @@ final class DPIClient {
         for p in ["https://", "http://"] where host.hasPrefix(p) { host = String(host.dropFirst(p.count)) }
         host = String(host.split(separator: "/").first ?? "")
         guard DPIConfig.isPlainHostname(host), let url = URL(string: "https://\(host)/") else {
-            siteTest = DPISiteTest(host: raw, ok: false, message: "Geçerli bir site adresi yazın (ör. discord.com).", time: Date())
+            siteTest = DPISiteTest(host: raw, ok: false, message: String(localized: "Enter a valid site address (e.g. discord.com)."), time: Date())
             return
         }
         testingSite = true
@@ -372,11 +372,11 @@ final class DPIClient {
             let (_, resp) = try await session.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
-            siteTest = DPISiteTest(host: host, ok: true, message: "Açıldı — yanıt \(String(code)), \(String(ms)) ms", time: Date())
+            siteTest = DPISiteTest(host: host, ok: true, message: String(localized: "Opened — response \(String(code)), \(String(ms)) ms"), time: Date())
         } catch {
             var message = Self.describe(error)
             if isActive && !config.listsStrong(host) {
-                message += " Açılmıyorsa siteyi “Elle eklenen siteler” listesine ekleyip 1–2 dakika sonra yeniden deneyin."
+                message += String(localized: " If it doesn't open, add the site to the “Sites added by hand” list and try again in 1–2 minutes.")
             }
             siteTest = DPISiteTest(host: host, ok: false, message: message, time: Date())
         }
@@ -385,22 +385,22 @@ final class DPIClient {
     static func describe(_ error: Error) -> String {
         let e = error as NSError
         switch e.code {
-        case NSURLErrorTimedOut: return "Zaman aşımı: site yanıt vermedi (engellenmiş olabilir)."
-        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return "Adres çözülemedi: DNS engeli olabilir (Güvenli DNS'i açın)."
-        case NSURLErrorNetworkConnectionLost: return "Bağlantı koptu: DPI engeli olabilir (daha güçlü bir yöntem deneyin)."
-        case NSURLErrorCannotConnectToHost: return "Sunucuya bağlanılamadı: IP adresi engellenmiş olabilir (DPI Bypass bunu aşamaz)."
-        case NSURLErrorNotConnectedToInternet: return "İnternet bağlantısı yok."
+        case NSURLErrorTimedOut: return String(localized: "Timed out: the site did not answer (it may be blocked).")
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return String(localized: "The address could not be resolved: possibly a DNS block (turn on Secure DNS).")
+        case NSURLErrorNetworkConnectionLost: return String(localized: "The connection dropped: possibly a DPI block (try a stronger method).")
+        case NSURLErrorCannotConnectToHost: return String(localized: "Could not reach the server: its IP address may be blocked (DPI Bypass can't get past that).")
+        case NSURLErrorNotConnectedToInternet: return String(localized: "No internet connection.")
         case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
              NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateNotYetValid:
-            return "Güvenli bağlantı kurulamadı: araya girilmiş olabilir (DPI engeli)."
-        default: return "Açılamadı: \(e.localizedDescription)"
+            return String(localized: "A secure connection could not be made: something may be in the middle (DPI block).")
+        default: return String(localized: "Could not open: \(e.localizedDescription)")
         }
     }
 
     // MARK: Install / update / enable
 
     /// Installs (or updates, or enables again) the service. Settings in its own folder are kept.
-    static let installPrompt = "Watchtower, DPI Bypass servisini kurmak istiyor. Servis Watchtower kapalıyken de çalışır ve bilgisayar açılınca kendiliğinden başlar."
+    static let installPrompt = String(localized: "Watchtower wants to install the DPI Bypass service. The service also runs while Watchtower is closed and starts on its own when the Mac starts.")
     private var installPrevious: ServiceState = .connecting
 
     @discardableResult
@@ -414,19 +414,19 @@ final class DPIClient {
     func prepareInstall() async -> String? {
         guard !busy else { return nil }
         guard FileManager.default.fileExists(atPath: bundledServicePath) else {
-            actionError = "Uygulama paketinde DPI Bypass servisi bulunamadı."
+            actionError = String(localized: "The DPI Bypass service was not found in the app bundle.")
             return nil
         }
         let path = bundledServicePath
         let probe = await Task.detached { Shell.runFull(path, ["--version"], timeout: 5) }.value
         guard (Int(probe.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) >= DPI.version else {
-            actionError = "Bu sürümdeki DPI Bypass servisi kullanılamıyor."
+            actionError = String(localized: "The DPI Bypass service in this version can't be used.")
             return nil
         }
         // Root checks its own copy against our certificate, so a binary swapped in the (user-writable) app bundle in the
         // meantime never runs as root.
         guard let leaf = CodeSign.ownLeafCertificateHash() else {
-            actionError = "Watchtower'ın imzası okunamadı; servis kurulamaz."
+            actionError = String(localized: "Watchtower's signature could not be read; the service can't be installed.")
             return nil
         }
         let requirement = "identifier \"\(DPI.label)\" and certificate leaf = H\"\(leaf)\""
@@ -459,7 +459,7 @@ final class DPIClient {
         chmod 755 '\(DPI.installPath).new'
         if ! /usr/bin/codesign --verify --strict -R='\(requirement)' '\(DPI.installPath).new'; then
           rm -f '\(DPI.installPath).new'
-          echo "Watchtower: DPI servisinin imzası doğrulanamadı" >&2
+          echo "Watchtower: the DPI service signature could not be verified" >&2
           exit 3
         fi
         mv -f '\(DPI.installPath).new' '\(DPI.installPath)'
@@ -489,16 +489,16 @@ final class DPIClient {
                 connect()
                 if conn != nil { break }
             }
-            onEvent?("DPI Bypass servisi kuruldu", "Servis yönetici yetkisiyle çalışıyor ve açılışta kendiliğinden başlayacak.")
+            onEvent?(String(localized: "DPI Bypass service installed"), String(localized: "The service runs with administrator rights and will start on its own at startup."))
         } else {
             state = previous == .installing ? .notInstalled : previous
             unreachable()
-            actionError = "Kurulum tamamlanmadı (iptal edildi ya da yönetici izni verilmedi)."
+            actionError = String(localized: "Installation not completed (cancelled, or administrator permission was not given).")
         }
         return ok
     }
 
-    /// Stops the service and keeps it from starting at boot; files and settings stay ("Etkinleştir" brings it back).
+    /// Stops the service and keeps it from starting at boot; files and settings stay ("Enable" brings it back).
     @discardableResult
     func disableService() async -> Bool {
         busy = true
@@ -511,7 +511,7 @@ final class DPIClient {
                 conn = nil
                 state = .disabled
                 status = DPIStatus()
-                onEvent?("DPI Bypass servisi devre dışı bırakıldı", "Servis durduruldu; bilgisayar açılınca da başlamayacak.")
+                onEvent?(String(localized: "DPI Bypass service disabled"), String(localized: "The service is stopped and won't start when the Mac starts either."))
                 return true
             } catch {
                 // Fall through to the administrator route.
@@ -525,14 +525,14 @@ final class DPIClient {
         launchctl bootout system/\(DPI.label) 2>/dev/null || true
         /sbin/pfctl -a '\(DPI.pfAnchor)' -F all 2>/dev/null || true
         """
-        let ok = await runPrivileged(script: script, prompt: "Watchtower, DPI Bypass servisini devre dışı bırakmak istiyor.")
+        let ok = await runPrivileged(script: script, prompt: String(localized: "Watchtower wants to disable the DPI Bypass service."))
         if ok {
             conn?.close()
             conn = nil
             state = .disabled
             status = DPIStatus()
         } else {
-            actionError = "Servis devre dışı bırakılamadı."
+            actionError = String(localized: "The service could not be disabled.")
         }
         return ok
     }
@@ -563,8 +563,8 @@ final class DPIClient {
         dscacheutil -flushcache 2>/dev/null || true
         killall -HUP mDNSResponder 2>/dev/null || true
         """
-        let ok = await runPrivileged(script: script, prompt: "Watchtower, DPI Bypass servisini sistemden kaldırmak istiyor.")
-        if ok { finishUninstall() } else { actionError = "Servis kaldırılamadı." }
+        let ok = await runPrivileged(script: script, prompt: String(localized: "Watchtower wants to remove the DPI Bypass service from the system."))
+        if ok { finishUninstall() } else { actionError = String(localized: "The service could not be removed.") }
         return ok
     }
 
@@ -576,7 +576,7 @@ final class DPIClient {
         config = DPIConfig()
         configLoaded = false
         updateAvailable = false
-        onEvent?("DPI Bypass servisi kaldırıldı", "Program, ayarlar ve güvenlik duvarı kuralları sistemden silindi.")
+        onEvent?(String(localized: "DPI Bypass service removed"), String(localized: "The program, settings and firewall rules were deleted from the system."))
     }
 
     /// Same route as the helper: the script travels base64-encoded in osascript's arguments, never through a file.

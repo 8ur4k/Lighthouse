@@ -20,10 +20,10 @@ public enum ReplayQuickCut {
     public static func run(url: URL, minutes: Int) async throws -> URL {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let tracks = try await ReplayTracks.load(asset)
-        guard let video = tracks.video else { throw ReplayMediaError("Bu dosyada görüntü yok.") }
+        guard let video = tracks.video else { throw ReplayMediaError(String(localized: "This file has no picture.")) }
         let duration = tracks.duration
         let want = Double(minutes * 60)
-        guard duration > want + 0.5 else { throw ReplayMediaError("Kayıt zaten \(minutes) dakikadan kısa.") }
+        guard duration > want + 0.5 else { throw ReplayMediaError(String(localized: "The clip is already shorter than \(minutes) minutes.")) }
         let cut = duration - want
         let keyFrame = await keyFrame(atOrBefore: cut, track: video)
         let ext = url.pathExtension.lowercased()
@@ -37,7 +37,7 @@ public enum ReplayQuickCut {
             if let k = keyFrame {
                 try await ReplayPipeline(pieces: piece(k), output: temp, options: ReplayOutput(container: container, video: .passthrough)).run()
             } else {
-                throw ReplayMediaError("anahtar kare yok")
+                throw ReplayMediaError("no key frame")
             }
         } catch {
             // Encode again from the exact moment.

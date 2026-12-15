@@ -149,7 +149,7 @@ struct NearbyDevice: Identifiable, Hashable, Sendable {
         let d = pow(10, (reference - Double(rssi)) / 25)
         return min(max(d, 0.1), 80)
     }
-    var isTrackerLike: Bool { appleType == "Bul ağı işareti (AirTag ya da çevrimdışı Apple cihazı)" || company == "Tile" || company == "Samsung (SmartTag olabilir)" }
+    var isTrackerLike: Bool { appleType == String(localized: "Find My beacon (AirTag or offline Apple device)") || company == "Tile" || company == String(localized: "Samsung (may be a SmartTag)") }
     /// A tracker-like signal that has stayed around for more than 10 minutes.
     var isFollowing: Bool { isTrackerLike && lastSeen.timeIntervalSince(firstSeen) > 600 }
 }
@@ -230,15 +230,15 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
         if cameras.count != cams.count || !zip(cameras, cams).allSatisfy({ $0.name == $1.name && $0.inUse == $1.inUse }) { cameras = cams }
         let micPids = Set(clients.filter(\.input).map(\.pid))
         for pid in micPids.subtracting(prevMic) {
-            if let c = clients.first(where: { $0.pid == pid }) { onEvent?(.device, "\(c.name) mikrofonu kullanmaya başladı", nil, 1) }
+            if let c = clients.first(where: { $0.pid == pid }) { onEvent?(.device, String(localized: "\(c.name) started using the microphone"), nil, 1) }
         }
         for pid in prevMic.subtracting(micPids) {
             let name = IdentityCache.shared.identity(pid: pid).displayName
-            onEvent?(.device, "\(name) mikrofonu bıraktı", nil, 0)
+            onEvent?(.device, String(localized: "\(name) released the microphone"), nil, 0)
         }
         prevMic = micPids
         if cameraInUse != prevCamera {
-            onEvent?(.device, cameraInUse ? "Kamera açıldı" : "Kamera kapandı", nil, cameraInUse ? 1 : 0)
+            onEvent?(.device, cameraInUse ? String(localized: "Camera turned on") : String(localized: "Camera turned off"), nil, cameraInUse ? 1 : 0)
             prevCamera = cameraInUse
         }
         if radarOn { pruneNearby() }
@@ -248,8 +248,8 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
         var now: [String: Bool] = [:]
         for d in list { now[d.address] = d.connected }
         if !prevBT.isEmpty {
-            for d in list where d.connected && prevBT[d.address] != true { onEvent?(.device, "\(d.name) bağlandı (Bluetooth)", nil, 0) }
-            for d in list where !d.connected && prevBT[d.address] == true { onEvent?(.device, "\(d.name) bağlantısı kesildi (Bluetooth)", nil, 0) }
+            for d in list where d.connected && prevBT[d.address] != true { onEvent?(.device, String(localized: "\(d.name) connected (Bluetooth)"), nil, 0) }
+            for d in list where !d.connected && prevBT[d.address] == true { onEvent?(.device, String(localized: "\(d.name) disconnected (Bluetooth)"), nil, 0) }
         }
         prevBT = now
     }
@@ -257,8 +257,8 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
     private func diffUSB(_ list: [USBDeviceInfo]) {
         let ids = Set(list.filter { !$0.isBus }.map { $0.id })
         if let prev = prevUSB {
-            for d in list where !d.isBus && !prev.contains(d.id) { onEvent?(.device, "USB aygıtı takıldı: \(d.name)", d.vendor, 1) }
-            for id in prev.subtracting(ids) { onEvent?(.device, "USB aygıtı çıkarıldı", id, 0) }
+            for d in list where !d.isBus && !prev.contains(d.id) { onEvent?(.device, String(localized: "USB device plugged in: \(d.name)"), d.vendor, 1) }
+            for id in prev.subtracting(ids) { onEvent?(.device, String(localized: "USB device removed"), id, 0) }
         }
         prevUSB = ids
     }
@@ -266,23 +266,23 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
     // MARK: Bluetooth actions
 
     func connect(_ d: BTDevice) -> String? {
-        guard let dev = IOBluetoothDevice(addressString: d.address) else { return "Aygıt bulunamadı." }
+        guard let dev = IOBluetoothDevice(addressString: d.address) else { return String(localized: "Device not found.") }
         let r = dev.openConnection()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in MainActor.assumeIsolated { self?.refreshSlow() } }
-        return r == kIOReturnSuccess ? nil : "Bağlanılamadı (kod \(r)). Aygıtın açık ve yakında olduğundan emin olun."
+        return r == kIOReturnSuccess ? nil : String(localized: "Could not connect (code \(r)). Make sure the device is on and nearby.")
     }
 
     func disconnect(_ d: BTDevice) -> String? {
-        guard let dev = IOBluetoothDevice(addressString: d.address) else { return "Aygıt bulunamadı." }
+        guard let dev = IOBluetoothDevice(addressString: d.address) else { return String(localized: "Device not found.") }
         let r = dev.closeConnection()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in MainActor.assumeIsolated { self?.refreshSlow() } }
-        return r == kIOReturnSuccess ? nil : "Bağlantı kesilemedi (kod \(r))."
+        return r == kIOReturnSuccess ? nil : String(localized: "Could not disconnect (code \(r)).")
     }
 
     func forget(_ d: BTDevice) -> String? {
-        guard let dev = IOBluetoothDevice(addressString: d.address) else { return "Aygıt bulunamadı." }
+        guard let dev = IOBluetoothDevice(addressString: d.address) else { return String(localized: "Device not found.") }
         let sel = Selector(("remove"))
-        guard dev.responds(to: sel) else { return "Bu macOS sürümü aygıtı unutturmaya izin vermiyor; Sistem Ayarları › Bluetooth'tan kaldırın." }
+        guard dev.responds(to: sel) else { return String(localized: "This macOS version doesn't let apps forget a device; remove it in System Settings › Bluetooth.") }
         dev.perform(sel)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in MainActor.assumeIsolated { self?.refreshSlow() } }
         return nil
@@ -307,9 +307,9 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
                 central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
                 self.lastError = nil
             } else if state == .unauthorized {
-                self.lastError = "Bluetooth izni verilmemiş. Sistem Ayarları › Gizlilik › Bluetooth'tan Watchtower'a izin verin."
+                self.lastError = String(localized: "Bluetooth permission not granted. Allow Watchtower in System Settings › Privacy › Bluetooth.")
             } else if state == .poweredOff {
-                self.lastError = "Bluetooth kapalı."
+                self.lastError = String(localized: "Bluetooth is off.")
             }
         }
     }
@@ -373,7 +373,7 @@ enum DeviceScanner {
                 for (name, v) in entry {
                     guard let p = v as? [String: Any] else { continue }
                     var bats: [BTBattery] = []
-                    for (k, label) in [("device_batteryLevelMain", "Pil"), ("device_batteryLevelLeft", "Sol"), ("device_batteryLevelRight", "Sağ"), ("device_batteryLevelCase", "Kutu")] {
+                    for (k, label) in [("device_batteryLevelMain", String(localized: "Battery")), ("device_batteryLevelLeft", String(localized: "Left")), ("device_batteryLevelRight", String(localized: "Right")), ("device_batteryLevelCase", String(localized: "Case"))] {
                         if let s = p[k] as? String, let n = Int(s.filter(\.isNumber)) { bats.append(BTBattery(label: label, percent: n)) }
                     }
                     var services: [String] = []
@@ -482,7 +482,7 @@ enum DeviceScanner {
             let transport: UInt32 = prop(d, kAudioDevicePropertyTransportType, UInt32(0)) ?? 0
             let running: UInt32 = prop(d, kAudioDevicePropertyDeviceIsRunningSomewhere, UInt32(0)) ?? 0
             let rate: Float64 = prop(d, kAudioDevicePropertyNominalSampleRate, Float64(0)) ?? 0
-            let name = stringProp(d, kAudioObjectPropertyName) ?? "Ses aygıtı"
+            let name = stringProp(d, kAudioObjectPropertyName) ?? String(localized: "Audio device")
             if name.hasPrefix("CADefaultDevice") { continue }
             devices.append(AudioDeviceInfo(id: d, name: name, manufacturer: stringProp(d, kAudioObjectPropertyManufacturer) ?? "",
                                            hasInput: inCh > 0, hasOutput: outCh > 0, isDefaultInput: d == defIn, isDefaultOutput: d == defOut,
@@ -502,16 +502,16 @@ enum DeviceScanner {
 
     static func transportName(_ t: UInt32) -> String {
         switch t {
-        case kAudioDeviceTransportTypeBuiltIn: return "Dahili"
+        case kAudioDeviceTransportTypeBuiltIn: return String(localized: "Built-in")
         case kAudioDeviceTransportTypeUSB: return "USB"
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "Bluetooth"
         case kAudioDeviceTransportTypeHDMI: return "HDMI"
         case kAudioDeviceTransportTypeDisplayPort: return "DisplayPort"
         case kAudioDeviceTransportTypeAirPlay: return "AirPlay"
-        case kAudioDeviceTransportTypeVirtual: return "Sanal"
-        case kAudioDeviceTransportTypeAggregate: return "Birleşik"
-        case kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless: return "iPhone (Süreklilik)"
-        default: return "Diğer"
+        case kAudioDeviceTransportTypeVirtual: return String(localized: "Virtual")
+        case kAudioDeviceTransportTypeAggregate: return String(localized: "Aggregate")
+        case kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless: return String(localized: "iPhone (Continuity)")
+        default: return String(localized: "Other")
         }
     }
 
@@ -530,7 +530,7 @@ enum DeviceScanner {
             var cf: Unmanaged<CFString>?
             var nUsed: UInt32 = 0
             _ = CMIOObjectGetPropertyData(id, &nAddr, 0, nil, UInt32(MemoryLayout<Unmanaged<CFString>?>.size), &nUsed, &cf)
-            let name = cf?.takeRetainedValue() as String? ?? "Kamera"
+            let name = cf?.takeRetainedValue() as String? ?? String(localized: "Camera")
             var rAddr = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere), mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard), mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard))
             var running: UInt32 = 0
             var rUsed: UInt32 = 0
@@ -545,26 +545,26 @@ enum DeviceScanner {
     static func decodeManufacturer(_ data: Data?) -> (String?, String?) {
         guard let d = data, d.count >= 2 else { return (nil, nil) }
         let cid = UInt16(d[d.startIndex]) | (UInt16(d[d.startIndex + 1]) << 8)
-        let companies: [UInt16: String] = [0x004C: "Apple", 0x0006: "Microsoft", 0x0075: "Samsung (SmartTag olabilir)", 0x00E0: "Google", 0x0087: "Garmin",
+        let companies: [UInt16: String] = [0x004C: "Apple", 0x0006: "Microsoft", 0x0075: String(localized: "Samsung (may be a SmartTag)"), 0x00E0: "Google", 0x0087: "Garmin",
                                            0x0157: "Huami / Amazfit", 0x038F: "Xiaomi", 0x0059: "Nordic", 0x02E5: "Espressif", 0x0499: "Ruuvi",
                                            0x00D2: "Bose", 0x0310: "Logitech", 0x0171: "Amazon", 0x067C: "Tile", 0x0131: "Cypress", 0x000F: "Broadcom",
                                            0x0002: "Intel", 0x01DA: "Logitech", 0x0822: "Oura", 0x05A7: "Sonos", 0x0059 + 1: "Nordic"]
-        let company = companies[cid] ?? String(format: "Üretici 0x%04X", cid)
+        let company = companies[cid] ?? String(format: String(localized: "Manufacturer 0x%04X"), cid)
         var appleType: String?
         if cid == 0x004C, d.count >= 3 {
             switch d[d.startIndex + 2] {
             case 0x02: appleType = "iBeacon"
             case 0x05: appleType = "AirDrop"
             case 0x07: appleType = "AirPods / Beats"
-            case 0x09: appleType = "AirPlay hedefi"
-            case 0x0A: appleType = "AirPlay kaynağı"
+            case 0x09: appleType = String(localized: "AirPlay target")
+            case 0x0A: appleType = String(localized: "AirPlay source")
             case 0x0C: appleType = "Handoff"
-            case 0x0D, 0x0E: appleType = "Kişisel Erişim Noktası"
-            case 0x0F: appleType = "Yakındaki İşlem"
+            case 0x0D, 0x0E: appleType = String(localized: "Personal Hotspot")
+            case 0x0F: appleType = String(localized: "Nearby Action")
             case 0x10: appleType = "iPhone / iPad / Mac / Watch"
-            case 0x12: appleType = "Bul ağı işareti (AirTag ya da çevrimdışı Apple cihazı)"
-            case 0x16: appleType = "Bul ağı"
-            default: appleType = "Apple aygıtı"
+            case 0x12: appleType = String(localized: "Find My beacon (AirTag or offline Apple device)")
+            case 0x16: appleType = String(localized: "Find My network")
+            default: appleType = String(localized: "Apple device")
             }
         }
         return (company, appleType)

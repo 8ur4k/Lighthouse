@@ -183,7 +183,7 @@ final class AudioMixer {
         guard CAProp.set(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, want.objectID) else { return }
         defaultInputUID = want.uid
         lastMicSwitch = (want.name, Date())
-        AppModel.shared.log(.device, "Sistem mikrofonu \(want.name) yapıldı", detail: "Mikrofon önceliği (Ses Mikseri)")
+        AppModel.shared.log(.device, String(localized: "System microphone set to \(want.name)"), detail: String(localized: "Microphone priority (Sound Mixer)"))
     }
 
     private func micChanged() {
@@ -332,7 +332,7 @@ final class AudioMixer {
 
     func outputName(_ uid: String?) -> String {
         let u = uid ?? defaultOutputUID
-        return outputs.first { $0.uid == u }?.name ?? "Varsayılan çıkış"
+        return outputs.first { $0.uid == u }?.name ?? String(localized: "Default output")
     }
 
     // MARK: Level meters (only while a mixer view is on screen)
@@ -481,7 +481,7 @@ final class MixerEngine: @unchecked Sendable {
         var defOutUID = "", defInUID = ""
         for d in CAProp.objects(sys, kAudioHardwarePropertyDevices) {
             guard let uid = CAProp.string(d, kAudioDevicePropertyDeviceUID), !uid.hasPrefix("io.watchtower.mixer") else { continue }
-            let name = CAProp.string(d, kAudioObjectPropertyName) ?? "Ses aygıtı"
+            let name = CAProp.string(d, kAudioObjectPropertyName) ?? String(localized: "Audio device")
             if name.hasPrefix("CADefaultDevice") { continue }
             let hidden: UInt32 = CAProp.get(d, kAudioDevicePropertyIsHidden, UInt32(0)) ?? 0
             if hidden != 0 { continue }

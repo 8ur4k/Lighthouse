@@ -31,9 +31,9 @@ struct ApprovalCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles").foregroundStyle(LinearGradient(colors: [.pink, .purple, .wtAccent], startPoint: .topLeading, endPoint: .bottomTrailing))
                 Text(req.agent).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(req.isQuestion ? "soruyor" : "onayınızı bekliyor").font(.caption).foregroundStyle(.secondary)
+                Text(req.isQuestion ? "soruyor" : String(localized: "is waiting for your approval")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if !req.isQuestion { Pill(text: ["Düşük etki", "Orta etki", "Dikkat"][min(2, req.risk)], color: riskColor) }
+                if !req.isQuestion { Pill(text: [String(localized: "Low impact"), String(localized: "Medium impact"), String(localized: "Attention")][min(2, req.risk)], color: riskColor) }
             }
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: req.symbol).font(.title2).foregroundStyle(riskColor).frame(width: 30)
@@ -50,7 +50,7 @@ struct ApprovalCard: View {
             }
             if req.allowsText {
                 HStack {
-                    TextField(req.isQuestion ? "Yanıtınızı yazın…" : "İsterseniz bir not ekleyin…", text: $req.text, axis: .vertical)
+                    TextField(req.isQuestion ? String(localized: "Type your answer…") : String(localized: "Add a note if you like…"), text: $req.text, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...4).focused($focused)
                         .onSubmit { if req.isQuestion { app.agent.sendText(req) } }
                     if req.isQuestion {
@@ -98,7 +98,7 @@ struct AgentSessionPanel: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(session.name).font(.callout.weight(.semibold))
-                    Text(session.inFlight > 0 ? "Çalışıyor…" : (session.connected ? "Beklemede" : "Bağlantı kapandı")).font(.caption2).foregroundStyle(.secondary)
+                    Text(session.inFlight > 0 ? String(localized: "Working…") : (session.connected ? String(localized: "Pending") : String(localized: "Connection closed"))).font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if session.inFlight > 0 { ProgressView().controlSize(.small) }

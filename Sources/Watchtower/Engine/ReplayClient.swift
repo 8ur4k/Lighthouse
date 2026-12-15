@@ -61,7 +61,7 @@ struct ReplayStatus: Equatable, Sendable {
         }
         displays = (j["displays"]?.arrayValue ?? []).compactMap { d in
             guard let id = d["id"]?.intValue else { return nil }
-            return ReplayDisplay(id: UInt32(id), name: d["name"]?.stringValue ?? "Ekran", width: d["width"]?.intValue ?? 0,
+            return ReplayDisplay(id: UInt32(id), name: d["name"]?.stringValue ?? String(localized: "Display"), width: d["width"]?.intValue ?? 0,
                                  height: d["height"]?.intValue ?? 0, main: d["main"]?.boolValue ?? false)
         }
         screenPermission = j["screenPermission"]?.boolValue ?? true
@@ -85,12 +85,12 @@ final class ReplayClient {
         case notInstalled, disabled, installing, connecting, running, outdated, failed(String)
         var title: String {
             switch self {
-            case .notInstalled: return "Kurulu değil"
-            case .disabled: return "Devre dışı"
-            case .installing: return "Kuruluyor…"
-            case .connecting: return "Bağlanıyor…"
-            case .running: return "Çalışıyor"
-            case .outdated: return "Güncelleme gerekiyor"
+            case .notInstalled: return String(localized: "Not installed")
+            case .disabled: return String(localized: "Disabled")
+            case .installing: return String(localized: "Installing…")
+            case .connecting: return String(localized: "Connecting…")
+            case .running: return String(localized: "Running")
+            case .outdated: return String(localized: "Update needed")
             case .failed(let m): return m
             }
         }
@@ -166,7 +166,7 @@ final class ReplayClient {
                 if !self.saving.contains(where: { $0.name == name }) { self.reloadRecordings() }
             }
         })
-        // "Ayarlar (Watchtower)…" in the service's menu.
+        // "Settings (Watchtower)…" in the service's menu.
         observers.append(DistributedNotificationCenter.default().addObserver(forName: .init(Replay.openSettingsNotification), object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 AppModel.shared.section = .replay
@@ -192,7 +192,7 @@ final class ReplayClient {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.conn = nil
-                for (_, w) in self.waiters { w.resume(throwing: ReplayError(message: "Servis bağlantısı kapandı")) }
+                for (_, w) in self.waiters { w.resume(throwing: ReplayError(message: String(localized: "Service connection closed"))) }
                 self.waiters.removeAll()
                 if self.state == .running || self.state == .outdated { self.state = .connecting }
             }
@@ -217,7 +217,7 @@ final class ReplayClient {
                 }
                 if let s = try? await request(ReplayCmd.subscribe, timeout: 6) { apply(status: s) }
             } catch {
-                state = .failed("Servis yanıt vermiyor")
+                state = .failed(String(localized: "The service is not responding"))
             }
         }
     }
@@ -234,7 +234,7 @@ final class ReplayClient {
         } else {
             let since = unreachableSince ?? Date()
             unreachableSince = since
-            next = Date().timeIntervalSince(since) < 12 ? .connecting : .failed("Servise ulaşılamıyor")
+            next = Date().timeIntervalSince(since) < 12 ? .connecting : .failed(String(localized: "The service can't be reached"))
         }
         if state != next { state = next }
         if next == .notInstalled || next == .disabled, status != ReplayStatus() { status = ReplayStatus() }
@@ -245,7 +245,7 @@ final class ReplayClient {
             if msg["ok"]?.boolValue == true {
                 w.resume(returning: msg["result"] ?? .null)
             } else {
-                w.resume(throwing: ReplayError(message: msg["error"]?.stringValue ?? "Bilinmeyen hata"))
+                w.resume(throwing: ReplayError(message: msg["error"]?.stringValue ?? String(localized: "Unknown error")))
             }
             return
         }
@@ -258,13 +258,13 @@ final class ReplayClient {
         guard s != status else { return }
         if let clip = s.lastClip, clip != status.lastClip, status.build != 0 {
             reloadRecordings()
-            onEvent?("Replay kaydı alındı", (clip as NSString).lastPathComponent)
+            onEvent?(String(localized: "Replay clip saved"), (clip as NSString).lastPathComponent)
         }
         status = s
     }
 
     func request(_ cmd: String, _ args: JSONValue = [:], timeout: Double = 15) async throws -> JSONValue {
-        guard let conn, !conn.isClosed else { throw ReplayError(message: "Replay Buffer servisi bağlı değil") }
+        guard let conn, !conn.isClosed else { throw ReplayError(message: String(localized: "The Replay Buffer service is not connected")) }
         let id = nextID
         nextID += 1
         let msg: JSONValue = ["id": .num(id), "cmd": .string(cmd), "args": args]
@@ -273,7 +273,7 @@ final class ReplayClient {
             conn.send(json: msg)
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: ReplayError(message: "Zaman aşımı")) }
+                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: ReplayError(message: String(localized: "Timed out"))) }
             }
         }
     }
@@ -302,7 +302,7 @@ final class ReplayClient {
                     self.apply(status: r)
                     self.actionError = nil
                 } catch {
-                    self.actionError = "Ayar uygulanamadı: \(error.localizedDescription)"
+                    self.actionError = String(localized: "The setting could not be applied: \(error.localizedDescription)")
                     if let cfg = try? await self.request(ReplayCmd.getConfig, timeout: 5).decode(ReplayConfig.self), self.pendingConfig == nil {
                         self.config = cfg
                     }
@@ -364,14 +364,14 @@ final class ReplayClient {
             do { try FileManager.default.trashItem(at: r.url, resultingItemURL: nil) } catch { failed.append(r.name) }
         }
         ReplayLibrary.notifyChanged()
-        if !failed.isEmpty { actionError = "Çöp Kutusu'na taşınamadı: \(failed.joined(separator: ", "))" }
+        if !failed.isEmpty { actionError = String(localized: "Could not move to the Trash: \(failed.joined(separator: ", "))") }
     }
 
     func trash(_ r: ReplayRecording) {
         do {
             try ReplayLibrary.moveToTrash(r.url)
         } catch {
-            actionError = "Çöp Kutusu'na taşınamadı: \(error.localizedDescription)"
+            actionError = String(localized: "Could not move to the Trash: \(error.localizedDescription)")
         }
     }
 
@@ -418,7 +418,7 @@ final class ReplayClient {
         guard !busy else { return false }
         let src = bundledServiceURL
         guard FileManager.default.fileExists(atPath: src.path) else {
-            actionError = "Uygulama paketinde Replay Buffer servisi bulunamadı."
+            actionError = String(localized: "The Replay Buffer service was not found in the app bundle.")
             return false
         }
         let previous = state
@@ -438,13 +438,13 @@ final class ReplayClient {
                 let staged = Replay.supportDir.appendingPathComponent("Watchtower Replay.app.new")
                 try? fm.removeItem(at: staged)
                 let copy = Self.run("/usr/bin/ditto", [src.path, staged.path])
-                guard copy.0 == 0 else { return "Servis kopyalanamadı: \(copy.1)" }
+                guard copy.0 == 0 else { return String(localized: "The service could not be copied: \(copy.1)") }
                 if let leaf {
                     let req = "identifier \"\(Replay.label)\" and certificate leaf = H\"\(leaf)\""
                     let v = Self.run("/usr/bin/codesign", ["--verify", "--strict", "-R=\(req)", staged.path])
                     guard v.0 == 0 else {
                         try? fm.removeItem(at: staged)
-                        return "Servisin imzası doğrulanamadı."
+                        return String(localized: "The service's signature could not be verified.")
                     }
                 }
                 try? fm.removeItem(at: Replay.bundleURL)
@@ -460,7 +460,7 @@ final class ReplayClient {
                 usleep(800_000)
                 r = Self.run("/bin/launchctl", ["bootstrap", domain, Replay.plistURL.path])
             }
-            return r.0 == 0 ? nil : "Servis başlatılamadı: \(r.1)"
+            return r.0 == 0 ? nil : String(localized: "The service could not be started: \(r.1)")
         }.value
         if let error {
             state = previous == .installing ? .notInstalled : previous
@@ -477,7 +477,7 @@ final class ReplayClient {
             connect()
             if conn != nil { break }
         }
-        onEvent?("Replay Buffer servisi kuruldu", "Servis oturum açılınca kendiliğinden başlar; Watchtower kapalıyken de çalışır.")
+        onEvent?(String(localized: "Replay Buffer service installed"), String(localized: "The service starts on its own when you log in; it also runs while Watchtower is closed."))
         return true
     }
 
@@ -499,7 +499,7 @@ final class ReplayClient {
         conn = nil
         state = .disabled
         status = ReplayStatus()
-        onEvent?("Replay Buffer servisi devre dışı bırakıldı", "Servis durduruldu; oturum açılınca da başlamayacak.")
+        onEvent?(String(localized: "Replay Buffer service disabled"), String(localized: "The service is stopped and won't start when you log in either."))
     }
 
     func enableService() async {
@@ -550,9 +550,9 @@ final class ReplayClient {
         status = ReplayStatus()
         configLoaded = false
         updateAvailable = false
-        if let trashError { actionError = "Kayıtlar Çöp Kutusu'na taşınamadı: \(trashError)" }
+        if let trashError { actionError = String(localized: "Clips could not be moved to the Trash: \(trashError)") }
         reloadRecordings()
-        onEvent?("Replay Buffer servisi kaldırıldı",
-                 deleteRecordings ? "Program, ayarlar, tampon ve kayıtlar (Çöp Kutusu'na) kaldırıldı." : "Program, ayarlar ve tampon kaldırıldı; kayıtlar duruyor.")
+        onEvent?(String(localized: "Replay Buffer service removed"),
+                 deleteRecordings ? String(localized: "The program, settings, buffer and clips (to the Trash) were removed.") : String(localized: "The program, settings and buffer were removed; your clips are kept."))
     }
 }

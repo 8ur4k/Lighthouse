@@ -66,7 +66,7 @@ struct BackdropView: View {
 
 struct Sidebar: View {
     private var app: AppModel { AppModel.shared }
-    /// Where "Menüye dön" goes back to from the assistant.
+    /// Where "Back to menu" goes back to from the assistant.
     @ViewState private var previous: AppSection = .overview
 
     var body: some View {
@@ -99,11 +99,11 @@ struct Sidebar: View {
             Button {
                 app.section = previous == .assistant ? .overview : previous
             } label: {
-                SidebarIconRow(symbol: "chevron.left", color: .secondary, title: "Menüye dön")
+                SidebarIconRow(symbol: "chevron.left", color: .secondary, title: String(localized: "Back to menu"))
             }
             .buttonStyle(.plain)
             .padding(.vertical, 3).padding(.horizontal, 6)
-            Section("Sohbetler") { ConversationList() }
+            Section("Chats") { ConversationList() }
         }
         .listStyle(.sidebar)
     }
@@ -114,27 +114,27 @@ struct Sidebar: View {
             Section {
                 row(.overview, badge: app.insights.filter { $0.severity >= .warning }.count)
             }
-            Section("İzleme") {
+            Section("Tracking") {
                 row(.network)
                 row(.performance)
                 row(.storage)
                 row(.devices)
                 row(.sound)
             }
-            Section("Koruma") {
+            Section("Protection") {
                 row(.security, badge: app.security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count + app.security.posture.filter { $0.status == .bad }.count)
                 row(.rules, badge: 0)
                 row(.activity)
                 row(.installs, badge: app.installs.isRecording ? 1 : 0)
             }
-            Section("Erişim") {
+            Section("Access") {
                 row(.dpi, badge: app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0)
             }
-            Section("Araçlar") {
+            Section("Tools") {
                 row(.replay, badge: app.replay.needsAttention ? 1 : 0)
             }
             if app.ai.isAvailable {
-                Section("Asistan") {
+                Section("Assistant") {
                     row(.assistant, badge: app.agent.assistantApprovals.count)
                 }
             }
@@ -175,7 +175,7 @@ struct SidebarBrand: View {
                     Text("Watchtower")
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.2)
-                    Text("GÖZLEM KULESİ")
+                    Text("CONTROL TOWER")
                         .font(.system(size: 8.5, weight: .semibold))
                         .tracking(1.6)
                         .foregroundStyle(.tertiary)
@@ -205,7 +205,7 @@ struct SidebarHairline: View {
     }
 }
 
-/// "Yeni Sohbet" and the saved conversations, newest first (like ChatGPT / Claude).
+/// "New Chat" and the saved conversations, newest first (like ChatGPT / Claude).
 struct ConversationList: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var confirmClear = false
@@ -218,7 +218,7 @@ struct ConversationList: View {
             a.newChat()
             app.section = .assistant
         } label: {
-            SidebarIconRow(symbol: "square.and.pencil", color: .pink, title: "Yeni Sohbet")
+            SidebarIconRow(symbol: "square.and.pencil", color: .pink, title: String(localized: "New Chat"))
         }
         .buttonStyle(.plain)
         .padding(.vertical, 3).padding(.horizontal, 6)
@@ -230,12 +230,12 @@ struct ConversationList: View {
                             waiting: a.runningID == c.id && waiting > 0)
         }
         if a.conversations.count > 1 {
-            Button("Tümünü temizle") { confirmClear = true }
+            Button("Clear all") { confirmClear = true }
                 .buttonStyle(.plain).font(.caption).foregroundStyle(.tertiary)
                 .padding(.horizontal, 6).padding(.top, 2)
-                .confirmationDialog("Tüm sohbetler silinsin mi?", isPresented: $confirmClear) {
-                    Button("\(String(a.conversations.count)) sohbeti sil", role: .destructive) { a.deleteAll() }
-                } message: { Text("Bu işlem geri alınamaz.") }
+                .confirmationDialog("Delete all chats?", isPresented: $confirmClear) {
+                    Button("Delete \(String(a.conversations.count)) chats", role: .destructive) { a.deleteAll() }
+                } message: { Text("This can't be undone.") }
         }
     }
 }
@@ -279,20 +279,20 @@ struct ConversationRow: View {
             }
             .buttonStyle(.plain)
             if waiting {
-                Circle().fill(Color.orange).frame(width: 7, height: 7).help("Onayınızı bekliyor")
+                Circle().fill(Color.orange).frame(width: 7, height: 7).help("Waiting for your approval")
             } else if busy {
                 ProgressView().controlSize(.mini)
             }
             if hover {
                 Button { withAnimation(.snappy) { app.assistant.delete(conversation.id) } } label: { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Sohbeti sil")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Delete chat")
             }
         }
         .padding(.vertical, 3).padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.primary.opacity(0.10) : hover ? Color.primary.opacity(0.04) : .clear))
         .onHover { hover = $0 }
         .contextMenu {
-            Button("Sohbeti sil", role: .destructive) { app.assistant.delete(conversation.id) }
+            Button("Delete chat", role: .destructive) { app.assistant.delete(conversation.id) }
         }
     }
 }
@@ -308,8 +308,8 @@ struct SidebarStatus: View {
                     HStack {
                         Image(systemName: "arrow.down.circle.fill").foregroundStyle(app.modules.anyBusy ? Color.secondary : Color.green)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Güncelleme hazır: \(rel.version)").font(.caption.weight(.semibold))
-                            Text(app.modules.anyBusy ? "Modüller güncellenince kurulabilir" : updateStateText).font(.caption2).foregroundStyle(.secondary)
+                            Text("Update ready: \(rel.version)").font(.caption.weight(.semibold))
+                            Text(app.modules.anyBusy ? String(localized: "Can be installed once the modules are updated") : updateStateText).font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
@@ -324,18 +324,18 @@ struct SidebarStatus: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     RateLabel(down: app.network.snapshot.appsInRate, up: app.network.snapshot.appsOutRate, compact: true)
-                    Text("İşlemci \(TR.percent(app.system.snapshot.cpuTotal)) · Bellek \(Fmt.memory(app.system.snapshot.memory.used))")
+                    Text("CPU \(TR.percent(app.system.snapshot.cpuTotal)) · Memory \(Fmt.memory(app.system.snapshot.memory.used))")
                         .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
             }
             // The status line gets the full width; the badges sit on their own row (next to it the text was cut to
-            // "Yardımcı ser…").
+            // "Helper serv…").
             HStack(spacing: 6) {
                 Circle().fill(helperColor).frame(width: 7, height: 7)
-                Text(app.helper.isConnected ? "Yardımcı servis etkin" : "Yardımcı servis: \(app.helper.status.title)")
+                Text(app.helper.isConnected ? String(localized: "Helper service active") : String(localized: "Helper service: \(app.helper.status.title)"))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
-                    .help(app.helper.isConnected ? "Yardımcı servis etkin" : "Yardımcı servis: \(app.helper.status.title)")
+                    .help(app.helper.isConnected ? String(localized: "Helper service active") : String(localized: "Helper service: \(app.helper.status.title)"))
                 Spacer(minLength: 0)
             }
             if app.replay.isRecording || app.dpi.isActive || app.network.vpn.active {
@@ -362,11 +362,11 @@ struct SidebarStatus: View {
 
     var updateStateText: String {
         switch app.updater.state {
-        case .downloading: return "İndiriliyor…"
-        case .verifying: return "Doğrulanıyor…"
-        case .installing: return "Kuruluyor, yeniden başlatılacak…"
+        case .downloading: return String(localized: "Downloading…")
+        case .verifying: return String(localized: "Verifying…")
+        case .installing: return String(localized: "Installing, will restart…")
         case .failed(let m): return m
-        default: return "Güncelle ve yeniden başlat"
+        default: return String(localized: "Update and restart")
         }
     }
 }
@@ -430,15 +430,15 @@ struct WhatsNewView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
                 VStack(alignment: .leading) {
                     Text("Watchtower \(release.version)").font(.title2.weight(.bold))
-                    Text("Güncelleme tamamlandı").foregroundStyle(.secondary)
+                    Text("Update complete").foregroundStyle(.secondary)
                 }
             }
             Divider()
-            Text("Yenilikler").font(.headline)
+            Text("What's New").font(.headline)
             ForEach(release.notes, id: \.self) { n in
                 Label(n, systemImage: "sparkle").font(.callout)
             }
-            HStack { Spacer(); Button("Harika") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("Great") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
         }
         .padding(24)
         .frame(width: 460)
@@ -469,11 +469,11 @@ struct SidebarUpdateMark: View {
     }
 
     private var helpText: String {
-        if busy { return "\(module.title) güncelleniyor…" }
+        if busy { return String(localized: "Updating \(module.title)…") }
         let shared = module.sections.count > 1
-            ? "Bu bölüm \(module.sections.map(\.title).joined(separator: ", ")) ile ortak olan \(module.title.lowercased())i kullanır.\n"
+            ? String(localized: "This section uses the \(module.title.lowercased()) it shares with \(module.sections.map(\.title).joined(separator: ", ")).\n")
             : ""
-        return "\(module.title) için \(required ? "gerekli bir" : "yeni bir") güncelleme var.\n\(shared)Yenilikler: \(module.notes)\nSol alttaki sarı \"Modül güncellemesi\" ile kurabilirsiniz."
+        return String(localized: "There is \(required ? String(localized: "a required") : String(localized: "a new")) update for \(module.title).\n\(shared)What's new: \(module.notes)\nYou can install it with the yellow \"Module update\" at the bottom left.")
     }
 }
 
@@ -516,19 +516,19 @@ struct ModuleUpdateStrip: View {
 
     private func title(_ list: [ModuleUpdates.Module]) -> String {
         let mu = app.modules
-        if mu.running { return "Modüller güncelleniyor…" }
-        if list.isEmpty { return "Modül güncellemesi tamamlanamadı" }
-        return list.count == 1 ? "Modül güncellemesi: \(list[0].title)" : "Modül güncellemesi: \(String(list.count)) modül"
+        if mu.running { return String(localized: "Updating modules…") }
+        if list.isEmpty { return String(localized: "Module update could not be completed") }
+        return list.count == 1 ? String(localized: "Module update: \(list[0].title)") : String(localized: "Module update: \(String(list.count)) modules")
     }
 
     private func subtitle(_ list: [ModuleUpdates.Module]) -> String {
         let mu = app.modules
-        if mu.running { return mu.current.map { "\($0.title) kuruluyor" } ?? "Hazırlanıyor" }
+        if mu.running { return mu.current.map { String(localized: "Installing \($0.title)") } ?? String(localized: "Preparing") }
         if list.isEmpty { return mu.lastError ?? "" }
-        if mu.appUpdateBusy { return "Uygulama güncellemesi bitince kurulabilir" }
-        if mu.anyBusy { return "Bir servis şu an kuruluyor; bitince kurulabilir" }
-        if let err = mu.lastError { return "Son deneme: \(err). Yeniden denemek için tıklayın." }
-        return mu.needsPassword ? "Güncellemek için tıklayın (Mac şifreniz bir kez sorulur)" : "Güncellemek için tıklayın"
+        if mu.appUpdateBusy { return String(localized: "Can be installed once the app update is done") }
+        if mu.anyBusy { return String(localized: "A service is being installed right now; can be installed when it's done") }
+        if let err = mu.lastError { return String(localized: "Last try: \(err). Click to try again.") }
+        return mu.needsPassword ? String(localized: "Click to update (your Mac password is asked once)") : String(localized: "Click to update")
     }
 
     private func helpText(_ list: [ModuleUpdates.Module]) -> String {

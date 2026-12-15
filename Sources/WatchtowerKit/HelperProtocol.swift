@@ -16,7 +16,7 @@ public struct NetPolicyRule: Codable, Hashable, Sendable, Identifiable {
     public var hostSuffixes: [String]?
     /// Optional scope: only flows to these remote IP addresses. With `hostSuffixes` too, a flow matching either counts.
     public var remoteAddrs: [String]?
-    /// Optional human label for the scope (e.g. "Güncellemeler").
+    /// Optional human label for the scope (e.g. "Updates").
     public var scopeLabel: String?
     public var enabled: Bool
     public var createdAt: Date

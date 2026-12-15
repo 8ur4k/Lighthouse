@@ -59,14 +59,14 @@ final class Bridge: @unchecked Sendable {
 }
 
 let bridge = Bridge()
-let unreachable = "Watchtower'a ulaşılamadı. Uygulamayı açın ve Ayarlar › Yapay Zeka ve MCP bölümünden MCP bağlantısını etkinleştirin."
+let unreachable = "Watchtower could not be reached. Open the app and enable MCP connections in Settings › AI and MCP."
 
 while let line = readLine(strippingNewline: true) {
     let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
     if text.isEmpty { continue }
     guard let msg = JSONValue.parse(text) else {
         bridge.writeLine(Data(JSONValue(dictionaryLiteral: ("jsonrpc", "2.0"), ("id", .null),
-                                        ("error", ["code": -32700, "message": "Geçersiz JSON"])).compactString().utf8))
+                                        ("error", ["code": -32700, "message": "Invalid JSON"])).compactString().utf8))
         continue
     }
     if let c = bridge.connection() {

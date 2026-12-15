@@ -53,7 +53,7 @@ enum CensorCheck {
             }
         }
         func stream(_ stream: SCStream, didStopWithError error: Error) {
-            queue.async { self.lines.append("akış durdu: \(error.localizedDescription)") }
+            queue.async { self.lines.append("stream stopped: \(error.localizedDescription)") }
         }
     }
 
@@ -69,15 +69,15 @@ enum CensorCheck {
         let screen = NSScreen.main!.frame
         let rect = NSRect(x: screen.midX - 260, y: screen.midY - 180, width: 520, height: 360)
         let win = NSWindow(contentRect: rect, styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
-        win.title = "Watchtower sansür denetimi"
+        win.title = "Watchtower censor check"
         win.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
-        let label = NSTextField(labelWithString: "Watchtower Replay sansür denetimi — birkaç saniye sürer")
+        let label = NSTextField(labelWithString: "Watchtower Replay censor check — takes a few seconds")
         label.textColor = .white
         label.frame = NSRect(x: 20, y: 20, width: 480, height: 20)
         win.contentView?.addSubview(label)
         Task { @MainActor in
             let permitted = CGPreflightScreenCaptureAccess()
-            if !permitted { out.append("ekran kaydı izni yok: yalnızca pencere adımları denenecek") }
+            if !permitted { out.append("no screen recording permission: only the window steps will be tried") }
             win.makeKeyAndOrderFront(nil)
             app.activate()
             try? await Task.sleep(nanoseconds: 600_000_000)
@@ -95,27 +95,27 @@ enum CensorCheck {
                     try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
                 }
                 func steps() async {
-                    await step("görünür", 1.0) {}
-                    await step("Dock'a küçültme", 1.5) { win.miniaturize(nil) }
-                    await step("Dock'tan geri açma", 1.5) { win.deminiaturize(nil); app.activate() }
-                    await step("gizleme", 1.0) { app.hide(nil) }
-                    await step("gizlemeden çıkma", 1.2) { app.unhide(nil); app.activate() }
-                    await step("kapanma (solma)", 1.0) { win.orderOut(nil) }
-                    await step("yeniden açılma", 1.2) { win.makeKeyAndOrderFront(nil); app.activate() }
-                    await step("kaydırma", 1.2) {
+                    await step("visible", 1.0) {}
+                    await step("minimize to Dock", 1.5) { win.miniaturize(nil) }
+                    await step("restore from Dock", 1.5) { win.deminiaturize(nil); app.activate() }
+                    await step("hiding", 1.0) { app.hide(nil) }
+                    await step("unhide", 1.2) { app.unhide(nil); app.activate() }
+                    await step("closing (fade)", 1.0) { win.orderOut(nil) }
+                    await step("reopen", 1.2) { win.makeKeyAndOrderFront(nil); app.activate() }
+                    await step("drag", 1.2) {
                         var f = win.frame
                         for _ in 0..<10 { f.origin.x += 12; win.setFrame(f, display: true) }
                     }
                 }
                 guard permitted else {
                     await steps()
-                    out.append("pencere adımları çökmeden bitti")
+                    out.append("window steps finished without crashing")
                     finish(2)
                 }
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                 guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }),
                       let me = content.applications.first(where: { $0.processID == getpid() }) else {
-                    out.append("ekran ya da bu uygulama bulunamadı"); finish(3)
+                    out.append("display or this app not found"); finish(3)
                 }
                 let wf = win.frame
                 let db = CGDisplayBounds(display.displayID)
@@ -152,15 +152,15 @@ enum CensorCheck {
                 let leaks = r.2.filter { $0.red > baseline + 40 }
                 var perPhase: [String: Int] = [:]
                 for l in leaks { perPhase[l.phase, default: 0] += 1 }
-                out.append("ana görüntü: \(r.0) kare, ekranda zaten olan kırmızı: \(baseline) nokta, en çok: \(r.2.map(\.red).max() ?? 0), sızıntılı kare: \(leaks.count)")
-                for (k, v) in perPhase.sorted(by: { $0.key < $1.key }) { out.append("SIZINTI [\(k)]: \(v) kare") }
-                out.append("bindirme: \(r.1) kare, pencere dışındaki alfa: \(r.4)")
-                for (k, v) in r.3.sorted(by: { $0.key < $1.key }) { out.append("bindirme pencere ortası alfa [\(k)]: \(v)") }
+                out.append("picture: \(r.0) frames, red already on screen: \(baseline) points, most: \(r.2.map(\.red).max() ?? 0), leaking frames: \(leaks.count)")
+                for (k, v) in perPhase.sorted(by: { $0.key < $1.key }) { out.append("LEAK [\(k)]: \(v) frames") }
+                out.append("overlay: \(r.1) frames, alpha outside the window: \(r.4)")
+                for (k, v) in r.3.sorted(by: { $0.key < $1.key }) { out.append("overlay alpha at window center [\(k)]: \(v)") }
                 let passed = leaks.isEmpty && r.0 > 0
-                out.append(passed ? "SONUÇ: GEÇTİ" : "SONUÇ: KALDI")
+                out.append(passed ? "RESULT: PASSED" : "RESULT: FAILED")
                 finish(passed ? 0 : 1)
             } catch {
-                out.append("hata: \(error)")
+                out.append("error: \(error)")
                 finish(4)
             }
         }

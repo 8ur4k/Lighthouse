@@ -9,7 +9,7 @@ import Foundation
 let args = CommandLine.arguments
 guard args.count > 2, let base = NSImage(contentsOfFile: args[1]),
       let baseCG = base.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-    print("kullanım: swift scripts/make-replay-icon.swift <AppIcon-1024.png> <klasör>")
+    print("usage: swift scripts/make-replay-icon.swift <AppIcon-1024.png> <folder>")
     exit(1)
 }
 let outDir = args[2]

@@ -10,8 +10,8 @@ extension Array {
 enum LimitText {
     /// A rule's limit in words: nil = no limit, 0 = that direction stopped.
     static func kbps(_ v: Int?) -> String {
-        guard let v else { return "sınırsız" }
-        return v <= 0 ? "durduruldu" : Fmt.rate(Double(v) * 125)
+        guard let v else { return String(localized: "unlimited") }
+        return v <= 0 ? String(localized: "stopped") : Fmt.rate(Double(v) * 125)
     }
 }
 
@@ -33,7 +33,7 @@ struct LimitSlider: View {
         HStack {
             Text(title).font(.caption).frame(width: 56, alignment: .leading)
             Slider(value: idx, in: 0...Double(steps.count - 1), step: 1)
-            Text(kbps <= 0 ? "0 · durdur" : Fmt.rate(kbps * 125))
+            Text(kbps <= 0 ? String(localized: "0 · stop") : Fmt.rate(kbps * 125))
                 .font(.caption.monospacedDigit()).foregroundStyle(kbps <= 0 ? Color.orange : Color.primary)
                 .frame(width: 78, alignment: .trailing)
         }
@@ -47,21 +47,21 @@ struct LimitEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            LimitSlider(title: "İndirme", kbps: $down)
-            LimitSlider(title: "Yükleme", kbps: $up)
+            LimitSlider(title: String(localized: "Download"), kbps: $down)
+            LimitSlider(title: String(localized: "Upload"), kbps: $up)
             HStack(alignment: .top) {
                 if down <= 0 || up <= 0 {
-                    Label("0 seçilen yönde hiç veri geçmez; bağlantıların çoğu tamamen durur.", systemImage: "exclamationmark.triangle.fill")
+                    Label("At 0 no data passes in the chosen direction; most connections stop completely.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Button("Varsayılana sıfırla") {
+                Button("Reset to default") {
                     down = LimitSteps.defaultDown
                     up = LimitSteps.defaultUp
                 }
                 .controlSize(.small)
                 .disabled(down == LimitSteps.defaultDown && up == LimitSteps.defaultUp)
-                .help("İndirme \(Fmt.rate(LimitSteps.defaultDown * 125)), yükleme \(Fmt.rate(LimitSteps.defaultUp * 125))")
+                .help("Download \(Fmt.rate(LimitSteps.defaultDown * 125)), upload \(Fmt.rate(LimitSteps.defaultUp * 125))")
             }
         }
     }
@@ -78,13 +78,13 @@ enum SigFilterKind: String, CaseIterable, Identifiable {
         switch self {
         case .apple: return "Apple"
         case .appStore: return "App Store"
-        case .notarized: return "Doğrulanmış geliştirici"
-        case .developer: return "Geliştirici imzalı"
-        case .otherCertificate: return "Özel sertifika"
-        case .adhoc: return "Geçici imza"
-        case .unsigned: return "İmzasız"
-        case .invalid: return "İmza bozuk"
-        case .unknown: return "Bilinmiyor (yol yok)"
+        case .notarized: return String(localized: "Verified developer")
+        case .developer: return String(localized: "Developer signed")
+        case .otherCertificate: return String(localized: "Custom certificate")
+        case .adhoc: return String(localized: "Ad-hoc signature")
+        case .unsigned: return String(localized: "Unsigned")
+        case .invalid: return String(localized: "Broken signature")
+        case .unknown: return String(localized: "Unknown (no path)")
         }
     }
 
@@ -133,9 +133,9 @@ struct SignatureFilterMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Seçilenleri", selection: Binding(get: { filter.mode }, set: { filter.mode = $0 })) {
-                Text("Yalnız seçilenleri göster").tag(SigFilter.Mode.only)
-                Text("Seçilenleri gizle").tag(SigFilter.Mode.hide)
+            Picker("Selected", selection: Binding(get: { filter.mode }, set: { filter.mode = $0 })) {
+                Text("Show only selected").tag(SigFilter.Mode.only)
+                Text("Hide selected").tag(SigFilter.Mode.hide)
             }
             .pickerStyle(.inline)
             Divider()
@@ -147,19 +147,19 @@ struct SignatureFilterMenu: View {
                 }
             }
             Divider()
-            Button("Filtreyi temizle") { filter.kinds.removeAll() }.disabled(!filter.isActive)
+            Button("Clear filter") { filter.kinds.removeAll() }.disabled(!filter.isActive)
         } label: {
             Label(label, systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Uygulamaları imza türüne göre süz: örneğin Apple uygulamalarını gizle ya da yalnız özel sertifikalıları göster")
+        .help("Filter apps by signature type: e.g. hide Apple apps or show only the ones with a custom certificate")
     }
 
     var label: String {
-        guard filter.isActive else { return "İmza: tümü" }
+        guard filter.isActive else { return String(localized: "Signature: all") }
         let names = SigFilterKind.allCases.filter { filter.kinds.contains($0) }.map(\.title)
-        let list = names.count > 2 ? "\(names.count) tür" : names.joined(separator: ", ")
-        return filter.mode == .only ? "Yalnız: \(list)" : "Gizli: \(list)"
+        let list = names.count > 2 ? String(localized: "\(names.count) types") : names.joined(separator: ", ")
+        return filter.mode == .only ? String(localized: "Only: \(list)") : String(localized: "Hidden: \(list)")
     }
 }

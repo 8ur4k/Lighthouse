@@ -431,7 +431,7 @@ final class DNSForwarder: @unchecked Sendable {
         let urls = providerValue.urls
         let idx = (urlIndex + attempt) % urls.count
         lock.unlock()
-        guard let url = URL(string: urls[idx]) else { completion(.failure(DoHFailure(message: "geçersiz adres"))); return }
+        guard let url = URL(string: urls[idx]) else { completion(.failure(DoHFailure(message: "invalid address"))); return }
         var body = query
         let originalID = DNSMessage.id(query)
         DNSMessage.setID(&body, 0)                  // RFC 8484: ID 0, restored in the answer
@@ -489,16 +489,16 @@ final class DNSForwarder: @unchecked Sendable {
     }
 
     static func describe(_ error: Error?, status: Int) -> String {
-        guard let e = error as NSError? else { return status == 0 ? "yanıt yok" : "sunucu hatası (HTTP \(status))" }
+        guard let e = error as NSError? else { return status == 0 ? String(localized: "no answer") : "server error (HTTP \(status))" }
         switch e.code {
-        case NSURLErrorTimedOut: return "zaman aşımı"
-        case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost: return "sunucuya bağlanılamadı"
-        case NSURLErrorNetworkConnectionLost: return "bağlantı koptu"
-        case NSURLErrorNotConnectedToInternet: return "internet bağlantısı yok"
+        case NSURLErrorTimedOut: return "timed out"
+        case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost: return "could not connect to the server"
+        case NSURLErrorNetworkConnectionLost: return "connection dropped"
+        case NSURLErrorNotConnectedToInternet: return "no internet connection"
         case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
              NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid:
-            return "güvenli bağlantı kurulamadı (engellenmiş olabilir)"
-        default: return "hata \(e.code)"
+            return "secure connection could not be made (may be blocked)"
+        default: return "error \(e.code)"
         }
     }
 

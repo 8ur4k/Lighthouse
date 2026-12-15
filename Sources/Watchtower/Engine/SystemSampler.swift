@@ -280,7 +280,7 @@ final class SystemSampler {
            let w = adapter[kIOPSPowerAdapterWattsKey] as? NSNumber {
             b.adapterWatts = w.intValue
         }
-        b.condition = b.healthPercent >= 80 || b.healthPercent == 0 ? "Normal" : "Servis önerilir"
+        b.condition = b.healthPercent >= 80 || b.healthPercent == 0 ? "Normal" : String(localized: "Service recommended")
         return b
     }
 
@@ -344,7 +344,7 @@ final class SystemSampler {
     }
 }
 
-/// "macOS 27.2 (26B123)". ProcessInfo's own string is localized ("Sürüm 27.2 (Geliştirme 26B123)" in Turkish).
+/// "macOS 27.2 (26B123)". ProcessInfo's own string is localized (e.g. "Version 27.2 (Build 26B123)" changes with the language).
 enum OSInfo {
     static let display: String = {
         let v = ProcessInfo.processInfo.operatingSystemVersion

@@ -10,24 +10,24 @@ enum TrafficCategory: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var title: String {
         switch self {
-        case .voiceVideo: return "Sesli/görüntülü görüşme"
-        case .streaming: return "Video & müzik akışı"
-        case .updates: return "Güncellemeler"
-        case .downloads: return "İndirmeler & içerik (CDN)"
-        case .sync: return "Bulut eşitleme & yedekleme"
-        case .api: return "Uygulama verisi (API)"
-        case .realtime: return "Anlık bağlantı (mesaj/bildirim)"
-        case .telemetry: return "Telemetri & analiz"
-        case .ads: return "Reklam"
-        case .web: return "Web sayfaları"
-        case .gaming: return "Oyun sunucuları"
-        case .p2p: return "Eşler arası (P2P)"
-        case .dns: return "DNS sorguları"
-        case .local: return "Yerel ağ"
-        case .system: return "Sistem servisleri"
-        case .vpnTunnel: return "VPN tüneli (şifreli taşıma)"
-        case .dpiRelay: return "DPI Bypass aktarımı"
-        case .other: return "Diğer / kısa bağlantılar"
+        case .voiceVideo: return String(localized: "Voice/video calls")
+        case .streaming: return String(localized: "Video & music streaming")
+        case .updates: return String(localized: "Updates")
+        case .downloads: return String(localized: "Downloads & content (CDN)")
+        case .sync: return String(localized: "Cloud sync & backup")
+        case .api: return String(localized: "App data (API)")
+        case .realtime: return String(localized: "Live connection (messages/notifications)")
+        case .telemetry: return String(localized: "Telemetry & analytics")
+        case .ads: return String(localized: "Ads")
+        case .web: return String(localized: "Web pages")
+        case .gaming: return String(localized: "Game servers")
+        case .p2p: return String(localized: "Peer to peer (P2P)")
+        case .dns: return String(localized: "DNS lookups")
+        case .local: return String(localized: "Local network")
+        case .system: return String(localized: "System services")
+        case .vpnTunnel: return String(localized: "VPN tunnel (encrypted carrier)")
+        case .dpiRelay: return String(localized: "DPI Bypass relay")
+        case .other: return String(localized: "Other / short connections")
         }
     }
 
@@ -80,24 +80,24 @@ enum TrafficCategory: String, CaseIterable, Codable, Sendable, Identifiable {
     /// Short explanation shown in inspectors.
     var explanation: String {
         switch self {
-        case .voiceVideo: return "Gerçek zamanlı ses/görüntü paketleri (genellikle UDP). Görüşme sürdükçe sabit bir hızla akar."
-        case .streaming: return "Video ya da müzik akışı. Kalite arttıkça kullanım artar."
-        case .updates: return "Uygulamanın kendini güncellemesi. Genelde arka planda ve büyük boyutludur."
-        case .downloads: return "Resim, ek, oyun dosyası gibi içeriklerin içerik dağıtım ağlarından (CDN) indirilmesi."
-        case .sync: return "Dosyaların bulutla eşitlenmesi veya yedeklenmesi. Yükleme (upload) ağırlıklı olabilir."
-        case .api: return "Uygulamanın kendi sunucularıyla veri alışverişi (mesajlar, hesap bilgisi, içerik listeleri)."
-        case .realtime: return "Sürekli açık tutulan bağlantılar (WebSocket, push). Az veri ama sürekli bağlantı."
-        case .telemetry: return "Kullanım istatistikleri, çökme raporları, analiz verileri. Kapatılması çoğu zaman uygulamayı bozmaz."
-        case .ads: return "Reklam ağlarıyla iletişim."
-        case .web: return "Tarayıcıda açılan web sayfaları."
-        case .gaming: return "Çok oyunculu oyun sunucularıyla gerçek zamanlı iletişim."
-        case .p2p: return "Diğer bilgisayarlarla doğrudan bağlantılar (torrent, oyun eşleri, dosya paylaşımı)."
-        case .dns: return "Alan adı sorguları."
-        case .local: return "Evdeki/ofisteki cihazlarla iletişim (AirPlay, yazıcı, iPhone, NAS)."
-        case .system: return "macOS sistem servisleri."
-        case .vpnTunnel: return "VPN uygulamasının diğer uygulamaların trafiğini şifreleyip taşıdığı tünel. Bu trafik zaten uygulamalara dağıtılarak gösterilir; çift sayılmaz."
-        case .dpiRelay: return "DPI Bypass servisinin uygulamalar adına ilettiği web trafiği. Bu trafik zaten uygulamalara dağıtılarak gösterilir; çift sayılmaz."
-        case .other: return "Ölçüm aralığı içinde açılıp kapanan kısa bağlantılar veya sınıflandırılamayan trafik."
+        case .voiceVideo: return String(localized: "Real-time audio/video packets (usually UDP). They flow at a steady rate while the call lasts.")
+        case .streaming: return String(localized: "Video or music streaming. Higher quality means more usage.")
+        case .updates: return String(localized: "The app updating itself. Usually in the background and large.")
+        case .downloads: return String(localized: "Content such as images, attachments and game files downloaded from content delivery networks (CDNs).")
+        case .sync: return String(localized: "Files syncing to or backing up to the cloud. Can be mostly upload.")
+        case .api: return String(localized: "The app exchanging data with its own servers (messages, account info, content lists).")
+        case .realtime: return String(localized: "Connections kept open all the time (WebSocket, push). Little data but always connected.")
+        case .telemetry: return String(localized: "Usage statistics, crash reports, analytics data. Turning it off usually doesn't break the app.")
+        case .ads: return String(localized: "Communication with ad networks.")
+        case .web: return String(localized: "Web pages opened in the browser.")
+        case .gaming: return String(localized: "Real-time communication with multiplayer game servers.")
+        case .p2p: return String(localized: "Direct connections to other computers (torrents, game peers, file sharing).")
+        case .dns: return String(localized: "Domain name lookups.")
+        case .local: return String(localized: "Communication with devices at home/office (AirPlay, printer, iPhone, NAS).")
+        case .system: return String(localized: "macOS system services.")
+        case .vpnTunnel: return String(localized: "The tunnel through which the VPN app encrypts and carries other apps' traffic. This traffic is already shown split across the apps; it isn't counted twice.")
+        case .dpiRelay: return String(localized: "Web traffic the DPI Bypass service forwards for apps. This traffic is already shown split across the apps; it isn't counted twice.")
+        case .other: return String(localized: "Short connections opened and closed within the measuring interval, or traffic that could not be classified.")
         }
     }
 }
@@ -116,36 +116,36 @@ enum TrafficClassifier {
         func k(_ p: String, _ c: TrafficCategory, _ l: String? = nil) -> HostRule { HostRule(pattern: p, category: c, label: l, contains: true) }
         return [
             // Discord
-            s("discord.media", .voiceVideo, "Discord sesli/görüntülü sohbet"),
-            s("gateway.discord.gg", .realtime, "Discord anlık mesaj bağlantısı"),
-            s("updates.discord.com", .updates, "Discord güncellemesi"),
-            s("dl.discordapp.net", .updates, "Discord güncelleme indirmesi"),
-            s("cdn.discordapp.com", .downloads, "Discord ekler ve medya"),
-            s("media.discordapp.net", .downloads, "Discord resim/video önizlemeleri"),
-            s("images-ext-1.discordapp.net", .downloads, "Discord dış bağlantı görselleri"),
+            s("discord.media", .voiceVideo, String(localized: "Discord voice/video chat")),
+            s("gateway.discord.gg", .realtime, String(localized: "Discord live message connection")),
+            s("updates.discord.com", .updates, String(localized: "Discord update")),
+            s("dl.discordapp.net", .updates, String(localized: "Discord update download")),
+            s("cdn.discordapp.com", .downloads, String(localized: "Discord attachments and media")),
+            s("media.discordapp.net", .downloads, String(localized: "Discord image/video previews")),
+            s("images-ext-1.discordapp.net", .downloads, String(localized: "Discord external link images")),
             s("discord.com", .api, "Discord API"),
             s("discordapp.com", .api, "Discord API"),
             s("discord.gg", .api, "Discord"),
             // Spotify
-            s("audio-ak-spotify-com.akamaized.net", .streaming, "Spotify müzik akışı"),
-            s("audio4-ak-spotify-com.akamaized.net", .streaming, "Spotify müzik akışı"),
-            k("audio-fa.scdn.co", .streaming, "Spotify müzik akışı"),
-            k("audio4-fa.scdn.co", .streaming, "Spotify müzik akışı"),
-            s("i.scdn.co", .downloads, "Spotify kapak görselleri"),
-            s("scdn.co", .streaming, "Spotify içerik"),
-            s("dealer.spotify.com", .realtime, "Spotify anlık bağlantı"),
+            s("audio-ak-spotify-com.akamaized.net", .streaming, String(localized: "Spotify music streaming")),
+            s("audio4-ak-spotify-com.akamaized.net", .streaming, String(localized: "Spotify music streaming")),
+            k("audio-fa.scdn.co", .streaming, String(localized: "Spotify music streaming")),
+            k("audio4-fa.scdn.co", .streaming, String(localized: "Spotify music streaming")),
+            s("i.scdn.co", .downloads, String(localized: "Spotify cover images")),
+            s("scdn.co", .streaming, String(localized: "Spotify content")),
+            s("dealer.spotify.com", .realtime, String(localized: "Spotify live connection")),
             s("spclient.wg.spotify.com", .api, "Spotify API"),
             s("spotify.com", .api, "Spotify"),
             s("spotifycdn.com", .downloads, "Spotify CDN"),
             // Video
-            s("googlevideo.com", .streaming, "YouTube video akışı"),
+            s("googlevideo.com", .streaming, String(localized: "YouTube video streaming")),
             s("youtube.com", .web, "YouTube"),
-            s("ytimg.com", .downloads, "YouTube küçük resimleri"),
-            s("nflxvideo.net", .streaming, "Netflix video akışı"),
-            s("nflximg.net", .downloads, "Netflix görselleri"),
+            s("ytimg.com", .downloads, String(localized: "YouTube thumbnails")),
+            s("nflxvideo.net", .streaming, String(localized: "Netflix video streaming")),
+            s("nflximg.net", .downloads, String(localized: "Netflix images")),
             s("netflix.com", .api, "Netflix"),
-            s("ttvnw.net", .streaming, "Twitch yayını"),
-            s("jtvnw.net", .streaming, "Twitch içerik"),
+            s("ttvnw.net", .streaming, String(localized: "Twitch stream")),
+            s("jtvnw.net", .streaming, String(localized: "Twitch content")),
             s("twitch.tv", .web, "Twitch"),
             s("aiv-cdn.net", .streaming, "Prime Video"),
             s("pv-cdn.net", .streaming, "Prime Video"),
@@ -157,188 +157,188 @@ enum TrafficClassifier {
             s("tiktokcdn.com", .streaming, "TikTok video"),
             s("tiktokv.com", .streaming, "TikTok"),
             s("byteoversea.com", .streaming, "TikTok"),
-            s("aod.itunes.apple.com", .streaming, "Apple Music akışı"),
-            s("hls.itunes.apple.com", .streaming, "Apple TV/Music akışı"),
+            s("aod.itunes.apple.com", .streaming, String(localized: "Apple Music streaming")),
+            s("hls.itunes.apple.com", .streaming, String(localized: "Apple TV/Music streaming")),
             s("play.itunes.apple.com", .streaming, "Apple Music"),
             s("hls-svod.itunes.apple.com", .streaming, "Apple TV+ video"),
-            s("fbcdn.net", .downloads, "Facebook/Instagram medya"),
-            s("cdninstagram.com", .downloads, "Instagram medya"),
-            s("twimg.com", .downloads, "X (Twitter) medya"),
+            s("fbcdn.net", .downloads, String(localized: "Facebook/Instagram media")),
+            s("cdninstagram.com", .downloads, String(localized: "Instagram media")),
+            s("twimg.com", .downloads, String(localized: "X (Twitter) media")),
             // Calls
             s("zoom.us", .api, "Zoom"),
             s("zoomgov.com", .api, "Zoom"),
             s("teams.microsoft.com", .api, "Microsoft Teams"),
-            k("relay.teams", .voiceVideo, "Teams görüşme aktarımı"),
-            k("trouter", .realtime, "Teams anlık bağlantı"),
+            k("relay.teams", .voiceVideo, String(localized: "Teams call relay")),
+            k("trouter", .realtime, String(localized: "Teams live connection")),
             s("skype.com", .voiceVideo, "Skype"),
             s("webex.com", .voiceVideo, "Webex"),
             s("meet.google.com", .voiceVideo, "Google Meet"),
             s("whatsapp.net", .api, "WhatsApp"),
-            k("mmg.whatsapp.net", .downloads, "WhatsApp medya"),
+            k("mmg.whatsapp.net", .downloads, String(localized: "WhatsApp media")),
             s("whatsapp.com", .api, "WhatsApp"),
             s("telegram.org", .api, "Telegram"),
             s("t.me", .api, "Telegram"),
             s("signal.org", .api, "Signal"),
-            k("stun.", .voiceVideo, "Görüşme NAT geçişi (STUN)"),
-            k("turn.", .voiceVideo, "Görüşme aktarımı (TURN)"),
-            s("slack-edge.com", .downloads, "Slack içerik"),
-            k("wss-", .realtime, "Anlık bağlantı (WebSocket)"),
+            k("stun.", .voiceVideo, String(localized: "Call NAT traversal (STUN)")),
+            k("turn.", .voiceVideo, String(localized: "Call relay (TURN)")),
+            s("slack-edge.com", .downloads, String(localized: "Slack content")),
+            k("wss-", .realtime, String(localized: "Live connection (WebSocket)")),
             s("slack.com", .api, "Slack"),
             s("facetime.apple.com", .voiceVideo, "FaceTime"),
             // Apple
-            s("swcdn.apple.com", .updates, "macOS yazılım güncellemesi"),
-            s("swdist.apple.com", .updates, "Apple güncelleme dağıtımı"),
-            s("swscan.apple.com", .updates, "Güncelleme denetimi"),
-            s("updates.cdn-apple.com", .updates, "Apple güncellemesi"),
-            s("mesu.apple.com", .updates, "Apple güncelleme kataloğu"),
-            s("gdmf.apple.com", .updates, "Apple güncelleme denetimi"),
-            s("oscdn.apple.com", .updates, "macOS indirmesi"),
-            s("appldnld.apple.com", .updates, "Apple indirmesi"),
-            s("osrecovery.apple.com", .updates, "macOS kurtarma"),
-            s("push.apple.com", .realtime, "Apple anlık bildirim (APNs)"),
-            s("icloud-content.com", .sync, "iCloud Drive/Fotoğraflar içerik"),
+            s("swcdn.apple.com", .updates, String(localized: "macOS software update")),
+            s("swdist.apple.com", .updates, String(localized: "Apple update distribution")),
+            s("swscan.apple.com", .updates, String(localized: "Update check")),
+            s("updates.cdn-apple.com", .updates, String(localized: "Apple update")),
+            s("mesu.apple.com", .updates, String(localized: "Apple update catalog")),
+            s("gdmf.apple.com", .updates, String(localized: "Apple update check")),
+            s("oscdn.apple.com", .updates, String(localized: "macOS download")),
+            s("appldnld.apple.com", .updates, String(localized: "Apple download")),
+            s("osrecovery.apple.com", .updates, String(localized: "macOS recovery")),
+            s("push.apple.com", .realtime, String(localized: "Apple push notifications (APNs)")),
+            s("icloud-content.com", .sync, String(localized: "iCloud Drive/Photos content")),
             s("icloud.com", .sync, "iCloud"),
-            s("apple-cloudkit.com", .sync, "iCloud (CloudKit) eşitleme"),
-            s("mzstatic.com", .downloads, "App Store / Apple içerik"),
-            s("xp.apple.com", .telemetry, "Apple kullanım analitiği"),
-            s("metrics.icloud.com", .telemetry, "iCloud ölçümleri"),
-            s("metrics.apple.com", .telemetry, "Apple ölçümleri"),
-            s("securemetrics.apple.com", .telemetry, "Apple ölçümleri"),
-            s("iadsdk.apple.com", .ads, "Apple reklam altyapısı"),
-            s("api-adservices.apple.com", .ads, "Apple reklam altyapısı"),
-            s("ocsp.apple.com", .system, "Sertifika doğrulama (OCSP)"),
-            s("ocsp2.apple.com", .system, "Sertifika doğrulama (OCSP)"),
+            s("apple-cloudkit.com", .sync, String(localized: "iCloud (CloudKit) sync")),
+            s("mzstatic.com", .downloads, String(localized: "App Store / Apple content")),
+            s("xp.apple.com", .telemetry, String(localized: "Apple usage analytics")),
+            s("metrics.icloud.com", .telemetry, String(localized: "iCloud metrics")),
+            s("metrics.apple.com", .telemetry, String(localized: "Apple metrics")),
+            s("securemetrics.apple.com", .telemetry, String(localized: "Apple metrics")),
+            s("iadsdk.apple.com", .ads, String(localized: "Apple ad infrastructure")),
+            s("api-adservices.apple.com", .ads, String(localized: "Apple ad infrastructure")),
+            s("ocsp.apple.com", .system, String(localized: "Certificate check (OCSP)")),
+            s("ocsp2.apple.com", .system, String(localized: "Certificate check (OCSP)")),
             s("aaplimg.com", .downloads, "Apple CDN"),
             s("cdn-apple.com", .downloads, "Apple CDN"),
-            s("apple.com", .system, "Apple servisleri"),
-            s("apple-dns.net", .system, "Apple servisleri"),
+            s("apple.com", .system, String(localized: "Apple services")),
+            s("apple-dns.net", .system, String(localized: "Apple services")),
             // Google
-            s("update.googleapis.com", .updates, "Google güncellemesi"),
-            s("dl.google.com", .updates, "Google indirmesi"),
-            s("gvt1.com", .updates, "Google güncelleme/indirme"),
-            s("gvt2.com", .updates, "Google güncelleme"),
-            s("mtalk.google.com", .realtime, "Google anlık bildirim (FCM)"),
-            s("googleusercontent.com", .downloads, "Google içerik"),
+            s("update.googleapis.com", .updates, String(localized: "Google update")),
+            s("dl.google.com", .updates, String(localized: "Google download")),
+            s("gvt1.com", .updates, String(localized: "Google update/download")),
+            s("gvt2.com", .updates, String(localized: "Google update")),
+            s("mtalk.google.com", .realtime, String(localized: "Google push notifications (FCM)")),
+            s("googleusercontent.com", .downloads, String(localized: "Google content")),
             s("drive.google.com", .sync, "Google Drive"),
-            s("clients4.google.com", .sync, "Google eşitleme"),
+            s("clients4.google.com", .sync, String(localized: "Google sync")),
             s("clients6.google.com", .api, "Google API"),
             s("googleapis.com", .api, "Google API"),
-            s("gstatic.com", .downloads, "Google statik içerik"),
+            s("gstatic.com", .downloads, String(localized: "Google static content")),
             s("google-analytics.com", .telemetry, "Google Analytics"),
-            s("app-measurement.com", .telemetry, "Firebase analitik"),
-            s("firebaselogging-pa.googleapis.com", .telemetry, "Firebase günlükleri"),
-            s("crashlytics.com", .telemetry, "Crashlytics çökme raporu"),
-            s("doubleclick.net", .ads, "Google reklam"),
-            s("googlesyndication.com", .ads, "Google reklam"),
-            s("googleadservices.com", .ads, "Google reklam"),
-            s("adservice.google.com", .ads, "Google reklam"),
+            s("app-measurement.com", .telemetry, String(localized: "Firebase analytics")),
+            s("firebaselogging-pa.googleapis.com", .telemetry, String(localized: "Firebase logs")),
+            s("crashlytics.com", .telemetry, String(localized: "Crashlytics crash report")),
+            s("doubleclick.net", .ads, String(localized: "Google ads")),
+            s("googlesyndication.com", .ads, String(localized: "Google ads")),
+            s("googleadservices.com", .ads, String(localized: "Google ads")),
+            s("adservice.google.com", .ads, String(localized: "Google ads")),
             s("google.com", .web, "Google"),
             // Microsoft
-            s("officecdn.microsoft.com", .updates, "Microsoft Office güncellemesi"),
-            s("officecdn-microsoft-com.akamaized.net", .updates, "Office güncellemesi"),
-            s("delivery.mp.microsoft.com", .updates, "Microsoft güncellemesi"),
-            s("update.code.visualstudio.com", .updates, "VS Code güncellemesi"),
-            s("vscode-update.azurewebsites.net", .updates, "VS Code güncellemesi"),
-            s("events.data.microsoft.com", .telemetry, "Microsoft telemetri"),
-            s("vortex.data.microsoft.com", .telemetry, "Microsoft telemetri"),
-            s("telemetry.microsoft.com", .telemetry, "Microsoft telemetri"),
-            s("appcenter.ms", .telemetry, "App Center analitik"),
+            s("officecdn.microsoft.com", .updates, String(localized: "Microsoft Office update")),
+            s("officecdn-microsoft-com.akamaized.net", .updates, String(localized: "Office update")),
+            s("delivery.mp.microsoft.com", .updates, String(localized: "Microsoft update")),
+            s("update.code.visualstudio.com", .updates, String(localized: "VS Code update")),
+            s("vscode-update.azurewebsites.net", .updates, String(localized: "VS Code update")),
+            s("events.data.microsoft.com", .telemetry, String(localized: "Microsoft telemetry")),
+            s("vortex.data.microsoft.com", .telemetry, String(localized: "Microsoft telemetry")),
+            s("telemetry.microsoft.com", .telemetry, String(localized: "Microsoft telemetry")),
+            s("appcenter.ms", .telemetry, String(localized: "App Center analytics")),
             s("onedrive.live.com", .sync, "OneDrive"),
-            s("storage.live.com", .sync, "OneDrive depolama"),
+            s("storage.live.com", .sync, String(localized: "OneDrive storage")),
             s("1drv.com", .sync, "OneDrive"),
             s("sharepoint.com", .sync, "SharePoint/OneDrive"),
             s("office.com", .api, "Microsoft 365"),
             s("office.net", .api, "Microsoft 365"),
             s("microsoft.com", .api, "Microsoft"),
             // Dev / packages
-            s("objects.githubusercontent.com", .downloads, "GitHub indirmesi"),
-            s("release-assets.githubusercontent.com", .downloads, "GitHub sürüm indirmesi"),
-            s("githubusercontent.com", .downloads, "GitHub içerik"),
+            s("objects.githubusercontent.com", .downloads, String(localized: "GitHub download")),
+            s("release-assets.githubusercontent.com", .downloads, String(localized: "GitHub release download")),
+            s("githubusercontent.com", .downloads, String(localized: "GitHub content")),
             s("github.com", .api, "GitHub"),
-            s("registry.npmjs.org", .downloads, "npm paketleri"),
-            s("files.pythonhosted.org", .downloads, "Python paketleri"),
-            s("pypi.org", .downloads, "Python paketleri"),
-            s("crates.io", .downloads, "Rust paketleri"),
-            s("proxy.golang.org", .downloads, "Go modülleri"),
-            s("ghcr.io", .downloads, "Homebrew/konteyner paketleri"),
-            s("formulae.brew.sh", .updates, "Homebrew güncelleme"),
-            s("docker.io", .downloads, "Docker imajları"),
+            s("registry.npmjs.org", .downloads, String(localized: "npm packages")),
+            s("files.pythonhosted.org", .downloads, String(localized: "Python packages")),
+            s("pypi.org", .downloads, String(localized: "Python packages")),
+            s("crates.io", .downloads, String(localized: "Rust packages")),
+            s("proxy.golang.org", .downloads, String(localized: "Go modules")),
+            s("ghcr.io", .downloads, String(localized: "Homebrew/container packages")),
+            s("formulae.brew.sh", .updates, String(localized: "Homebrew update")),
+            s("docker.io", .downloads, String(localized: "Docker images")),
             s("docker.com", .downloads, "Docker"),
             s("anthropic.com", .api, "Anthropic (Claude)"),
             s("claude.ai", .api, "Claude"),
             s("openai.com", .api, "OpenAI"),
             s("deepseek.com", .api, "DeepSeek"),
             // Gaming
-            s("steamcontent.com", .updates, "Steam oyun indirmesi/güncellemesi"),
-            s("steampipe.akamaized.net", .updates, "Steam oyun indirmesi"),
-            s("steamserver.net", .gaming, "Steam bağlantı sunucusu"),
-            s("steamstatic.com", .downloads, "Steam görselleri"),
+            s("steamcontent.com", .updates, String(localized: "Steam game download/update")),
+            s("steampipe.akamaized.net", .updates, String(localized: "Steam game download")),
+            s("steamserver.net", .gaming, String(localized: "Steam connection server")),
+            s("steamstatic.com", .downloads, String(localized: "Steam images")),
             s("steampowered.com", .api, "Steam"),
-            s("steamcommunity.com", .web, "Steam Topluluk"),
-            s("valve.net", .gaming, "Valve oyun sunucusu"),
-            s("rbxcdn.com", .downloads, "Roblox içerik/oyun dosyaları"),
+            s("steamcommunity.com", .web, String(localized: "Steam Community")),
+            s("valve.net", .gaming, String(localized: "Valve game server")),
+            s("rbxcdn.com", .downloads, String(localized: "Roblox content/game files")),
             s("roblox.com", .api, "Roblox API"),
-            s("epicgames-download1.akamaized.net", .updates, "Epic Games indirmesi"),
-            s("download.epicgames.com", .updates, "Epic Games indirmesi"),
+            s("epicgames-download1.akamaized.net", .updates, String(localized: "Epic Games download")),
+            s("download.epicgames.com", .updates, String(localized: "Epic Games download")),
             s("epicgames.com", .api, "Epic Games"),
             s("epicgames.dev", .gaming, "Epic Online Services"),
             s("riotgames.com", .gaming, "Riot Games"),
             s("battle.net", .gaming, "Battle.net"),
             s("blizzard.com", .gaming, "Blizzard"),
-            s("playfabapi.com", .gaming, "PlayFab oyun servisi"),
+            s("playfabapi.com", .gaming, String(localized: "PlayFab game service")),
             s("xboxlive.com", .gaming, "Xbox Live"),
             s("minecraft.net", .gaming, "Minecraft"),
             s("mojang.com", .gaming, "Minecraft"),
             // Cloud storage
             s("dropbox.com", .sync, "Dropbox"),
             s("dropboxapi.com", .sync, "Dropbox"),
-            s("dropboxusercontent.com", .sync, "Dropbox içerik"),
+            s("dropboxusercontent.com", .sync, String(localized: "Dropbox content")),
             s("box.com", .sync, "Box"),
             s("mega.nz", .sync, "MEGA"),
             s("mega.co.nz", .sync, "MEGA"),
-            s("backblazeb2.com", .sync, "Backblaze yedekleme"),
-            s("s3.amazonaws.com", .sync, "Amazon S3 depolama"),
+            s("backblazeb2.com", .sync, String(localized: "Backblaze backup")),
+            s("s3.amazonaws.com", .sync, String(localized: "Amazon S3 storage")),
             // Telemetry & analytics vendors
-            s("sentry.io", .telemetry, "Sentry hata raporu"),
-            s("segment.io", .telemetry, "Segment analitik"),
-            s("segment.com", .telemetry, "Segment analitik"),
-            s("amplitude.com", .telemetry, "Amplitude analitik"),
-            s("mixpanel.com", .telemetry, "Mixpanel analitik"),
-            s("datadoghq.com", .telemetry, "Datadog izleme"),
-            s("datadoghq.eu", .telemetry, "Datadog izleme"),
-            s("newrelic.com", .telemetry, "New Relic izleme"),
-            s("nr-data.net", .telemetry, "New Relic izleme"),
-            s("bugsnag.com", .telemetry, "Bugsnag hata raporu"),
-            s("statsig.com", .telemetry, "Statsig deney/analitik"),
+            s("sentry.io", .telemetry, String(localized: "Sentry error report")),
+            s("segment.io", .telemetry, String(localized: "Segment analytics")),
+            s("segment.com", .telemetry, String(localized: "Segment analytics")),
+            s("amplitude.com", .telemetry, String(localized: "Amplitude analytics")),
+            s("mixpanel.com", .telemetry, String(localized: "Mixpanel analytics")),
+            s("datadoghq.com", .telemetry, String(localized: "Datadog monitoring")),
+            s("datadoghq.eu", .telemetry, String(localized: "Datadog monitoring")),
+            s("newrelic.com", .telemetry, String(localized: "New Relic monitoring")),
+            s("nr-data.net", .telemetry, String(localized: "New Relic monitoring")),
+            s("bugsnag.com", .telemetry, String(localized: "Bugsnag error report")),
+            s("statsig.com", .telemetry, String(localized: "Statsig experiments/analytics")),
             s("featuregates.org", .telemetry, "Statsig"),
-            s("launchdarkly.com", .telemetry, "LaunchDarkly özellik bayrakları"),
-            s("appsflyer.com", .telemetry, "AppsFlyer izleme"),
-            s("adjust.com", .telemetry, "Adjust izleme"),
-            s("branch.io", .telemetry, "Branch izleme"),
-            s("braze.com", .telemetry, "Braze pazarlama"),
+            s("launchdarkly.com", .telemetry, String(localized: "LaunchDarkly feature flags")),
+            s("appsflyer.com", .telemetry, String(localized: "AppsFlyer tracking")),
+            s("adjust.com", .telemetry, String(localized: "Adjust tracking")),
+            s("branch.io", .telemetry, String(localized: "Branch tracking")),
+            s("braze.com", .telemetry, String(localized: "Braze marketing")),
             s("hotjar.com", .telemetry, "Hotjar"),
             s("clarity.ms", .telemetry, "Microsoft Clarity"),
-            s("scorecardresearch.com", .telemetry, "Ölçümleme"),
+            s("scorecardresearch.com", .telemetry, String(localized: "Telemetry")),
             s("chartbeat.net", .telemetry, "Chartbeat"),
-            k("telemetry", .telemetry, "Telemetri"),
-            k("analytics", .telemetry, "Analitik"),
-            k("metrics", .telemetry, "Ölçümler"),
-            k("crashreport", .telemetry, "Çökme raporu"),
-            k("tracking", .telemetry, "İzleme"),
+            k("telemetry", .telemetry, String(localized: "Telemetry")),
+            k("analytics", .telemetry, String(localized: "Analytics")),
+            k("metrics", .telemetry, String(localized: "Metrics")),
+            k("crashreport", .telemetry, String(localized: "Crash report")),
+            k("tracking", .telemetry, String(localized: "Tracking")),
             // Ads
-            s("adnxs.com", .ads, "Reklam ağı"),
-            s("criteo.com", .ads, "Criteo reklam"),
-            s("criteo.net", .ads, "Criteo reklam"),
-            s("taboola.com", .ads, "Taboola reklam"),
-            s("outbrain.com", .ads, "Outbrain reklam"),
-            s("applovin.com", .ads, "AppLovin reklam"),
-            s("unityads.unity3d.com", .ads, "Unity reklam"),
-            s("adsrvr.org", .ads, "Reklam ağı"),
-            s("rubiconproject.com", .ads, "Reklam ağı"),
-            s("pubmatic.com", .ads, "Reklam ağı"),
-            s("amazon-adsystem.com", .ads, "Amazon reklam"),
-            s("moatads.com", .ads, "Reklam ölçümü"),
-            k("adserver", .ads, "Reklam sunucusu"),
+            s("adnxs.com", .ads, String(localized: "Ad network")),
+            s("criteo.com", .ads, String(localized: "Criteo ads")),
+            s("criteo.net", .ads, String(localized: "Criteo ads")),
+            s("taboola.com", .ads, String(localized: "Taboola ads")),
+            s("outbrain.com", .ads, String(localized: "Outbrain ads")),
+            s("applovin.com", .ads, String(localized: "AppLovin ads")),
+            s("unityads.unity3d.com", .ads, String(localized: "Unity ads")),
+            s("adsrvr.org", .ads, String(localized: "Ad network")),
+            s("rubiconproject.com", .ads, String(localized: "Ad network")),
+            s("pubmatic.com", .ads, String(localized: "Ad network")),
+            s("amazon-adsystem.com", .ads, String(localized: "Amazon ads")),
+            s("moatads.com", .ads, String(localized: "Ad measurement")),
+            k("adserver", .ads, String(localized: "Ad server")),
             // Generic CDN / keywords
             s("akamaized.net", .downloads, "Akamai CDN"),
             s("akamaihd.net", .downloads, "Akamai CDN"),
@@ -350,16 +350,16 @@ enum TrafficClassifier {
             s("azureedge.net", .downloads, "Azure CDN"),
             s("b-cdn.net", .downloads, "Bunny CDN"),
             s("jsdelivr.net", .downloads, "jsDelivr CDN"),
-            k("update", .updates, "Güncelleme"),
-            k("upgrade", .updates, "Güncelleme"),
-            k("download", .downloads, "İndirme"),
-            k("cdn", .downloads, "İçerik dağıtım ağı"),
-            k("static", .downloads, "Statik içerik"),
-            k("media", .downloads, "Medya"),
-            k("push", .realtime, "Anlık bildirim"),
-            k("gateway", .realtime, "Anlık bağlantı"),
+            k("update", .updates, String(localized: "Update")),
+            k("upgrade", .updates, String(localized: "Update")),
+            k("download", .downloads, String(localized: "Download")),
+            k("cdn", .downloads, String(localized: "Content delivery network")),
+            k("static", .downloads, String(localized: "Static content")),
+            k("media", .downloads, String(localized: "Media")),
+            k("push", .realtime, String(localized: "Push notification")),
+            k("gateway", .realtime, String(localized: "Live connection")),
             k("websocket", .realtime, "WebSocket"),
-            k("realtime", .realtime, "Anlık bağlantı"),
+            k("realtime", .realtime, String(localized: "Live connection")),
         ]
     }()
 
@@ -391,7 +391,7 @@ enum TrafficClassifier {
     static func classify(host: String?, remoteIP: String, remotePort: Int, localPort: Int, isUDP: Bool,
                          trafficClass: String, appName: String, execName: String, isVPNCarrier: Bool, isAppleSystem: Bool,
                          viaVPN: Bool = false) -> Result {
-        if isVPNCarrier { return Result(category: .vpnTunnel, label: "Şifreli VPN tüneli") }
+        if isVPNCarrier { return Result(category: .vpnTunnel, label: String(localized: "Encrypted VPN tunnel")) }
         // "Local" must mean the bytes never left the local network: totals for the internet leave it out.
         if remoteIP == "*" || remoteIP.isEmpty {
             // A socket with no fixed peer (listeners, WebRTC, QUIC pools) can carry internet traffic too; only the
@@ -401,17 +401,17 @@ enum TrafficClassifier {
             // A private address reached through a VPN is a remote (company) network, not this one.
             return Result(category: .local, label: IPKit.localLabel(remoteIP, port: remotePort))
         }
-        if remotePort == 53 || remotePort == 853 || remotePort == 5353 { return Result(category: .dns, label: remotePort == 853 ? "Şifreli DNS (DoT)" : "DNS") }
+        if remotePort == 53 || remotePort == 853 || remotePort == 5353 { return Result(category: .dns, label: remotePort == 853 ? String(localized: "Encrypted DNS (DoT)") : "DNS") }
 
         // Process-specific knowledge for system daemons
         switch execName {
-        case "softwareupdated", "softwareupdate", "mobileassetd", "MobileAssetUpdater": return Result(category: .updates, label: "Apple yazılım güncellemesi")
-        case "apsd": return Result(category: .realtime, label: "Apple anlık bildirim (APNs)")
-        case "bird", "cloudd", "cloudphotod", "photolibraryd", "fileproviderd": return Result(category: .sync, label: "iCloud eşitleme")
-        case "avconferenced": return Result(category: .voiceVideo, label: "FaceTime görüşmesi")
-        case "backupd": return Result(category: .sync, label: "Time Machine ağ yedeklemesi")
-        case "mDNSResponder": return Result(category: .dns, label: "DNS çözümleme")
-        case "appstoreagent", "storedownloadd": return Result(category: .updates, label: "App Store indirmesi")
+        case "softwareupdated", "softwareupdate", "mobileassetd", "MobileAssetUpdater": return Result(category: .updates, label: String(localized: "Apple software update"))
+        case "apsd": return Result(category: .realtime, label: String(localized: "Apple push notifications (APNs)"))
+        case "bird", "cloudd", "cloudphotod", "photolibraryd", "fileproviderd": return Result(category: .sync, label: String(localized: "iCloud sync"))
+        case "avconferenced": return Result(category: .voiceVideo, label: String(localized: "FaceTime call"))
+        case "backupd": return Result(category: .sync, label: String(localized: "Time Machine network backup"))
+        case "mDNSResponder": return Result(category: .dns, label: String(localized: "DNS lookup"))
+        case "appstoreagent", "storedownloadd": return Result(category: .updates, label: String(localized: "App Store download"))
         default: break
         }
 
@@ -424,23 +424,23 @@ enum TrafficClassifier {
         }
 
         let tc = trafficClass.uppercased()
-        if tc == "VO" || tc == "VI" || tc == "AV" { return Result(category: .voiceVideo, label: "Ses/görüntü önceliğinde trafik") }
+        if tc == "VO" || tc == "VI" || tc == "AV" { return Result(category: .voiceVideo, label: String(localized: "Traffic with audio/video priority")) }
 
         if let org = IPKit.organization(remoteIP) {
-            if org.contains("Discord") && isUDP { return Result(category: .voiceVideo, label: "Discord ses sunucusu") }
+            if org.contains("Discord") && isUDP { return Result(category: .voiceVideo, label: String(localized: "Discord voice server")) }
             if org.contains("Valve") { return Result(category: .gaming, label: org) }
-            if org.contains("Roblox") { return Result(category: isUDP ? .gaming : .api, label: isUDP ? "Roblox oyun sunucusu" : "Roblox") }
+            if org.contains("Roblox") { return Result(category: isUDP ? .gaming : .api, label: isUDP ? String(localized: "Roblox game server") : "Roblox") }
             if org.contains("Netflix") { return Result(category: .streaming, label: "Netflix video") }
             if org.contains("Zoom") { return Result(category: isUDP ? .voiceVideo : .api, label: "Zoom") }
         }
 
         if isUDP && remotePort != 443 {
-            if callApps.contains(appName) { return Result(category: .voiceVideo, label: "Gerçek zamanlı medya (UDP)") }
+            if callApps.contains(appName) { return Result(category: .voiceVideo, label: String(localized: "Real-time media (UDP)")) }
             if remotePort >= 1024 && localPort >= 1024 {
-                return Result(category: .gaming, label: "Gerçek zamanlı UDP (oyun/görüşme)")
+                return Result(category: .gaming, label: String(localized: "Real-time UDP (game/call)"))
             }
         }
-        if tc == "BK" || tc == "BK_SYS" { return Result(category: .downloads, label: "Arka plan aktarımı") }
+        if tc == "BK" || tc == "BK_SYS" { return Result(category: .downloads, label: String(localized: "Background transfer")) }
         if browserNames.contains(appName) { return Result(category: .web, label: nil) }
         if isAppleSystem { return Result(category: .system, label: nil) }
         if remotePort == 443 || remotePort == 80 { return Result(category: .api, label: nil) }
@@ -474,20 +474,20 @@ enum IPKit {
     static func localLabel(_ ip: String, port: Int) -> String {
         switch port {
         case 5353: return "Bonjour (mDNS)"
-        case 1900: return "UPnP/SSDP keşfi"
-        case 137, 138, 139, 445: return "Dosya paylaşımı (SMB)"
-        case 548: return "AFP dosya paylaşımı"
+        case 1900: return String(localized: "UPnP/SSDP discovery")
+        case 137, 138, 139, 445: return String(localized: "File sharing (SMB)")
+        case 548: return String(localized: "AFP file sharing")
         case 7000, 7100: return "AirPlay"
-        case 631: return "Yazıcı (IPP)"
+        case 631: return String(localized: "Printer (IPP)")
         case 22: return "SSH"
-        case 5900: return "Ekran paylaşımı"
-        case 3689: return "Müzik paylaşımı"
+        case 5900: return String(localized: "Screen sharing")
+        case 3689: return String(localized: "Music sharing")
         default: break
         }
         if ip.hasPrefix("127.") || ip == "::1" { return "Bu Mac (loopback)" }
-        if ip.lowercased().hasPrefix("fe80") || ip.hasPrefix("169.254.") { return "Bağlantı-yerel (AirDrop/Continuity/USB)" }
-        if ip.hasPrefix("224.") || ip.hasPrefix("239.") || ip.lowercased().hasPrefix("ff") { return "Çok noktaya yayın" }
-        return "Yerel ağ cihazı"
+        if ip.lowercased().hasPrefix("fe80") || ip.hasPrefix("169.254.") { return String(localized: "Link-local (AirDrop/Continuity/USB)") }
+        if ip.hasPrefix("224.") || ip.hasPrefix("239.") || ip.lowercased().hasPrefix("ff") { return String(localized: "Multicast") }
+        return String(localized: "Local network device")
     }
 
     private struct Range { let bytes: [UInt8]; let prefix: Int; let org: String }

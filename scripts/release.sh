@@ -1,11 +1,11 @@
 #!/bin/bash
-# Yeni bir Watchtower sürümü derler ve yerel güncelleme kanalına yayınlar.
-# Çalışan uygulama birkaç saniye içinde "Güncelle ve Yeniden Başlat" bandını gösterir.
+# Builds a new Watchtower version, publishes it to the local update feed and as a GitHub Release.
+# A running copy shows its "Update and Restart" banner within a few seconds.
 #
-#   scripts/release.sh "Türkçe değişiklik notu"            (1.0.0 → 1.0.1; birden çok not için | ile ayırın)
-#   scripts/release.sh --minor "Yeni özellikler"            (1.0.x → 1.1.0)
-#   scripts/release.sh --major "Büyük güncelleme"           (1.x → 2.0.0)
-# Sürüm henüz yayınlanmamışsa (ilk yayın ya da VERSION elle değiştirildiyse) olduğu gibi kullanılır.
+#   scripts/release.sh "Release note"              (1.0.0 → 1.0.1; separate several notes with |)
+#   scripts/release.sh --minor "New features"      (1.0.x → 1.1.0)
+#   scripts/release.sh --major "Big update"        (1.x → 2.0.0)
+# A version not yet released (first release, or VERSION edited by hand) is used as it is.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -15,7 +15,7 @@ case "${1:-}" in
   --minor) BUMP="minor"; shift ;;
   --major) BUMP="major"; shift ;;
 esac
-NOTES="${1:-Hata düzeltmeleri ve iyileştirmeler}"
+NOTES="${1:-Bug fixes and improvements}"
 
 VERSION="$(tr -d '[:space:]' < VERSION)"
 IFS=. read -r MAJ MIN PAT <<< "$VERSION"
@@ -72,11 +72,11 @@ with open(tmp, "w", encoding="utf-8") as f:
 os.replace(tmp, feed)
 PY
 
-# Yalnızca en yeni 5 arşivi tut
+# Keep only the 5 newest archives
 ls -1t "$UPD"/Watchtower-*.zip 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
 
-echo "✓ Yayınlandı: Watchtower $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
-echo "  Uygulama içindeki güncelleme bandından kurabilirsiniz."
+echo "✓ Released: Watchtower $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
+echo "  Install it from the update banner inside the app."
 
-# GitHub'da da bir Release olarak yayınla (gh yoksa yalnızca uyarır)
-"$ROOT/scripts/github-release.sh" "$VERSION" || echo "⚠︎ GitHub Release yayınlanamadı; sonra elle: scripts/github-release.sh $VERSION"
+# Also publish it as a GitHub Release (only warns without gh)
+"$ROOT/scripts/github-release.sh" "$VERSION" || echo "⚠︎ GitHub Release failed; later by hand: scripts/github-release.sh $VERSION"

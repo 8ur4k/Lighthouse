@@ -119,7 +119,7 @@ final class LaunchIntro {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                 let d = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1100, height: 700), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
                 d.identifier = NSUserInterfaceItemIdentifier("main-demo")
-                d.title = "Watchtower (deneme)"
+                d.title = "Watchtower (demo)"
                 d.center()
                 d.makeKeyAndOrderFront(nil)
             }

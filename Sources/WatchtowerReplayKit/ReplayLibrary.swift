@@ -55,7 +55,7 @@ public enum ReplayLibrary {
     /// "Replay 2026-12-12 14.03.22" (+ the app in front, when known).
     public static func clipName(app: String?, date: Date = Date()) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "tr_TR")
+        f.locale = Locale.current
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         var name = "Replay \(f.string(from: date))"
         if let app, !app.isEmpty {

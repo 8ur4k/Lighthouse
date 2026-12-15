@@ -64,7 +64,7 @@ final class SegmentBuffer: @unchecked Sendable {
                 writer.add(i)
                 mic = i
             } else { mic = nil }
-            guard writer.startWriting() else { throw writer.error ?? ReplayMediaError("Tampon dosyası açılamadı.") }
+            guard writer.startWriting() else { throw writer.error ?? ReplayMediaError(String(localized: "The buffer file could not be opened.")) }
             writer.startSession(atSourceTime: start)
         }
 
@@ -154,7 +154,7 @@ final class SegmentBuffer: @unchecked Sendable {
         guard let w = current else { return }
         lastVideoPTS = pts
         if w.writer.status == .failed {
-            lastError = w.writer.error?.localizedDescription ?? "Kodlayıcı hatası"
+            lastError = w.writer.error?.localizedDescription ?? String(localized: "Encoder error")
             current = nil
             return
         }

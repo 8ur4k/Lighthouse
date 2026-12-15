@@ -11,15 +11,15 @@ struct ActivityEvent: Identifiable, Codable, Sendable, Hashable {
         case network, process, storage, security, device, ai, rule, system, update
         var title: String {
             switch self {
-            case .network: return "Ağ"
-            case .process: return "Süreçler"
-            case .storage: return "Depolama"
-            case .security: return "Güvenlik"
-            case .device: return "Cihazlar"
-            case .ai: return "Yapay Zeka"
-            case .rule: return "Kurallar"
-            case .system: return "Sistem"
-            case .update: return "Güncelleme"
+            case .network: return String(localized: "Network")
+            case .process: return String(localized: "Processes")
+            case .storage: return String(localized: "Storage")
+            case .security: return String(localized: "Security")
+            case .device: return String(localized: "Devices")
+            case .ai: return String(localized: "AI")
+            case .rule: return String(localized: "Rules")
+            case .system: return String(localized: "System")
+            case .update: return String(localized: "Update")
             }
         }
         var symbol: String {
@@ -124,12 +124,12 @@ struct AlertRule: Identifiable, Codable, Hashable, Sendable {
         case appDataPerDay, appCPU, appMemory, newNetworkApp, vpnBypass, diskFree
         var title: String {
             switch self {
-            case .appDataPerDay: return "Günlük veri kullanımı aşılırsa"
-            case .appCPU: return "İşlemci kullanımı uzun süre yüksekse"
-            case .appMemory: return "Bellek kullanımı aşılırsa"
-            case .newNetworkApp: return "Yeni bir uygulama internete bağlanırsa"
-            case .vpnBypass: return "Trafik VPN dışından giderse"
-            case .diskFree: return "Boş disk alanı azalırsa"
+            case .appDataPerDay: return String(localized: "If daily data use goes over")
+            case .appCPU: return String(localized: "If CPU use stays high for long")
+            case .appMemory: return String(localized: "If memory use goes over")
+            case .newNetworkApp: return String(localized: "If a new app connects to the internet")
+            case .vpnBypass: return String(localized: "If traffic goes outside the VPN")
+            case .diskFree: return String(localized: "If free disk space runs low")
             }
         }
         var symbol: String {
@@ -162,14 +162,14 @@ struct AlertRule: Identifiable, Codable, Hashable, Sendable {
     var lastFired: Date?
 
     var summary: String {
-        let who = appName ?? "Herhangi bir uygulama"
+        let who = appName ?? String(localized: "Any app")
         switch kind {
-        case .appDataPerDay: return "\(who) bugün \(Int(threshold)) MB'tan fazla veri kullanırsa bildir"
-        case .appCPU: return "\(who) 1 dakikadan uzun süre %\(Int(threshold)) işlemciyi aşarsa bildir"
-        case .appMemory: return "\(who) \(Int(threshold)) MB'tan fazla bellek kullanırsa bildir"
-        case .newNetworkApp: return "İnternete ilk kez bağlanan her uygulamayı bildir"
-        case .vpnBypass: return "VPN açıkken VPN'i atlayan bağlantıları bildir"
-        case .diskFree: return "Başlangıç diskinde \(Int(threshold)) GB'tan az boş alan kalırsa bildir"
+        case .appDataPerDay: return String(localized: "Notify when \(who) uses more than \(Int(threshold)) MB of data today")
+        case .appCPU: return String(localized: "Notify when \(who) stays above \(Int(threshold))% CPU for more than a minute")
+        case .appMemory: return String(localized: "Notify when \(who) uses more than \(Int(threshold)) MB of memory")
+        case .newNetworkApp: return String(localized: "Notify about every app that connects to the internet for the first time")
+        case .vpnBypass: return String(localized: "Notify about connections that bypass the VPN while it is on")
+        case .diskFree: return String(localized: "Notify when less than \(Int(threshold)) GB is free on the startup disk")
         }
     }
 }
@@ -452,12 +452,12 @@ struct Insight: Identifiable, Sendable, Hashable {
         case performance, network, storage, security, devices, system
         var title: String {
             switch self {
-            case .performance: return "Performans"
-            case .network: return "Ağ"
-            case .storage: return "Depolama"
-            case .security: return "Güvenlik"
-            case .devices: return "Cihazlar"
-            case .system: return "Sistem"
+            case .performance: return String(localized: "Performance")
+            case .network: return String(localized: "Network")
+            case .storage: return String(localized: "Storage")
+            case .security: return String(localized: "Security")
+            case .devices: return String(localized: "Devices")
+            case .system: return String(localized: "System")
             }
         }
     }
@@ -478,16 +478,16 @@ struct HealthScore: Sendable, Equatable {
     var network = 100
     var storage = 100
     var security = 100
-    var summary = "Her şey yolunda görünüyor."
+    var summary = String(localized: "Everything looks fine.")
     /// False until the disk and the security checks have reported: before that the score would read a flattering 100.
     var ready = false
 
     static func label(_ v: Int) -> String {
         switch v {
-        case 90...: return "Mükemmel"
-        case 75..<90: return "İyi"
-        case 55..<75: return "Dikkat"
-        default: return "Sorunlu"
+        case 90...: return String(localized: "Excellent")
+        case 75..<90: return String(localized: "Good")
+        case 55..<75: return String(localized: "Attention")
+        default: return String(localized: "Problematic")
         }
     }
     static func color(_ v: Int) -> Color {

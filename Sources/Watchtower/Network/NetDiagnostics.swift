@@ -95,12 +95,12 @@ enum NetDiagnostics {
         if let gw {
             let p = ping(gw)
             gwPing = p
-            r.pings.append(.init(target: gw, label: "Modem / yönlendirici", avgMs: p.avg, lossPercent: p.loss, jitterMs: p.jitter))
+            r.pings.append(.init(target: gw, label: String(localized: "Modem / router"), avgMs: p.avg, lossPercent: p.loss, jitterMs: p.jitter))
         }
         let cf = ping("1.1.1.1")
-        r.pings.append(.init(target: "1.1.1.1", label: "İnternet (Cloudflare)", avgMs: cf.avg, lossPercent: cf.loss, jitterMs: cf.jitter))
+        r.pings.append(.init(target: "1.1.1.1", label: String(localized: "Internet (Cloudflare)"), avgMs: cf.avg, lossPercent: cf.loss, jitterMs: cf.jitter))
         let gg = ping("8.8.8.8")
-        r.pings.append(.init(target: "8.8.8.8", label: "İnternet (Google)", avgMs: gg.avg, lossPercent: gg.loss, jitterMs: gg.jitter))
+        r.pings.append(.init(target: "8.8.8.8", label: String(localized: "Internet (Google)"), avgMs: gg.avg, lossPercent: gg.loss, jitterMs: gg.jitter))
         r.dnsMs = dnsTiming()
         if includeSpeedTest {
             let s = speedTest()
@@ -110,13 +110,13 @@ enum NetDiagnostics {
         // ---- Findings
         if let w = wifi, w.rssi != 0 {
             if w.rssi < -72 {
-                r.findings.append(.init(severity: 2, title: "Wi‑Fi sinyali zayıf (\(w.rssi) dBm)", detail: "Modeme yaklaşmak, 5/6 GHz bandını kullanmak veya bir ağ genişletici eklemek hızı belirgin şekilde artırır."))
+                r.findings.append(.init(severity: 2, title: String(localized: "Weak Wi‑Fi signal (\(w.rssi) dBm)"), detail: String(localized: "Moving closer to the router, using the 5/6 GHz band or adding a range extender clearly improves speed.")))
             } else if w.rssi < -65 {
-                r.findings.append(.init(severity: 1, title: "Wi‑Fi sinyali orta (\(w.rssi) dBm)", detail: "Bağlantı çalışır ama en yüksek hıza ulaşamayabilir."))
+                r.findings.append(.init(severity: 1, title: String(localized: "Wi‑Fi signal is fair (\(w.rssi) dBm)"), detail: String(localized: "The connection works but may not reach its top speed.")))
             } else {
-                r.findings.append(.init(severity: 0, title: "Wi‑Fi sinyali iyi (\(w.rssi) dBm)", detail: "Kablosuz bağlantı darboğaz görünmüyor."))
+                r.findings.append(.init(severity: 0, title: String(localized: "Wi‑Fi signal is good (\(w.rssi) dBm)"), detail: String(localized: "The wireless connection doesn't look like a bottleneck.")))
             }
-            if w.band == "2,4 GHz" { r.findings.append(.init(severity: 1, title: "2,4 GHz bandındasınız", detail: "2,4 GHz kalabalık ve yavaştır; destekleniyorsa 5 GHz ağa bağlanın.")) }
+            if w.band == "2,4 GHz" { r.findings.append(.init(severity: 1, title: String(localized: "You are on the 2.4 GHz band"), detail: String(localized: "2.4 GHz is crowded and slow; connect to a 5 GHz network if you can."))) }
         }
         if let g = gwPing {
             let internetAnswers = [cf, gg].contains { $0.avg != nil && $0.loss < 50 }
@@ -124,60 +124,60 @@ enum NetDiagnostics {
                 // Many routers ignore ping, and VPN apps often cut access to the local network. When the internet
                 // answers, a silent router only means it does not reply to ping.
                 if internetAnswers {
-                    r.findings.append(.init(severity: 0, title: "Modem ping'e yanıt vermiyor",
-                                            detail: vpnActive ? "VPN açıkken yerel ağdaki cihazlara erişim çoğu zaman kapalıdır. İnternet ölçümleri sorunsuz; bu bir arıza değil."
-                                                              : "Bazı modemler güvenlik için ping'e yanıt vermez. İnternet ölçümleri sorunsuz; bu bir arıza değil."))
+                    r.findings.append(.init(severity: 0, title: String(localized: "The router doesn't answer ping"),
+                                            detail: vpnActive ? String(localized: "While a VPN is on, access to devices on the local network is often closed. The internet measurements are fine; this is not a fault.")
+                                                              : String(localized: "Some routers don't answer ping for security. The internet measurements are fine; this is not a fault.")))
                 } else {
-                    r.findings.append(.init(severity: 2, title: "Modeme ulaşılamıyor",
-                                            detail: "Ne modem ne internet yanıt veriyor. Kabloyu ya da Wi‑Fi bağlantısını kontrol edin; gerekirse modemi yeniden başlatın."))
+                    r.findings.append(.init(severity: 2, title: String(localized: "The router can't be reached"),
+                                            detail: String(localized: "Neither the router nor the internet answers. Check the cable or the Wi‑Fi connection; restart the router if needed.")))
                 }
             } else if g.loss > 5 || (g.avg ?? 0) > 30 {
-                r.findings.append(.init(severity: 2, title: "Yerel ağda gecikme veya kayıp", detail: "Modeme olan gecikme \(Int(g.avg ?? 0)) ms, kayıp %\(Int(g.loss)). Wi‑Fi paraziti, modem yükü veya kablo sorunu olabilir."))
+                r.findings.append(.init(severity: 2, title: String(localized: "Delay or loss on the local network"), detail: String(localized: "Latency to the router is \(Int(g.avg ?? 0)) ms, loss \(Int(g.loss))%. It may be Wi‑Fi interference, router load or a cable problem.")))
             } else {
-                r.findings.append(.init(severity: 0, title: "Modem bağlantısı sağlıklı", detail: "Modeme gecikme \(String(format: "%.1f", g.avg ?? 0)) ms, kayıp yok."))
+                r.findings.append(.init(severity: 0, title: String(localized: "Router connection is healthy"), detail: String(localized: "Latency to the router \(String(format: "%.1f", g.avg ?? 0)) ms, no loss.")))
             }
         }
         let inet = [cf, gg].compactMap { $0.avg }.min()
         let loss = min(cf.loss, gg.loss)
         if let inet {
             if loss > 3 {
-                r.findings.append(.init(severity: 2, title: "İnternette paket kaybı (%\(Int(loss)))", detail: "Kayıp, oyun ve görüntülü görüşmelerde takılmaya neden olur. Sorun internet sağlayıcısında veya VPN sunucusunda olabilir."))
+                r.findings.append(.init(severity: 2, title: String(localized: "Packet loss on the internet (\(Int(loss))%)"), detail: String(localized: "Loss causes stutters in games and video calls. The problem may be at the internet provider or the VPN server.")))
             }
             if inet > 120 {
-                r.findings.append(.init(severity: 2, title: "Yüksek internet gecikmesi (\(Int(inet)) ms)", detail: vpnActive ? "VPN açık: trafik uzak bir sunucu üzerinden dolaşıyor. Daha yakın bir VPN konumu seçmek gecikmeyi düşürür." : "İnternet sağlayıcısı kaynaklı olabilir."))
+                r.findings.append(.init(severity: 2, title: String(localized: "High internet latency (\(Int(inet)) ms)"), detail: vpnActive ? String(localized: "VPN on: traffic travels through a distant server. Picking a closer VPN location lowers latency.") : String(localized: "It may come from the internet provider.")))
             } else if inet > 60 {
-                r.findings.append(.init(severity: 1, title: "Orta düzey gecikme (\(Int(inet)) ms)", detail: vpnActive ? "VPN bir miktar gecikme ekliyor." : "Normal web kullanımı için yeterli, rekabetçi oyun için yüksek."))
+                r.findings.append(.init(severity: 1, title: String(localized: "Moderate latency (\(Int(inet)) ms)"), detail: vpnActive ? String(localized: "The VPN adds some latency.") : String(localized: "Enough for normal web use, high for competitive gaming.")))
             } else {
-                r.findings.append(.init(severity: 0, title: "İnternet gecikmesi iyi (\(Int(inet)) ms)", detail: "Bağlantı hızlı yanıt veriyor."))
+                r.findings.append(.init(severity: 0, title: String(localized: "Internet latency is good (\(Int(inet)) ms)"), detail: String(localized: "The connection responds quickly.")))
             }
         } else {
-            r.findings.append(.init(severity: 2, title: "İnternete ulaşılamıyor", detail: "Test sunucularına ping atılamadı. Bağlantı kopuk olabilir veya bir güvenlik duvarı ICMP'yi engelliyor olabilir."))
+            r.findings.append(.init(severity: 2, title: String(localized: "The internet can't be reached"), detail: String(localized: "Test servers could not be pinged. The connection may be down, or a firewall may be blocking ICMP.")))
         }
         if let d = r.dnsMs {
             if d > 250 {
-                r.findings.append(.init(severity: 1, title: "DNS yavaş (\(Int(d)) ms)", detail: "Her yeni sitenin açılışı gecikir. 1.1.1.1 veya 8.8.8.8 gibi hızlı bir DNS kullanmak hissedilir fark yaratır."))
+                r.findings.append(.init(severity: 1, title: String(localized: "DNS is slow (\(Int(d)) ms)"), detail: String(localized: "Every new site opens late. Using a fast DNS such as 1.1.1.1 or 8.8.8.8 makes a noticeable difference.")))
             } else {
-                r.findings.append(.init(severity: 0, title: "DNS hızlı (\(Int(d)) ms)", detail: "Alan adı çözümleme sorunsuz."))
+                r.findings.append(.init(severity: 0, title: String(localized: "DNS is fast (\(Int(d)) ms)"), detail: String(localized: "Domain name lookups are fine.")))
             }
         }
         let hogs = topApps.filter { !$0.isVPNCarrier && $0.totalRate > 300_000 }.prefix(3)
         for h in hogs {
-            r.findings.append(.init(severity: 1, title: "\(h.name) bant genişliği kullanıyor", detail: "Şu an ↓ \(WatchtowerFormat.rate(h.inRate)) ↑ \(WatchtowerFormat.rate(h.outRate)). Diğer uygulamaları yavaşlatıyorsa Ağ bölümünden hız sınırı koyabilirsiniz."))
+            r.findings.append(.init(severity: 1, title: String(localized: "\(h.name) is using bandwidth"), detail: String(localized: "Right now ↓ \(WatchtowerFormat.rate(h.inRate)) ↑ \(WatchtowerFormat.rate(h.outRate)). If it slows other apps down, you can set a speed limit in the Network section.")))
         }
         if vpnActive {
-            r.findings.append(.init(severity: 0, title: "VPN etkin", detail: "Tüm ölçümler VPN tüneli üzerinden yapıldı. VPN kapatıldığında sonuçlar farklı olabilir."))
+            r.findings.append(.init(severity: 0, title: String(localized: "VPN is on"), detail: String(localized: "All measurements went through the VPN tunnel. Results may differ with the VPN off.")))
         }
         if let dl = r.downloadMbps {
-            r.findings.append(.init(severity: dl < 10 ? 2 : (dl < 50 ? 1 : 0), title: String(format: "İndirme hızı %.0f Mbit/s", dl), detail: String(format: "Yükleme %.0f Mbit/s%@", r.uploadMbps ?? 0, r.responsivenessRPM.map { ", tepkisellik \($0) RPM" } ?? "")))
+            r.findings.append(.init(severity: dl < 10 ? 2 : (dl < 50 ? 1 : 0), title: String(format: String(localized: "Download speed %.0f Mbit/s"), dl), detail: String(format: String(localized: "Upload %.0f Mbit/s%@"), r.uploadMbps ?? 0, r.responsivenessRPM.map { String(localized: ", responsiveness \($0) RPM") } ?? "")))
         }
 
         let problems = r.findings.filter { $0.severity == 2 }
         if let first = problems.first {
-            r.verdict = "Ana sorun: \(first.title). \(first.detail)"
+            r.verdict = String(localized: "Main problem: \(first.title). \(first.detail)")
         } else if let warn = r.findings.first(where: { $0.severity == 1 }) {
-            r.verdict = "Bağlantı genel olarak iyi; dikkat edilecek nokta: \(warn.title)."
+            r.verdict = String(localized: "The connection is good overall; one thing to watch: \(warn.title).")
         } else {
-            r.verdict = "Bağlantınız sağlıklı görünüyor. Yavaşlık yaşıyorsanız sorun büyük olasılıkla karşı taraftaki sunucudadır."
+            r.verdict = String(localized: "Your connection looks healthy. If things feel slow, the problem is most likely the server on the other end.")
         }
         return r
     }

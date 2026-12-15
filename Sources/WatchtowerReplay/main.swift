@@ -36,14 +36,14 @@ if let i = args.firstIndex(of: "--hud-snapshot"), i + 1 < args.count {
                 print("✓ \(name).png")
             }
         }
-        let a = ClipNotice(phase: .saving, title: "Kayıt alınıyor", message: "Son 15 dk hazırlanıyor. Düzenle'ye hemen basabilirsiniz.")
+        let a = ClipNotice(phase: .saving, title: String(localized: "Saving clip"), message: String(localized: "Preparing the last 15 min. You can press Edit right away."))
         a.hasClip = true
-        shot("1-kaydediliyor", a)
+        shot("1-saving", a)
         a.choosing = true
         shot("2-quickcut-secim", a)
-        let b = ClipNotice(phase: .ready, title: "QuickCut hazır", message: "Son 3 dk kaydedildi (182 MB).")
+        let b = ClipNotice(phase: .ready, title: String(localized: "QuickCut ready"), message: String(localized: "The last 3 min was saved (182 MB)."))
         b.hasClip = true; b.cutMinutes = 3
-        shot("3-hazir", b)
+        shot("3-ready", b)
     }
     exit(0)
 }
@@ -116,23 +116,23 @@ enum EditorProcess {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Replay Düzenleyici'yi Gizle", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: String(localized: "Hide Replay Editor"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Replay Düzenleyici'den Çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: String(localized: "Quit Replay Editor"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Düzen")
-        edit.addItem(withTitle: "Kes", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Kopyala", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Yapıştır", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Tümünü Seç", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let edit = NSMenu(title: String(localized: "Edit"))
+        edit.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
         main.addItem(editItem)
         let winItem = NSMenuItem()
-        let win = NSMenu(title: "Pencere")
-        win.addItem(withTitle: "Kapat", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        win.addItem(withTitle: "Küçült", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        let win = NSMenu(title: String(localized: "Window"))
+        win.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        win.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         winItem.submenu = win
         main.addItem(winItem)
         return main

@@ -38,23 +38,23 @@ private struct HeroCard: View {
                             Text(HealthScore.label(h.overall)).font(.callout.weight(.semibold)).foregroundStyle(tint)
                         } else {
                             ProgressView()
-                            Text("Ölçülüyor").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("Measuring").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                         }
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text(greeting).font(.callout).foregroundStyle(.secondary)
-                    Text(h.ready ? h.summary : "Watchtower ilk ölçümleri yapıyor…").font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text(h.ready ? h.summary : String(localized: "Watchtower is taking its first measurements…")).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 14) {
-                        SubScore(title: "Performans", value: h.performance, symbol: "gauge.with.dots.needle.67percent")
-                        SubScore(title: "Ağ", value: h.network, symbol: "network")
-                        SubScore(title: "Depolama", value: h.storage, symbol: "internaldrive")
-                        SubScore(title: "Güvenlik", value: h.security, symbol: "lock.shield")
+                        SubScore(title: String(localized: "Performance"), value: h.performance, symbol: "gauge.with.dots.needle.67percent")
+                        SubScore(title: String(localized: "Network"), value: h.network, symbol: "network")
+                        SubScore(title: String(localized: "Storage"), value: h.storage, symbol: "internaldrive")
+                        SubScore(title: String(localized: "Security"), value: h.security, symbol: "lock.shield")
                     }
                     .redacted(reason: h.ready ? [] : .placeholder)
                     HStack(spacing: 16) {
                         Label(app.system.chipName, systemImage: "cpu").lineLimit(1)
-                        Label("Açık kalma: \(Fmt.duration(Date().timeIntervalSince(app.system.snapshot.bootTime)))", systemImage: "clock")
+                        Label("Uptime: \(Fmt.duration(Date().timeIntervalSince(app.system.snapshot.bootTime)))", systemImage: "clock")
                         Label(OSInfo.display, systemImage: "apple.logo").lineLimit(1)
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -66,8 +66,8 @@ private struct HeroCard: View {
 
     var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
-        let g = h < 6 ? "İyi geceler" : h < 12 ? "Günaydın" : h < 18 ? "İyi günler" : "İyi akşamlar"
-        return "\(g) — Watchtower her şeyi izliyor."
+        let g = h < 6 ? String(localized: "Good night") : h < 12 ? String(localized: "Good morning") : h < 18 ? String(localized: "Good afternoon") : String(localized: "Good evening")
+        return String(localized: "\(g) — Watchtower is watching everything.")
     }
 }
 
@@ -97,25 +97,25 @@ private struct LiveTiles: View {
         let root = app.storage.rootVolume
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 14) {
             Button { app.section = .performance; app.performanceTab = .cpu } label: {
-                StatTile(title: "İşlemci", value: TR.percent(s.cpuTotal), subtitle: "P: \(TR.percent(s.pCoreLoad)) · E: \(TR.percent(s.eCoreLoad))",
+                StatTile(title: String(localized: "CPU"), value: TR.percent(s.cpuTotal), subtitle: "P: \(TR.percent(s.pCoreLoad)) · E: \(TR.percent(s.eCoreLoad))",
                          symbol: "cpu", tint: .orange, history: app.system.cpuHistory.suffix(90).map { $0.a + $0.b }, historyMax: 100)
             }.buttonStyle(.plain)
             Button { app.section = .performance; app.performanceTab = .memory } label: {
-                StatTile(title: "Bellek", value: Fmt.memory(m.used), subtitle: "\(Fmt.memory(m.total, decimals: 0)) · \(app.system.memoryPressureText)",
+                StatTile(title: String(localized: "Memory"), value: Fmt.memory(m.used), subtitle: "\(Fmt.memory(m.total, decimals: 0)) · \(app.system.memoryPressureText)",
                          symbol: "memorychip", tint: .green, history: app.system.memHistory.suffix(90).map(\.a), historyMax: 100)
             }.buttonStyle(.plain)
             Button { app.section = .performance; app.performanceTab = .gpu } label: {
-                StatTile(title: "Grafik", value: TR.percent(s.gpu.utilization), subtitle: s.gpu.model,
+                StatTile(title: String(localized: "GPU"), value: TR.percent(s.gpu.utilization), subtitle: s.gpu.model,
                          symbol: "cube.transparent", tint: .purple, history: app.system.gpuHistory.suffix(90).map(\.a), historyMax: 100)
             }.buttonStyle(.plain)
             Button { app.section = .network } label: {
-                StatTile(title: "İnternet", value: Fmt.rate(net.snapshot.appsInRate + net.snapshot.appsOutRate),
+                StatTile(title: String(localized: "Internet"), value: Fmt.rate(net.snapshot.appsInRate + net.snapshot.appsOutRate),
                          subtitle: "↓ \(Fmt.rate(net.snapshot.appsInRate)) · ↑ \(Fmt.rate(net.snapshot.appsOutRate))",
                          symbol: "network", tint: .wtDown, history: net.history.suffix(90).map(\.down), secondary: net.history.suffix(90).map(\.up))
             }.buttonStyle(.plain)
             Button { app.section = .storage } label: {
-                StatTile(title: "Disk", value: root.map { Fmt.bytes($0.available) + " boş" } ?? "—",
-                         subtitle: root.map { "\(Fmt.bytes($0.total)) · okuma \(Fmt.rate(s.diskReadRate))" } ?? "",
+                StatTile(title: String(localized: "Disk"), value: root.map { Fmt.bytes($0.available) + String(localized: " free") } ?? "—",
+                         subtitle: root.map { String(localized: "\(Fmt.bytes($0.total)) · read \(Fmt.rate(s.diskReadRate))") } ?? "",
                          symbol: "internaldrive", tint: .purple, history: app.system.diskHistory.suffix(90).map { $0.a + $0.b })
             }.buttonStyle(.plain)
         }
@@ -127,21 +127,21 @@ private struct InsightsCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardHeader(title: "Akıllı Bulgular", symbol: "lightbulb.max.fill", tint: .yellow, subtitle: "Watchtower'ın sizin için fark ettikleri") {
+                CardHeader(title: String(localized: "Smart Findings"), symbol: "lightbulb.max.fill", tint: .yellow, subtitle: String(localized: "What Watchtower noticed for you")) {
                     Text("\(app.insights.count)").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 if app.insights.isEmpty && !app.health.ready {
                     HStack(spacing: 12) {
                         ProgressView().controlSize(.small)
-                        Text("Disk, güvenlik ve ağ ölçülüyor…").font(.callout).foregroundStyle(.secondary)
+                        Text("Measuring disk, security and network…").font(.callout).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 18)
                 } else if app.insights.isEmpty {
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.green)
                         VStack(alignment: .leading) {
-                            Text("Dikkat gerektiren bir şey yok").font(.headline)
-                            Text("Performans, ağ, depolama ve güvenlik sürekli izleniyor.").font(.callout).foregroundStyle(.secondary)
+                            Text("Nothing needs attention").font(.headline)
+                            Text("Performance, network, storage and security are watched all the time.").font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 18)
@@ -178,7 +178,7 @@ struct InsightRow: View {
             }
             if hover {
                 Button { withAnimation { app.dismiss(insight) } } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Bu bulguyu gizle")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Hide this finding")
             }
         }
         .padding(.vertical, 10)
@@ -192,22 +192,22 @@ private struct StatusColumn: View {
         VStack(spacing: 14) {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    CardHeader(title: "Bağlantı", symbol: "antenna.radiowaves.left.and.right", tint: .blue)
+                    CardHeader(title: String(localized: "Connections"), symbol: "antenna.radiowaves.left.and.right", tint: .blue)
                     statusRow(symbol: app.network.vpn.active ? "lock.fill" : "lock.open", color: app.network.vpn.active ? .green : .secondary,
-                              title: app.network.vpn.active ? "VPN açık" : "VPN kapalı",
-                              detail: app.network.vpn.active ? (app.network.vpn.carrierName ?? app.network.vpn.interfaces.sorted().joined(separator: ", ")) : "Trafik doğrudan internete çıkıyor")
+                              title: app.network.vpn.active ? String(localized: "VPN on") : String(localized: "VPN off"),
+                              detail: app.network.vpn.active ? (app.network.vpn.carrierName ?? app.network.vpn.interfaces.sorted().joined(separator: ", ")) : String(localized: "Traffic goes straight to the internet"))
                     if let w = app.network.wifi, w.powerOn {
-                        statusRow(symbol: "wifi", color: w.rssi > -67 ? .green : (w.rssi > -75 ? .yellow : .orange), title: w.ssid ?? "Wi‑Fi (ad gizli)", detail: "\(w.quality) · \(w.rssi) dBm · \(w.band)")
+                        statusRow(symbol: "wifi", color: w.rssi > -67 ? .green : (w.rssi > -75 ? .yellow : .orange), title: w.ssid ?? String(localized: "Wi‑Fi (name hidden)"), detail: "\(w.quality) · \(w.rssi) dBm · \(w.band)")
                     }
-                    statusRow(symbol: "arrow.up.arrow.down", color: .blue, title: "Bugün \(Fmt.bytes(app.network.snapshot.todayIn + app.network.snapshot.todayOut))",
+                    statusRow(symbol: "arrow.up.arrow.down", color: .blue, title: String(localized: "Today \(Fmt.bytes(app.network.snapshot.todayIn + app.network.snapshot.todayOut))"),
                               detail: "↓ \(Fmt.bytes(app.network.snapshot.todayIn)) · ↑ \(Fmt.bytes(app.network.snapshot.todayOut))")
                 }
             }
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    CardHeader(title: "Cihazlar", symbol: "cable.connector", tint: .cyan)
+                    CardHeader(title: String(localized: "Devices"), symbol: "cable.connector", tint: .cyan)
                     let connected = app.devices.bluetooth.filter(\.connected)
-                    if connected.isEmpty { Text("Bağlı Bluetooth aygıtı yok").font(.callout).foregroundStyle(.secondary) }
+                    if connected.isEmpty { Text("No Bluetooth devices connected").font(.callout).foregroundStyle(.secondary) }
                     ForEach(connected.prefix(4)) { d in
                         HStack {
                             Image(systemName: d.symbol).frame(width: 22).foregroundStyle(Color.wtAccent)
@@ -218,21 +218,21 @@ private struct StatusColumn: View {
                     }
                     if app.devices.cameraInUse || !app.devices.micClients.isEmpty {
                         Divider().opacity(0.4)
-                        if app.devices.cameraInUse { statusRow(symbol: "video.fill", color: .green, title: "Kamera açık", detail: "Bir uygulama kamerayı kullanıyor") }
-                        if !app.devices.micClients.isEmpty { statusRow(symbol: "mic.fill", color: .orange, title: "Mikrofon kullanımda", detail: app.devices.micClients.map(\.name).joined(separator: ", ")) }
+                        if app.devices.cameraInUse { statusRow(symbol: "video.fill", color: .green, title: String(localized: "Camera on"), detail: String(localized: "An app is using the camera")) }
+                        if !app.devices.micClients.isEmpty { statusRow(symbol: "mic.fill", color: .orange, title: String(localized: "Microphone in use"), detail: app.devices.micClients.map(\.name).joined(separator: ", ")) }
                     }
                 }
             }
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    CardHeader(title: "Koruma", symbol: "lock.shield.fill", tint: .red)
-                    statusRow(symbol: "shield.lefthalf.filled", color: HealthScore.color(app.security.score), title: "Güvenlik puanı \(app.security.score)",
-                              detail: "\(app.security.launchItems.count) başlangıç öğesi · \(app.security.browserExtensions.count) tarayıcı uzantısı")
+                    CardHeader(title: String(localized: "Protection"), symbol: "lock.shield.fill", tint: .red)
+                    statusRow(symbol: "shield.lefthalf.filled", color: HealthScore.color(app.security.score), title: String(localized: "Security score \(app.security.score)"),
+                              detail: String(localized: "\(app.security.launchItems.count) startup items · \(app.security.browserExtensions.count) browser extensions"))
                     statusRow(symbol: app.helper.isConnected ? "key.fill" : "key", color: app.helper.isConnected ? .green : .orange,
-                              title: app.helper.isConnected ? "Tam kontrol etkin" : "Sınırlı mod",
-                              detail: app.helper.isConnected ? "Engelleme, hız sınırı ve paket izleme hazır" : "Yardımcı servis kurulmadı")
+                              title: app.helper.isConnected ? String(localized: "Full control active") : String(localized: "Limited mode"),
+                              detail: app.helper.isConnected ? String(localized: "Blocking, speed limits and packet watching are ready") : String(localized: "Helper service not installed"))
                     if app.ai.isAvailable {
-                        statusRow(symbol: "sparkles", color: .pink, title: "Yapay zeka hazır", detail: "DeepSeek bağlı · MCP \(app.agentServer != nil ? "açık" : "kapalı")")
+                        statusRow(symbol: "sparkles", color: .pink, title: String(localized: "AI ready"), detail: String(localized: "DeepSeek connected · MCP \(app.agentServer != nil ? String(localized: "on") : String(localized: "off"))"))
                     }
                 }
             }
@@ -266,17 +266,17 @@ private struct TopConsumers: View {
     var body: some View {
         let groups = app.processes.groups
         HStack(alignment: .top, spacing: 14) {
-            ConsumerList(title: "İşlemci", symbol: "cpu", tint: .orange,
+            ConsumerList(title: String(localized: "CPU"), symbol: "cpu", tint: .orange,
                          rows: groups.sorted { $0.cpu > $1.cpu }.prefix(6).map { ($0.id, $0.path, $0.name, TR.percent($0.cpu), min(1, $0.cpu / 400)) }) { app.perform(.processGroup($0)) }
-            ConsumerList(title: "Bellek", symbol: "memorychip", tint: .green,
+            ConsumerList(title: String(localized: "Memory"), symbol: "memorychip", tint: .green,
                          rows: groups.sorted { $0.memory > $1.memory }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.memory($0.memory), Double($0.memory) / Double(max(1, app.system.snapshot.memory.total))) }) { app.perform(.processGroup($0)) }
             let apps = app.network.apps.filter { !$0.isVPNCarrier && $0.todayTotal > 0 }
             let maxToday = Double(apps.map(\.todayTotal).max() ?? 1)
-            ConsumerList(title: "İnternet (bugün)", symbol: "network", tint: .blue,
+            ConsumerList(title: String(localized: "Internet (today)"), symbol: "network", tint: .blue,
                          rows: apps.sorted { $0.todayTotal > $1.todayTotal }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.bytes($0.todayTotal), Double($0.todayTotal) / max(1, maxToday)) }) { app.perform(.networkApp($0)) }
             let byPower = groups.sorted { $0.power > $1.power }.prefix(6)
             let maxPower = max(1, byPower.first?.power ?? 1)
-            ConsumerList(title: "Enerji", symbol: "bolt.fill", tint: .yellow,
+            ConsumerList(title: String(localized: "Energy"), symbol: "bolt.fill", tint: .yellow,
                          rows: byPower.map { ($0.id, $0.path, $0.name, Fmt.power(milliwatts: $0.power), $0.power / maxPower) }) { app.perform(.processGroup($0)) }
         }
     }
@@ -292,7 +292,7 @@ private struct ConsumerList: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 CardHeader(title: title, symbol: symbol, tint: tint)
-                if rows.isEmpty { Text("Veri toplanıyor…").font(.callout).foregroundStyle(.secondary) }
+                if rows.isEmpty { Text("Collecting data…").font(.callout).foregroundStyle(.secondary) }
                 ForEach(rows, id: \.0) { r in
                     Button { open(r.0) } label: {
                         VStack(alignment: .leading, spacing: 4) {

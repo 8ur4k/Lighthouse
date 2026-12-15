@@ -7,19 +7,19 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .overview: return "Genel Bakış"
-        case .network: return "Ağ"
-        case .performance: return "Performans"
-        case .storage: return "Depolama"
-        case .devices: return "Cihazlar"
-        case .sound: return "Ses Mikseri"
-        case .installs: return "Kurulum Dedektifi"
-        case .security: return "Güvenlik"
-        case .rules: return "Kurallar"
-        case .activity: return "Etkinlik"
+        case .overview: return String(localized: "Overview")
+        case .network: return String(localized: "Network")
+        case .performance: return String(localized: "Performance")
+        case .storage: return String(localized: "Storage")
+        case .devices: return String(localized: "Devices")
+        case .sound: return String(localized: "Sound Mixer")
+        case .installs: return String(localized: "Install Detective")
+        case .security: return String(localized: "Security")
+        case .rules: return String(localized: "Rules")
+        case .activity: return String(localized: "Activity")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
-        case .assistant: return "Asistan"
+        case .assistant: return String(localized: "Assistant")
         }
     }
     var symbol: String {
@@ -63,14 +63,14 @@ enum NetworkTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .apps: return "Uygulamalar"
-        case .connections: return "Bağlantılar"
-        case .domains: return "Alan Adları"
-        case .history: return "Geçmiş"
-        case .listening: return "Dinleyen Portlar"
-        case .wifi: return "Wi‑Fi ve VPN"
-        case .diagnostics: return "Tanılama"
-        case .packets: return "Paketler ve DNS"
+        case .apps: return String(localized: "Apps")
+        case .connections: return String(localized: "Connections")
+        case .domains: return String(localized: "Domains")
+        case .history: return String(localized: "History")
+        case .listening: return String(localized: "Listening Ports")
+        case .wifi: return String(localized: "Wi‑Fi & VPN")
+        case .diagnostics: return String(localized: "Diagnostics")
+        case .packets: return String(localized: "Packets & DNS")
         }
     }
 }
@@ -80,12 +80,12 @@ enum PerformanceTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .apps: return "Uygulamalar"
-        case .processes: return "Tüm Süreçler"
-        case .cpu: return "İşlemci"
-        case .memory: return "Bellek"
-        case .gpu: return "Grafik"
-        case .energy: return "Enerji ve Pil"
+        case .apps: return String(localized: "Apps")
+        case .processes: return String(localized: "All Processes")
+        case .cpu: return String(localized: "CPU")
+        case .memory: return String(localized: "Memory")
+        case .gpu: return String(localized: "GPU")
+        case .energy: return String(localized: "Energy & Battery")
         }
     }
 }
@@ -95,12 +95,12 @@ enum SecurityTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .overview: return "Durum"
-        case .startup: return "Başlangıç Öğeleri"
-        case .extensions: return "Uzantılar"
-        case .privacy: return "Gizlilik İzinleri"
-        case .network: return "Ağ Güvenliği"
-        case .processes: return "Süreç Denetimi"
+        case .overview: return String(localized: "Status")
+        case .startup: return String(localized: "Startup Items")
+        case .extensions: return String(localized: "Extensions")
+        case .privacy: return String(localized: "Privacy Permissions")
+        case .network: return String(localized: "Network Security")
+        case .processes: return String(localized: "Process Audit")
         }
     }
 }
@@ -111,10 +111,10 @@ enum DevicesTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .bluetooth: return "Bluetooth"
-        case .radar: return "Yakındaki Cihazlar"
-        case .usb: return "USB ve Diskler"
-        case .audio: return "Ses, Mikrofon, Kamera"
-        case .displays: return "Ekranlar"
+        case .radar: return String(localized: "Nearby Devices")
+        case .usb: return String(localized: "USB & Disks")
+        case .audio: return String(localized: "Sound, Microphone, Camera")
+        case .displays: return String(localized: "Displays")
         }
     }
 }
@@ -203,7 +203,7 @@ final class AppModel {
                 try? await self.helper.setPolicy(self.rules.policy)
                 if self.helper.fsWatching || self.installs.isRecording { await self.helper.syncFS() }
             }
-            self.log(.system, "Yardımcı servis bağlandı", detail: "Gelişmiş izleme ve kontrol özellikleri etkin.", dedupe: "helper-up")
+            self.log(.system, String(localized: "Helper service connected"), detail: String(localized: "Advanced monitoring and control features are on."), dedupe: "helper-up")
         }
         helper.start()
         dpi.onEvent = { [weak self] title, detail in self?.log(.network, title, detail: detail, severity: 1) }
@@ -216,7 +216,7 @@ final class AppModel {
             guard let self else { return }
             Task {
                 do { try await self.helper.setPolicy(p) }
-                catch { if self.helper.isConnected { self.flash("Kural uygulanamadı: \(error.localizedDescription)", ok: false) } }
+                catch { if self.helper.isConnected { self.flash(String(localized: "The rule could not be applied: \(error.localizedDescription)"), ok: false) } }
             }
         }
 
@@ -226,8 +226,8 @@ final class AppModel {
 
         security.onNewLaunchItem = { [weak self] item in
             guard let self else { return }
-            self.log(.security, "Yeni başlangıç öğesi eklendi: \(item.displayName)", detail: item.executable, severity: item.riskLevel >= 1 ? 2 : 1)
-            Notifier.shared.send(id: "launch-\(item.id)", title: "Yeni başlangıç öğesi", body: "\(item.displayName) bilgisayar açılışında çalışacak şekilde kendini ekledi. (\(item.riskTitle))", cooldown: 0)
+            self.log(.security, String(localized: "New startup item added: \(item.displayName)"), detail: item.executable, severity: item.riskLevel >= 1 ? 2 : 1)
+            Notifier.shared.send(id: "launch-\(item.id)", title: String(localized: "New startup item"), body: String(localized: "\(item.displayName) added itself to run at startup. (\(item.riskTitle))"), cooldown: 0)
         }
         security.start()
 
@@ -262,7 +262,7 @@ final class AppModel {
             }
         }
         if !prefs.onboardingDone { showOnboarding = true }
-        log(.system, "Watchtower başlatıldı", detail: "Sürüm \(UpdateManager.currentVersion) (\(UpdateManager.currentBuild))", dedupe: "launch", seconds: 30)
+        log(.system, String(localized: "Watchtower started"), detail: String(localized: "Version \(UpdateManager.currentVersion) (\(UpdateManager.currentBuild))"), dedupe: "launch", seconds: 30)
     }
 
     func startAgentServer() {
@@ -316,9 +316,9 @@ final class AppModel {
     // MARK: Network callbacks
 
     private func newNetworkApp(key: String, name: String) {
-        log(.network, "\(name) internete ilk kez bağlandı", detail: key, severity: 1)
+        log(.network, String(localized: "\(name) connected to the internet for the first time"), detail: key, severity: 1)
         if prefs.notifyNewApps, rules.alertRules.contains(where: { $0.kind == .newNetworkApp && $0.enabled }) {
-            Notifier.shared.send(id: "newapp-\(key)", title: "Yeni uygulama internete bağlandı", body: "\(name) ilk kez internet bağlantısı kurdu.", cooldown: 0)
+            Notifier.shared.send(id: "newapp-\(key)", title: String(localized: "New app connected to the internet"), body: String(localized: "\(name) made its first internet connection."), cooldown: 0)
         }
     }
 
@@ -340,14 +340,14 @@ final class AppModel {
     }
 
     @discardableResult
-    func quit(group: AppGroup, force: Bool, actor: String = "Siz") async -> String? {
+    func quit(group: AppGroup, force: Bool, actor: String = "You") async -> String? {
         if group.pids.contains(where: { KnownProcesses.protectedNames.contains(IdentityCache.shared.identity(pid: $0).execName) }) {
-            return "\(group.name) macOS için kritik; kapatılması sistemi kararsız yapabilir."
+            return String(localized: "\(group.name) is critical for macOS; quitting it could make the system unstable.")
         }
         if let app = runningApp(for: group) {
             let ok = force ? app.forceTerminate() : app.terminate()
             if ok {
-                log(.process, "\(group.name) \(force ? "zorla kapatıldı" : "kapatıldı")", severity: 1, actor: actor)
+                log(.process, (force ? String(localized: "\(group.name) was force quit") : String(localized: "\(group.name) was quit")), severity: 1, actor: actor)
                 return nil
             }
         }
@@ -355,15 +355,15 @@ final class AppModel {
         for pid in group.pids {
             if let e = await signal(pid: pid, force ? SIGKILL : SIGTERM, actor: nil) { errors += 1; _ = e }
         }
-        if errors == group.pids.count && errors > 0 { return "\(group.name) kapatılamadı (izin gerekebilir)." }
-        log(.process, "\(group.name) \(force ? "zorla kapatıldı" : "kapatıldı")", severity: 1, actor: actor)
+        if errors == group.pids.count && errors > 0 { return String(localized: "\(group.name) could not be quit (permission may be needed).") }
+        log(.process, (force ? String(localized: "\(group.name) was force quit") : String(localized: "\(group.name) was quit")), severity: 1, actor: actor)
         return nil
     }
 
     @discardableResult
-    func signal(pid: Int32, _ sig: Int32, actor: String? = "Siz") async -> String? {
+    func signal(pid: Int32, _ sig: Int32, actor: String? = "You") async -> String? {
         let ident = IdentityCache.shared.identity(pid: pid)
-        if pid <= 1 || KnownProcesses.protectedNames.contains(ident.execName) { return "\(ident.displayName) korumalı bir sistem sürecidir." }
+        if pid <= 1 || KnownProcesses.protectedNames.contains(ident.execName) { return String(localized: "\(ident.displayName) is a protected system process.") }
         if kill(pid, sig) == 0 {
             if let actor { log(.process, "\(ident.displayName) (\(pid)) → \(signalName(sig))", severity: 1, actor: actor) }
             return nil
@@ -371,52 +371,52 @@ final class AppModel {
         if errno == EPERM, helper.isConnected {
             do {
                 try await helper.signal(pid: pid, signal: sig)
-                if let actor { log(.process, "\(ident.displayName) (\(pid)) → \(signalName(sig))", detail: "yönetici yetkisiyle", severity: 1, actor: actor) }
+                if let actor { log(.process, "\(ident.displayName) (\(pid)) → \(signalName(sig))", detail: String(localized: "with administrator rights"), severity: 1, actor: actor) }
                 return nil
             } catch { return error.localizedDescription }
         }
-        return errno == EPERM ? "Bu süreç başka bir kullanıcıya (root) ait; yardımcı servis gerekiyor." : String(cString: strerror(errno))
+        return errno == EPERM ? String(localized: "This process belongs to another user (root); the helper service is needed.") : String(cString: strerror(errno))
     }
 
     func signalName(_ s: Int32) -> String {
         switch s {
-        case SIGTERM: return "kapat"
-        case SIGKILL: return "zorla kapat"
-        case SIGSTOP: return "duraklat"
-        case SIGCONT: return "devam ettir"
-        case SIGHUP: return "yeniden yükle"
-        default: return "sinyal \(s)"
+        case SIGTERM: return String(localized: "quit")
+        case SIGKILL: return String(localized: "force quit")
+        case SIGSTOP: return String(localized: "pause")
+        case SIGCONT: return String(localized: "resume")
+        case SIGHUP: return String(localized: "reload")
+        default: return String(localized: "signal \(s)")
         }
     }
 
-    func setPriority(pid: Int32, nice: Int32, actor: String = "Siz") async -> String? {
+    func setPriority(pid: Int32, nice: Int32, actor: String = "You") async -> String? {
         if setpriority(PRIO_PROCESS, id_t(pid), nice) == 0 {
-            log(.process, "\(IdentityCache.shared.identity(pid: pid).displayName) önceliği → \(nice)", actor: actor)
+            log(.process, String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) priority → \(nice)"), actor: actor)
             return nil
         }
-        guard helper.isConnected else { return "Önceliği yükseltmek veya başka kullanıcının sürecini değiştirmek için yardımcı servis gerekiyor." }
+        guard helper.isConnected else { return String(localized: "The helper service is needed to raise priority or change another user's process.") }
         do {
             _ = try await helper.request(HelperCmd.setPriority, ["pid": .number(Double(pid)), "nice": .number(Double(nice))])
-            log(.process, "\(IdentityCache.shared.identity(pid: pid).displayName) önceliği → \(nice)", actor: actor)
+            log(.process, String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) priority → \(nice)"), actor: actor)
             return nil
         } catch { return error.localizedDescription }
     }
 
-    func setBackground(pid: Int32, on: Bool, actor: String = "Siz") async -> String? {
+    func setBackground(pid: Int32, on: Bool, actor: String = "You") async -> String? {
         let r = Shell.runFull("/usr/sbin/taskpolicy", [on ? "-b" : "-B", "-p", String(pid)], timeout: 5)
         if r.status == 0 {
-            log(.process, "\(IdentityCache.shared.identity(pid: pid).displayName) \(on ? "arka plan moduna alındı (yalnız verimli çekirdekler)" : "normal moda döndü")", actor: actor)
+            log(.process, (on ? String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) moved to background mode (efficiency cores only)") : String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) is back in normal mode")), actor: actor)
             return nil
         }
-        guard helper.isConnected else { return "Yardımcı servis gerekiyor." }
+        guard helper.isConnected else { return String(localized: "The helper service is needed.") }
         do {
             _ = try await helper.request(HelperCmd.setBackground, ["pid": .number(Double(pid)), "on": .bool(on)])
-            log(.process, "\(IdentityCache.shared.identity(pid: pid).displayName) \(on ? "arka plan moduna alındı" : "normal moda döndü")", actor: actor)
+            log(.process, (on ? String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) moved to background mode") : String(localized: "\(IdentityCache.shared.identity(pid: pid).displayName) is back in normal mode")), actor: actor)
             return nil
         } catch { return error.localizedDescription }
     }
 
-    func blockApp(key: String, name: String, paths: [String], actor: String = "Siz") {
+    func blockApp(key: String, name: String, paths: [String], actor: String = "You") {
         let match = paths.isEmpty ? [key] : paths
         if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.isAppWide }) {
             existing.action = .block
@@ -425,10 +425,10 @@ final class AppModel {
         } else {
             rules.upsert(NetPolicyRule(appName: name, matchPaths: match, action: .block))
         }
-        log(.rule, "\(name) için internet erişimi engellendi", severity: 1, actor: actor)
+        log(.rule, String(localized: "Internet access blocked for \(name)"), severity: 1, actor: actor)
     }
 
-    func limitApp(key: String, name: String, paths: [String], downKbps: Int?, upKbps: Int?, actor: String = "Siz") {
+    func limitApp(key: String, name: String, paths: [String], downKbps: Int?, upKbps: Int?, actor: String = "You") {
         let match = paths.isEmpty ? [key] : paths
         if var existing = rules.netRules.first(where: { $0.matchPaths == match && $0.isAppWide }) {
             existing.action = .limit
@@ -439,7 +439,7 @@ final class AppModel {
         } else {
             rules.upsert(NetPolicyRule(appName: name, matchPaths: match, action: .limit, downKbps: downKbps, upKbps: upKbps))
         }
-        log(.rule, "\(name) hızı sınırlandı", detail: "İndirme \(LimitText.kbps(downKbps)) · Yükleme \(LimitText.kbps(upKbps))", severity: 1, actor: actor)
+        log(.rule, String(localized: "Speed of \(name) limited"), detail: String(localized: "Download \(LimitText.kbps(downKbps)) · Upload \(LimitText.kbps(upKbps))"), severity: 1, actor: actor)
     }
 
     /// The rule for one app's traffic to one target (a host name and/or an IP address), if any.
@@ -453,48 +453,48 @@ final class AppModel {
     /// Blocks, limits (action non-nil) or frees (nil) one app's traffic to one target. Other targets and the app's
     /// own app-wide rule are untouched.
     func setTargetRule(name: String, paths: [String], host: String?, ip: String?, action: NetPolicyRule.Action?,
-                       downKbps: Int? = nil, upKbps: Int? = nil, actor: String = "Siz") {
+                       downKbps: Int? = nil, upKbps: Int? = nil, actor: String = "You") {
         let target = host ?? ip ?? "?"
         let existing = targetRule(paths: paths, host: host, ip: ip)
         guard let action else {
             if let existing { rules.remove(ruleID: existing.id) }
-            log(.rule, "\(name) → \(target) kuralı kaldırıldı", actor: actor)
+            log(.rule, String(localized: "Rule \(name) → \(target) removed"), actor: actor)
             return
         }
         var r = existing ?? NetPolicyRule(appName: name, matchPaths: paths, action: action,
                                           hostSuffixes: host.map { [$0.lowercased()] }, remoteAddrs: ip.map { [$0.lowercased()] },
-                                          scopeLabel: "Hedef: \(target)")
+                                          scopeLabel: String(localized: "Target: \(target)"))
         r.action = action
         r.downKbps = action == .limit ? downKbps : nil
         r.upKbps = action == .limit ? upKbps : nil
         r.enabled = true
         rules.upsert(r)
         if action == .block {
-            log(.rule, "\(name) → \(target) bağlantısı engellendi", severity: 1, actor: actor)
+            log(.rule, String(localized: "Connection \(name) → \(target) blocked"), severity: 1, actor: actor)
         } else {
-            log(.rule, "\(name) → \(target) hızı sınırlandı", detail: "İndirme \(LimitText.kbps(downKbps)) · Yükleme \(LimitText.kbps(upKbps))", severity: 1, actor: actor)
+            log(.rule, String(localized: "Speed of \(name) → \(target) limited"), detail: String(localized: "Download \(LimitText.kbps(downKbps)) · Upload \(LimitText.kbps(upKbps))"), severity: 1, actor: actor)
         }
     }
 
-    func removeRules(paths: [String], name: String, actor: String = "Siz") {
+    func removeRules(paths: [String], name: String, actor: String = "You") {
         for r in rules.rules(forPaths: paths) { rules.remove(ruleID: r.id) }
-        log(.rule, "\(name) için ağ kuralı kaldırıldı", actor: actor)
+        log(.rule, String(localized: "Network rule for \(name) removed"), actor: actor)
     }
 
-    func purgeMemory(actor: String = "Siz") async -> String? {
-        guard helper.isConnected else { return "Bellek temizleme için yardımcı servis gerekiyor." }
+    func purgeMemory(actor: String = "You") async -> String? {
+        guard helper.isConnected else { return String(localized: "The helper service is needed to free memory.") }
         do {
             _ = try await helper.request(HelperCmd.purge, [:], timeout: 60)
-            log(.process, "Disk önbelleği bellekten temizlendi (purge)", actor: actor)
+            log(.process, String(localized: "Disk cache purged from memory"), actor: actor)
             return nil
         } catch { return error.localizedDescription }
     }
 
-    func flushDNS(actor: String = "Siz") async -> String? {
-        guard helper.isConnected else { return "DNS önbelleğini temizlemek için yardımcı servis gerekiyor." }
+    func flushDNS(actor: String = "You") async -> String? {
+        guard helper.isConnected else { return String(localized: "The helper service is needed to flush the DNS cache.") }
         do {
             _ = try await helper.request(HelperCmd.flushDNS, [:])
-            log(.network, "DNS önbelleği temizlendi", actor: actor)
+            log(.network, String(localized: "DNS cache flushed"), actor: actor)
             return nil
         } catch { return error.localizedDescription }
     }
@@ -548,87 +548,87 @@ final class AppModel {
         for g in hogs.prefix(3) {
             let avg = cpuTracker.average(g.id)
             let k = g.pids.first.flatMap { KnownProcesses.lookup(IdentityCache.shared.identity(pid: $0).execName) }
-            let why = k?.busyReason.map { " Olası neden: \($0)" } ?? ""
+            let why = k?.busyReason.map { String(localized: " Possible cause: \($0)") } ?? ""
             list.append(Insight(id: "cpu-\(g.id)", area: .performance, severity: avg > 200 ? .warning : .notice,
-                                title: "\(g.name) sürekli yoğun işlemci kullanıyor",
-                                detail: "Son bir dakikadır ortalama %\(Int(avg)) işlemci (yaklaşık \(String(format: "%.1f", avg / 100)) çekirdek)." + why,
-                                symbol: "cpu", action: .processGroup(g.id), actionTitle: "İncele"))
+                                title: String(localized: "\(g.name) keeps using a lot of CPU"),
+                                detail: String(localized: "Averaged \(Int(avg))% CPU over the last minute (about \(String(format: "%.1f", avg / 100)) cores).") + why,
+                                symbol: "cpu", action: .processGroup(g.id), actionTitle: String(localized: "Inspect")))
             perf -= avg > 200 ? 15 : 8
         }
         if snap.cpuTotal > 90 { perf -= 10 }
         let mem = snap.memory
         if mem.pressureLevel >= 4 {
             let top = groups.max { $0.memory < $1.memory }
-            list.append(Insight(id: "mem-critical", area: .performance, severity: .critical, title: "Bellek baskısı kritik",
-                                detail: "Mac belleği yetmiyor ve diske takas yapıyor; her şey yavaşlar." + (top.map { " En çok bellek kullanan: \($0.name) (\(Fmt.memory($0.memory)))." } ?? ""),
-                                symbol: "memorychip", action: top.map { .processGroup($0.id) }, actionTitle: "Göster"))
+            list.append(Insight(id: "mem-critical", area: .performance, severity: .critical, title: String(localized: "Memory pressure is critical"),
+                                detail: String(localized: "Your Mac is out of memory and swapping to disk; everything slows down.") + (top.map { String(localized: " Using the most memory: \($0.name) (\(Fmt.memory($0.memory))).") } ?? ""),
+                                symbol: "memorychip", action: top.map { .processGroup($0.id) }, actionTitle: String(localized: "Show")))
             perf -= 35
         } else if mem.pressureLevel >= 2 {
             let top = groups.max { $0.memory < $1.memory }
-            list.append(Insight(id: "mem-warn", area: .performance, severity: .warning, title: "Bellek baskısı yükseldi",
-                                detail: "Uygulamalar belleği zorluyor." + (top.map { " En büyük tüketici: \($0.name) (\(Fmt.memory($0.memory)))." } ?? ""),
-                                symbol: "memorychip", action: top.map { .processGroup($0.id) }, actionTitle: "Göster"))
+            list.append(Insight(id: "mem-warn", area: .performance, severity: .warning, title: String(localized: "Memory pressure rose"),
+                                detail: String(localized: "Apps are straining memory.") + (top.map { String(localized: " Biggest consumer: \($0.name) (\(Fmt.memory($0.memory))).") } ?? ""),
+                                symbol: "memorychip", action: top.map { .processGroup($0.id) }, actionTitle: String(localized: "Show")))
             perf -= 15
         }
         if mem.swapUsed > 4_000_000_000 {
-            list.append(Insight(id: "swap", area: .performance, severity: .notice, title: "Takas alanı büyük: \(Fmt.memory(mem.swapUsed))",
-                                detail: "Bellek yetmediğinde diske yazılan veri. Uzun süre açık kalan ağır uygulamaları kapatmak hızlandırır.", symbol: "arrow.left.arrow.right"))
+            list.append(Insight(id: "swap", area: .performance, severity: .notice, title: String(localized: "Large swap: \(Fmt.memory(mem.swapUsed))"),
+                                detail: String(localized: "Data written to disk when memory runs out. Quitting heavy apps that have been open a long time speeds things up."), symbol: "arrow.left.arrow.right"))
             perf -= 5
         }
         if snap.thermal == .serious || snap.thermal == .critical {
-            list.append(Insight(id: "thermal", area: .performance, severity: .warning, title: "Mac ısındı, işlemci yavaşlatılıyor",
-                                detail: "Sıcaklık nedeniyle performans düşürülüyor. Yoğun uygulamaları kontrol edin.", symbol: "thermometer.high"))
+            list.append(Insight(id: "thermal", area: .performance, severity: .warning, title: String(localized: "Your Mac is hot, the CPU is being slowed down"),
+                                detail: String(localized: "Performance is being reduced because of heat. Check the busy apps."), symbol: "thermometer.high"))
             perf -= 20
         }
         for g in groups where powerTracker.count(g.id) >= 6 && powerTracker.average(g.id) > 4000 {
-            list.append(Insight(id: "power-\(g.id)", area: .performance, severity: .notice, title: "\(g.name) çok enerji tüketiyor",
-                                detail: "Ortalama yaklaşık \(String(format: "%.1f", powerTracker.average(g.id) / 1000)) W. Pil ömrünü kısaltır ve fanı çalıştırabilir.",
-                                symbol: "bolt.fill", action: .processGroup(g.id), actionTitle: "İncele"))
+            list.append(Insight(id: "power-\(g.id)", area: .performance, severity: .notice, title: String(localized: "\(g.name) uses a lot of energy"),
+                                detail: String(localized: "About \(String(format: "%.1f", powerTracker.average(g.id) / 1000)) W on average. It shortens battery life and may spin up the fan."),
+                                symbol: "bolt.fill", action: .processGroup(g.id), actionTitle: String(localized: "Inspect")))
         }
 
         // Network.
         // Internet only: an iPhone camera or AirDrop transfer on the local network does not use the connection.
         let total = network.snapshot.appsInRate + network.snapshot.appsOutRate
         if total > 1_500_000, let top = network.apps.filter({ !$0.isVPNCarrier }).max(by: { $0.internetRate < $1.internetRate }), top.internetRate / total > 0.7 {
-            list.append(Insight(id: "nethog-\(top.id)", area: .network, severity: .notice, title: "\(top.name) bağlantınızın %\(Int(min(100, top.internetRate / total * 100)))'ini kullanıyor",
-                                detail: "Şu anda \(Fmt.rate(top.internetInRate)) indiriyor, \(Fmt.rate(top.internetOutRate)) yüklüyor." + (top.categories.first(where: { $0.category != .local }).map { " En çok: \($0.category.title)." } ?? ""),
-                                symbol: "speedometer", action: .networkApp(top.id), actionTitle: "Ayrıntılar"))
+            list.append(Insight(id: "nethog-\(top.id)", area: .network, severity: .notice, title: String(localized: "\(top.name) uses \(Int(min(100, top.internetRate / total * 100)))% of your connection"),
+                                detail: String(localized: "Downloading \(Fmt.rate(top.internetInRate)), uploading \(Fmt.rate(top.internetOutRate)) right now.") + (top.categories.first(where: { $0.category != .local }).map { String(localized: " Mostly: \($0.category.title).") } ?? ""),
+                                symbol: "speedometer", action: .networkApp(top.id), actionTitle: String(localized: "Details")))
         }
         let uploaders = network.apps.filter { $0.internetOutRate > 1_000_000 && !$0.isVPNCarrier }
         for a in uploaders.prefix(2) {
-            list.append(Insight(id: "upload-\(a.id)", area: .network, severity: .notice, title: "\(a.name) yoğun veri yüklüyor",
-                                detail: "\(Fmt.rate(a.internetOutRate)) yükleme. Yedekleme/eşitleme olabilir; tanımıyorsanız inceleyin.",
-                                symbol: "arrow.up.circle", action: .networkApp(a.id), actionTitle: "Nereye?"))
+            list.append(Insight(id: "upload-\(a.id)", area: .network, severity: .notice, title: String(localized: "\(a.name) is uploading a lot of data"),
+                                detail: String(localized: "Uploading \(Fmt.rate(a.internetOutRate)). Could be a backup/sync; inspect it if you don't recognize it."),
+                                symbol: "arrow.up.circle", action: .networkApp(a.id), actionTitle: String(localized: "Where?")))
         }
         if network.vpn.active {
             let bypassAll = network.apps.filter { $0.bypassFlows > 0 && !$0.isVPNCarrier }
             let bypass = bypassAll.filter { !$0.isApple }
             if bypass.isEmpty, let first = bypassAll.first {
-                list.append(Insight(id: "vpn-bypass-system", area: .network, severity: .info, title: "macOS servisleri VPN dışından bağlandı",
-                                    detail: bypassAll.prefix(3).map(\.name).joined(separator: ", ") + " kısa süreliğine doğrudan bağlandı. macOS kendi servisleri için bunu zaman zaman yapar (ör. Wi‑Fi'nin DNS sunucusu); uygulamalarınızın trafiği şu an VPN'den geçiyor.",
-                                    symbol: "lock.open", action: .networkApp(first.id), actionTitle: "Göster"))
+                list.append(Insight(id: "vpn-bypass-system", area: .network, severity: .info, title: String(localized: "macOS services connected outside the VPN"),
+                                    detail: bypassAll.prefix(3).map(\.name).joined(separator: ", ") + String(localized: " connected directly for a moment. macOS does this now and then for its own services (e.g. the Wi‑Fi's DNS server); your apps' traffic is going through the VPN right now."),
+                                    symbol: "lock.open", action: .networkApp(first.id), actionTitle: String(localized: "Show")))
             }
             if !bypass.isEmpty {
-                list.append(Insight(id: "vpn-bypass", area: .network, severity: .warning, title: "Bazı bağlantılar VPN dışından gidiyor",
-                                    detail: bypass.prefix(4).map(\.name).joined(separator: ", ") + " VPN tüneli yerine doğrudan internete bağlanıyor. Gerçek IP adresiniz görünebilir.",
-                                    symbol: "lock.open.trianglebadge.exclamationmark", action: .networkApp(bypass[0].id), actionTitle: "Göster"))
+                list.append(Insight(id: "vpn-bypass", area: .network, severity: .warning, title: String(localized: "Some connections go outside the VPN"),
+                                    detail: bypass.prefix(4).map(\.name).joined(separator: ", ") + String(localized: " connects directly to the internet instead of through the VPN tunnel. Your real IP address may be visible."),
+                                    symbol: "lock.open.trianglebadge.exclamationmark", action: .networkApp(bypass[0].id), actionTitle: String(localized: "Show")))
                 net -= 15
                 if Date().timeIntervalSince(bypassLogged) > 600, rules.alertRules.contains(where: { $0.kind == .vpnBypass && $0.enabled }) {
                     bypassLogged = Date()
-                    log(.network, "VPN atlayan bağlantılar tespit edildi", detail: bypass.map(\.name).joined(separator: ", "), severity: 2)
-                    notify("vpn-bypass", "VPN dışından giden trafik", "\(bypass.map(\.name).joined(separator: ", ")) VPN'i atlıyor.")
+                    log(.network, String(localized: "Connections bypassing the VPN detected"), detail: bypass.map(\.name).joined(separator: ", "), severity: 2)
+                    notify("vpn-bypass", String(localized: "Traffic going outside the VPN"), String(localized: "\(bypass.map(\.name).joined(separator: ", ")) bypasses the VPN."))
                 }
             }
         }
         if let w = network.wifi, w.ssid != nil, w.rssi < -75 {
-            list.append(Insight(id: "wifi-weak", area: .network, severity: .notice, title: "Wi‑Fi sinyali zayıf (\(w.rssi) dBm)",
-                                detail: "Modeme yaklaşmak veya 5 GHz ağa geçmek hızı ve gecikmeyi iyileştirir.", symbol: "wifi.exclamationmark", action: .diagnostics, actionTitle: "Tanıla"))
+            list.append(Insight(id: "wifi-weak", area: .network, severity: .notice, title: String(localized: "Weak Wi‑Fi signal (\(w.rssi) dBm)"),
+                                detail: String(localized: "Moving closer to the router or switching to a 5 GHz network improves speed and latency."), symbol: "wifi.exclamationmark", action: .diagnostics, actionTitle: String(localized: "Diagnose")))
             net -= 10
         }
         if !network.proxies.isEmpty {
-            list.append(Insight(id: "proxy", area: .network, severity: .notice, title: "Sistem proxy'si etkin",
-                                detail: "Trafiğiniz bir aracı sunucudan geçiyor: " + network.proxies.map { "\($0.key) → \($0.value)" }.joined(separator: ", ") + ". Siz kurmadıysanız inceleyin.",
-                                symbol: "arrow.triangle.branch", action: .security("network"), actionTitle: "İncele"))
+            list.append(Insight(id: "proxy", area: .network, severity: .notice, title: String(localized: "System proxy is on"),
+                                detail: String(localized: "Your traffic goes through an intermediary server: ") + network.proxies.map { "\($0.key) → \($0.value)" }.joined(separator: ", ") + String(localized: ". Inspect it if you didn't set it up."),
+                                symbol: "arrow.triangle.branch", action: .security("network"), actionTitle: String(localized: "Inspect")))
             net -= 10
         }
 
@@ -636,86 +636,86 @@ final class AppModel {
         if let root = storage.rootVolume, root.total > 0 {
             let freeRatio = Double(root.available) / Double(root.total)
             if freeRatio < 0.05 {
-                list.append(Insight(id: "disk-critical", area: .storage, severity: .critical, title: "Disk neredeyse dolu: \(Fmt.bytes(root.available)) boş",
-                                    detail: "macOS'in sağlıklı çalışması için en az %10 boş alan gerekir. Akıllı Temizlik güvenle silinebilecekleri gösterir.",
-                                    symbol: "internaldrive.fill", action: .cleanup, actionTitle: "Temizle"))
+                list.append(Insight(id: "disk-critical", area: .storage, severity: .critical, title: String(localized: "Disk almost full: \(Fmt.bytes(root.available)) free"),
+                                    detail: String(localized: "macOS needs at least 10% free space to run well. Smart Cleanup shows what can safely be deleted."),
+                                    symbol: "internaldrive.fill", action: .cleanup, actionTitle: String(localized: "Clean Up")))
                 stor -= 50
             } else if freeRatio < 0.12 {
-                list.append(Insight(id: "disk-low", area: .storage, severity: .warning, title: "Boş disk alanı azalıyor: \(Fmt.bytes(root.available))",
-                                    detail: "Toplam alanın %\(Int(freeRatio * 100))'i boş.", symbol: "internaldrive", action: .cleanup, actionTitle: "Temizle"))
+                list.append(Insight(id: "disk-low", area: .storage, severity: .warning, title: String(localized: "Free disk space is running low: \(Fmt.bytes(root.available))"),
+                                    detail: String(localized: "\(Int(freeRatio * 100))% of the total space is free."), symbol: "internaldrive", action: .cleanup, actionTitle: String(localized: "Clean Up")))
                 stor -= 25
             }
             for r in rules.alertRules where r.kind == .diskFree && r.enabled && Double(root.available) < r.threshold * 1e9 {
-                notify("rule-\(r.id)", "Boş disk alanı azaldı", "Başlangıç diskinde \(Fmt.bytes(root.available)) boş alan kaldı.")
+                notify("rule-\(r.id)", String(localized: "Free disk space is low"), String(localized: "\(Fmt.bytes(root.available)) of free space left on the startup disk."))
             }
         }
         if storage.safeCleanupTotal > 3_000_000_000 {
-            list.append(Insight(id: "cleanup", area: .storage, severity: .notice, title: "\(Fmt.bytes(storage.safeCleanupTotal)) güvenle temizlenebilir",
-                                detail: "Önbellekler, günlükler ve geliştirici artıkları kendiliğinden yeniden oluşur.", symbol: "sparkles", action: .cleanup, actionTitle: "Göster"))
+            list.append(Insight(id: "cleanup", area: .storage, severity: .notice, title: String(localized: "\(Fmt.bytes(storage.safeCleanupTotal)) can be cleaned up safely"),
+                                detail: String(localized: "Caches, logs and developer leftovers recreate themselves."), symbol: "sparkles", action: .cleanup, actionTitle: String(localized: "Show")))
             stor -= 5
         }
 
         // Security.
         for c in security.posture where c.status == .bad {
-            list.append(Insight(id: "posture-\(c.id)", area: .security, severity: .critical, title: "\(c.title) kapalı", detail: c.detail, symbol: "xmark.shield.fill", action: .security("overview"), actionTitle: "Düzelt"))
+            list.append(Insight(id: "posture-\(c.id)", area: .security, severity: .critical, title: String(localized: "\(c.title) is off"), detail: c.detail, symbol: "xmark.shield.fill", action: .security("overview"), actionTitle: String(localized: "Fix")))
         }
         let risky = security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }
         if !risky.isEmpty {
-            list.append(Insight(id: "launch-risky", area: .security, severity: .warning, title: "\(risky.count) şüpheli başlangıç öğesi",
-                                detail: risky.prefix(3).map(\.displayName).joined(separator: ", ") + " bilgisayar açılışında çalışıyor ve risk işaretleri taşıyor.",
-                                symbol: "exclamationmark.shield.fill", action: .security("startup"), actionTitle: "İncele"))
+            list.append(Insight(id: "launch-risky", area: .security, severity: .warning, title: String(localized: "\(risky.count) suspicious startup items"),
+                                detail: risky.prefix(3).map(\.displayName).joined(separator: ", ") + String(localized: " runs at startup and carries risk signs."),
+                                symbol: "exclamationmark.shield.fill", action: .security("startup"), actionTitle: String(localized: "Inspect")))
         }
         let badProcs = security.suspiciousProcesses.filter { $0.level >= 2 }
         if !badProcs.isEmpty {
-            list.append(Insight(id: "procs-bad", area: .security, severity: .warning, title: "\(badProcs.count) şüpheli süreç çalışıyor",
-                                detail: badProcs.prefix(3).map(\.name).joined(separator: ", "), symbol: "ladybug.fill", action: .security("processes"), actionTitle: "İncele"))
+            list.append(Insight(id: "procs-bad", area: .security, severity: .warning, title: String(localized: "\(badProcs.count) suspicious processes running"),
+                                detail: badProcs.prefix(3).map(\.name).joined(separator: ", "), symbol: "ladybug.fill", action: .security("processes"), actionTitle: String(localized: "Inspect")))
         }
 
         // Devices.
         for d in devices.bluetooth where d.connected {
             if let low = d.lowestBattery, low <= 15 {
-                list.append(Insight(id: "bt-\(d.address)", area: .devices, severity: .notice, title: "\(d.name) pili azaldı (%\(low))", detail: "Şarj etmeyi unutmayın.", symbol: "battery.25", action: .devices, actionTitle: "Cihazlar"))
+                list.append(Insight(id: "bt-\(d.address)", area: .devices, severity: .notice, title: String(localized: "\(d.name) battery is low (\(low)%)"), detail: String(localized: "Remember to charge it."), symbol: "battery.25", action: .devices, actionTitle: String(localized: "Devices")))
             }
         }
         if devices.cameraInUse {
-            list.append(Insight(id: "camera", area: .devices, severity: .info, title: "Kamera şu anda açık", detail: "Bir uygulama kamerayı kullanıyor.", symbol: "video.fill", action: .devices, actionTitle: "Göster"))
+            list.append(Insight(id: "camera", area: .devices, severity: .info, title: String(localized: "The camera is on"), detail: String(localized: "An app is using the camera."), symbol: "video.fill", action: .devices, actionTitle: String(localized: "Show")))
         }
         if !devices.micClients.isEmpty {
-            list.append(Insight(id: "mic", area: .devices, severity: .info, title: "Mikrofon kullanımda", detail: devices.micClients.map(\.name).joined(separator: ", ") + " mikrofonu dinliyor.", symbol: "mic.fill", action: .devices, actionTitle: "Göster"))
+            list.append(Insight(id: "mic", area: .devices, severity: .info, title: String(localized: "Microphone in use"), detail: devices.micClients.map(\.name).joined(separator: ", ") + String(localized: " is listening to the microphone."), symbol: "mic.fill", action: .devices, actionTitle: String(localized: "Show")))
         }
         for n in devices.nearby where n.isTrackerLike && Date().timeIntervalSince(n.firstSeen) > 900 {
-            list.append(Insight(id: "tracker-\(n.id)", area: .devices, severity: .warning, title: "Yakınınızda uzun süredir bir takip cihazı var",
-                                detail: "\(n.appleType ?? n.company ?? "Bilinmeyen") \(Int(Date().timeIntervalSince(n.firstSeen) / 60)) dakikadır algılanıyor. Size ait değilse eşyalarınızı kontrol edin.",
+            list.append(Insight(id: "tracker-\(n.id)", area: .devices, severity: .warning, title: String(localized: "A tracker has been near you for a long time"),
+                                detail: String(localized: "\(n.appleType ?? n.company ?? String(localized: "Unknown")) detected for \(Int(Date().timeIntervalSince(n.firstSeen) / 60)) minutes. If it isn't yours, check your belongings."),
                                 symbol: "location.viewfinder", action: .devices, actionTitle: "Radar"))
         }
 
         // Setup.
         if helper.status == .notInstalled {
-            list.append(Insight(id: "helper", area: .system, severity: .notice, title: "Tam kontrol için yardımcı servisi kurun",
-                                detail: "İnternet engelleme/hız sınırı, root süreçler, paket izleme ve sistem öğeleri için gerekir. Kurulumda Mac şifreniz bir kez istenir.",
-                                symbol: "key.fill", action: .installHelper, actionTitle: "Kur"))
+            list.append(Insight(id: "helper", area: .system, severity: .notice, title: String(localized: "Install the helper service for full control"),
+                                detail: String(localized: "Needed for internet blocking/speed limits, root processes, packet watching and system items. Your Mac password is asked once during installation."),
+                                symbol: "key.fill", action: .installHelper, actionTitle: String(localized: "Install")))
         } else if helper.status == .outdated {
-            list.append(Insight(id: "helper-old", area: .system, severity: .notice, title: "Yardımcı servis güncellenmeli", detail: "Yeni özellikler ve güvenlik düzeltmeleri için yardımcı servisi güncelleyin; Mac şifreniz bir kez sorulur.", symbol: "arrow.triangle.2.circlepath", action: .installHelper, actionTitle: "Güncelle"))
+            list.append(Insight(id: "helper-old", area: .system, severity: .notice, title: String(localized: "The helper service needs an update"), detail: String(localized: "Update the helper service for new features and security fixes; your Mac password is asked once."), symbol: "arrow.triangle.2.circlepath", action: .installHelper, actionTitle: String(localized: "Update")))
         }
         switch dpi.state {
         case .running where dpi.status.safeMode:
-            list.append(Insight(id: "dpi-safe", area: .network, severity: .warning, title: "DPI Bypass güvenli modda durdu",
-                                detail: dpi.status.safeReason ?? "Bir sorun algılandığı için trafik doğrudan gidiyor.", symbol: "exclamationmark.shield.fill",
-                                action: .dpi, actionTitle: "Göster"))
+            list.append(Insight(id: "dpi-safe", area: .network, severity: .warning, title: String(localized: "DPI Bypass stopped in safe mode"),
+                                detail: dpi.status.safeReason ?? String(localized: "A problem was detected, so traffic goes directly."), symbol: "exclamationmark.shield.fill",
+                                action: .dpi, actionTitle: String(localized: "Show")))
         case .failed:
-            list.append(Insight(id: "dpi-down", area: .network, severity: .warning, title: "DPI Bypass servisi yanıt vermiyor",
-                                detail: "Servis kurulu ama ulaşılamıyor. İnternetiniz normal çalışıyor; yeniden kurmak sorunu giderir.", symbol: "globe.europe.africa",
-                                action: .dpi, actionTitle: "Göster"))
+            list.append(Insight(id: "dpi-down", area: .network, severity: .warning, title: String(localized: "The DPI Bypass service is not responding"),
+                                detail: String(localized: "The service is installed but can't be reached. Your internet works normally; reinstalling fixes it."), symbol: "globe.europe.africa",
+                                action: .dpi, actionTitle: String(localized: "Show")))
         case .outdated:
-            list.append(Insight(id: "dpi-old", area: .system, severity: .notice, title: "DPI Bypass servisi güncellenmeli",
-                                detail: "Kurulu servis bu Watchtower sürümüyle tam uyumlu değil; Mac şifreniz bir kez sorulur.", symbol: "arrow.triangle.2.circlepath",
-                                action: .dpi, actionTitle: "Göster"))
+            list.append(Insight(id: "dpi-old", area: .system, severity: .notice, title: String(localized: "The DPI Bypass service needs an update"),
+                                detail: String(localized: "The installed service is not fully compatible with this Watchtower version; your Mac password is asked once."), symbol: "arrow.triangle.2.circlepath",
+                                action: .dpi, actionTitle: String(localized: "Show")))
         default:
             break
         }
         if permissions.fullDiskAccess == .denied {
-            list.append(Insight(id: "fda", area: .system, severity: .notice, title: "Tam Disk Erişimi verilmemiş",
-                                detail: "Depolama analizi, gizlilik izinleri ve bazı güvenlik denetimleri eksik kalır.", symbol: "lock.open", action: .permissions, actionTitle: "İzin ver"))
+            list.append(Insight(id: "fda", area: .system, severity: .notice, title: String(localized: "Full Disk Access not granted"),
+                                detail: String(localized: "Storage analysis, privacy permissions and some security checks stay incomplete."), symbol: "lock.open", action: .permissions, actionTitle: String(localized: "Grant Access")))
         }
 
         // User-defined alert rules.
@@ -738,7 +738,7 @@ final class AppModel {
         h.security = security.posture.isEmpty ? 100 : security.score
         h.overall = Int((Double(h.performance) * 0.3 + Double(h.network) * 0.2 + Double(h.storage) * 0.2 + Double(h.security) * 0.3).rounded())
         let worst = list.first { $0.severity >= .warning }
-        h.summary = worst.map { "Dikkat — \($0.title)" } ?? (list.isEmpty ? "Her şey yolunda; Mac'iniz sağlıklı çalışıyor." : "Genel durum iyi; birkaç öneri var.")
+        h.summary = worst.map { String(localized: "Attention — \($0.title)") } ?? (list.isEmpty ? String(localized: "All good; your Mac is running healthy.") : String(localized: "Overall in good shape; a few suggestions."))
         h.ready = (storage.rootVolume != nil && !security.posture.isEmpty) || Date().timeIntervalSince(launchedAt) > 20
         if health != h { health = h }
     }
@@ -749,17 +749,17 @@ final class AppModel {
             case .appDataPerDay:
                 let apps = r.appKey.map { k in network.apps.filter { $0.id == k } } ?? network.apps
                 for a in apps where Double(a.todayTotal) > r.threshold * 1_000_000 {
-                    notify("rule-\(r.id)-\(a.id)-\(UsageStore.dayString(Date()))", "\(a.name) veri sınırını aştı", "\(a.name) bugün \(Fmt.bytes(a.todayTotal)) veri kullandı.", cooldown: 86400)
+                    notify("rule-\(r.id)-\(a.id)-\(UsageStore.dayString(Date()))", String(localized: "\(a.name) went over its data limit"), String(localized: "\(a.name) used \(Fmt.bytes(a.todayTotal)) of data today."), cooldown: 86400)
                 }
             case .appCPU:
                 let gs = r.appKey.map { k in processes.groups.filter { $0.id == k } } ?? processes.groups
                 for g in gs where cpuTracker.count(g.id) >= 12 && cpuTracker.average(g.id) > r.threshold {
-                    notify("rule-\(r.id)-\(g.id)", "\(g.name) yoğun işlemci kullanıyor", "Son bir dakikadır ortalama %\(Int(cpuTracker.average(g.id))).")
+                    notify("rule-\(r.id)-\(g.id)", String(localized: "\(g.name) is using a lot of CPU"), String(localized: "Averaged \(Int(cpuTracker.average(g.id)))% over the last minute."))
                 }
             case .appMemory:
                 let gs = r.appKey.map { k in processes.groups.filter { $0.id == k } } ?? processes.groups
                 for g in gs where Double(g.memory) > r.threshold * 1_000_000 {
-                    notify("rule-\(r.id)-\(g.id)", "\(g.name) çok bellek kullanıyor", "\(Fmt.memory(g.memory)) bellek kullanımında.")
+                    notify("rule-\(r.id)-\(g.id)", String(localized: "\(g.name) is using a lot of memory"), String(localized: "\(Fmt.memory(g.memory)) of memory in use."))
                 }
             default: break
             }

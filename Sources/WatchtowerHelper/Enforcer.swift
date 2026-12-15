@@ -346,7 +346,7 @@ final class Enforcer: @unchecked Sendable {
         let r = run("/sbin/pfctl", ["-a", WT.pfAnchor, "-f", "-"], input: text.isEmpty ? "# empty\n" : text, timeout: 15)
         guard r.status == 0 else {
             let msg = Self.pfMessages(r.err)
-            pfError = "Güvenlik duvarı kuralları yüklenemedi: \(msg)"
+            pfError = "Firewall rules could not be loaded: \(msg)"
             Log.write("pfctl load failed (\(r.status)): \(msg)")
             return false
         }
@@ -372,7 +372,7 @@ final class Enforcer: @unchecked Sendable {
             try? token.write(toFile: tokenFile, atomically: true, encoding: .utf8)
             Log.write("pf enabled (reference \(token))")
         } else {
-            pfError = "Güvenlik duvarı (pf) etkinleştirilemedi: \(Self.pfMessages(r.err))"
+            pfError = "The firewall (pf) could not be enabled: \(Self.pfMessages(r.err))"
             Log.write("pfctl -E failed: \(r.err.trimmed)")
         }
     }
@@ -402,7 +402,7 @@ final class Enforcer: @unchecked Sendable {
         if pipeKbps[n] == kbps { return true }
         let r = run("/usr/sbin/dnctl", ["pipe", "\(n)", "config", "bw", "\(kbps)Kbit/s"], timeout: 10)
         guard r.status == 0 else {
-            pfError = "Hız sınırı uygulanamadı: \(r.err.trimmed)"
+            pfError = "The speed limit could not be applied: \(r.err.trimmed)"
             Log.write("dnctl pipe \(n) failed: \(r.err.trimmed)")
             return false
         }
@@ -457,7 +457,7 @@ final class Enforcer: @unchecked Sendable {
             flushDNSCache()
         } catch {
             try? FileManager.default.removeItem(atPath: tmp)
-            hostsError = "Alan adı engeli yazılamadı: \(error)"
+            hostsError = "The domain block could not be written: \(error)"
             Log.write("hosts write failed: \(error)")
         }
     }

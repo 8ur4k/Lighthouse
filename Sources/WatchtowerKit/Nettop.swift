@@ -203,7 +203,7 @@ public final class NettopRunner: @unchecked Sendable {
             try p.run()
             process = p
         } catch {
-            onError?("nettop başlatılamadı: \(error.localizedDescription)")
+            onError?("nettop could not be started: \(error.localizedDescription)")
         }
     }
 

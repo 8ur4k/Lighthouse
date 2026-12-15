@@ -3,7 +3,7 @@ import AppKit
 import DiskArbitration
 import WatchtowerKit
 
-/// "Bu uygulama Mac'ime ne yaptı?" — records what an installation (and the app's first launch) adds, changes and
+/// "What did this app do to my Mac?" — records what an installation (and the app's first launch) adds, changes and
 /// removes, and keeps a report for each one.
 ///
 /// Cost: watching for installs is free (workspace notifications for mounted disk images, the Installer and app
@@ -79,7 +79,7 @@ final class InstallDetective {
     }
 
     func prepareForExit() {
-        if live != nil { finish(reason: "Watchtower kapanırken kayıt durduruldu") }
+        if live != nil { finish(reason: String(localized: "Recording stopped while Watchtower was quitting")) }
         if dirty, let r = live { save(r) }
     }
 
@@ -166,7 +166,7 @@ final class InstallDetective {
     private func appLaunched(bundleID: String?, path: String?, name: String?) {
         if bundleID == "com.apple.installer" {
             guard autoDetect, live == nil else { return }
-            startRecording(trigger: .package, title: "Paket kurulumu", detail: nil, auto: true) {
+            startRecording(trigger: .package, title: String(localized: "Package installation"), detail: nil, auto: true) {
                 NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.installer").contains { !$0.isTerminated }
             }
             return
@@ -175,7 +175,7 @@ final class InstallDetective {
         if var r = live, let path, r.subjects.contains(where: { $0.path == path }), !r.firstLaunchRecorded {
             let now = Date()
             if !r.phases.isEmpty { r.phases[r.phases.count - 1].end = now }
-            r.phases.append(InstallPhase(title: "İlk açılış: \(name ?? "uygulama")", start: now))
+            r.phases.append(InstallPhase(title: String(localized: "First launch: \(name ?? String(localized: "app"))"), start: now))
             r.firstLaunchRecorded = true
             live = r
             minDuration = 30
@@ -190,7 +190,7 @@ final class InstallDetective {
         var r = reports[idx]
         r.firstLaunchRecorded = true
         reports[idx] = r
-        resume(r, title: "İlk açılış: \(name ?? "uygulama")", pid: nil)
+        resume(r, title: String(localized: "First launch: \(name ?? String(localized: "app"))"), pid: nil)
     }
 
     // MARK: Recording
@@ -200,12 +200,12 @@ final class InstallDetective {
     func startRecording(trigger: InstallTrigger, title: String, detail: String?, auto: Bool, alive: (() -> Bool)? = nil) {
         guard live == nil else { return }
         var r = InstallReport(title: title, trigger: trigger, triggerDetail: detail, started: Date())
-        r.phases = [InstallPhase(title: trigger == .firstLaunch ? "İlk açılış" : "Kurulum", start: r.started)]
+        r.phases = [InstallPhase(title: trigger == .firstLaunch ? String(localized: "First launch") : String(localized: "Installation"), start: r.started)]
         r.fileWatchMissing = !app.helper.isConnected
         beginSession(r, auto: auto, alive: alive)
-        app.log(.security, "Kurulum dedektifi kayda başladı", detail: "\(trigger.title): \(title)", severity: 0)
+        app.log(.security, String(localized: "Install Detective started recording"), detail: "\(trigger.title): \(title)", severity: 0)
         if auto {
-            Notifier.shared.send(id: "install-\(r.id)", title: "Kurulum izleniyor", body: "\(title) — Watchtower kurulumun Mac'e neler eklediğini kaydediyor.", cooldown: 0)
+            Notifier.shared.send(id: "install-\(r.id)", title: String(localized: "Watching an installation"), body: String(localized: "\(title) — Watchtower is recording what the installation adds to your Mac."), cooldown: 0)
         }
     }
 
@@ -239,7 +239,7 @@ final class InstallDetective {
         minDuration = 30
         maxDuration = 600
         for s in r.subjects { addSubjectNames(s.path) }
-        lastMessage = "\(title) izleniyor"
+        lastMessage = String(localized: "Watching \(title)")
     }
 
     private func beginSession(_ r: InstallReport, auto: Bool, alive: (() -> Bool)?) {
@@ -313,18 +313,18 @@ final class InstallDetective {
             // An automatic recording in which nothing worth reporting happened leaves no report.
             if report.meaningfulItems.isEmpty && report.loginItems.isEmpty && report.shellChanges.isEmpty && !wasResumed
                 && report.trigger != .manual && report.trigger != .openedFile {
-                self.lastMessage = "\(report.title): kalıcı bir değişiklik olmadı, rapor tutulmadı."
+                self.lastMessage = String(localized: "\(report.title): nothing lasting changed, no report kept.")
                 return
             }
             if let i = self.reports.firstIndex(where: { $0.id == report.id }) { self.reports[i] = report } else { self.reports.insert(report, at: 0) }
             self.save(report)
             self.lastMessage = reason
             let risky = report.riskyItems.count + report.loginItems.count
-            self.app.log(.security, "Kurulum raporu hazır: \(report.title)",
-                         detail: "\(report.created.count) öğe eklendi\(risky > 0 ? ", \(risky) dikkat gerektiren değişiklik" : "")", severity: risky > 0 ? 1 : 0)
+            self.app.log(.security, String(localized: "Install report ready: \(report.title)"),
+                         detail: String(localized: "\(report.created.count) items added\(risky > 0 ? String(localized: ", \(risky) changes need attention") : "")"), severity: risky > 0 ? 1 : 0)
             if report.trigger != .manual {
-                Notifier.shared.send(id: "install-done-\(report.id)", title: "Kurulum raporu hazır",
-                                     body: "\(report.title): \(report.created.count) öğe eklendi" + (risky > 0 ? ", \(risky) tanesi açılışta çalışıyor ya da sistemi değiştiriyor." : "."),
+                Notifier.shared.send(id: "install-done-\(report.id)", title: String(localized: "Install report ready"),
+                                     body: String(localized: "\(report.title): \(report.created.count) items added") + (risky > 0 ? String(localized: ", \(risky) of them run at startup or change the system.") : "."),
                                      cooldown: 0)
             }
         }
@@ -393,7 +393,7 @@ final class InstallDetective {
         let alive = sessionAlive?() ?? false
         let quietLimit: TimeInterval = alive ? 180 : 25
         if quietFor > quietLimit || elapsed > maxDuration {
-            finish(reason: alive ? "Bir süredir değişiklik olmadığı için kayıt bitirildi." : "Kurulum bitti; rapor hazır.")
+            finish(reason: alive ? String(localized: "Recording finished because nothing changed for a while.") : String(localized: "Installation finished; the report is ready."))
         }
     }
 
@@ -611,7 +611,7 @@ final class InstallDetective {
             let sig = SignatureCache.shared.lookupSync(p)
             r.subjects[i].signer = sig.label + (sig.authority.map { " · \($0)" } ?? "")
         }
-        if r.title == "Paket kurulumu" || r.title.isEmpty, let s = r.subjects.first { r.title = s.name }
+        if r.title == String(localized: "Package installation") || r.title.isEmpty, let s = r.subjects.first { r.title = s.name }
 
         // 4. Package receipts: exact file lists from the system.
         for it in r.items where it.category == .receipt && it.status == .created {
@@ -625,12 +625,12 @@ final class InstallDetective {
             }
             let files = run("/usr/sbin/pkgutil", ["--only-files", "--files", id]).split(separator: "\n").count
             r.receipts.append(InstallReceipt(id: id, version: version, location: location, files: files))
-            if r.title == "Paket kurulumu" { r.title = id }
+            if r.title == String(localized: "Package installation") { r.title = id }
         }
         for i in r.items.indices where r.items[i].category == .receipt {
             let id = (r.items[i].path as NSString).lastPathComponent
             if let rc = r.receipts.first(where: { $0.id == id }) {
-                r.items[i].detail = "Paket \(rc.id)" + (rc.version.map { " · sürüm \($0)" } ?? "") + " · \(rc.files) dosya"
+                r.items[i].detail = String(localized: "Package \(rc.id)") + (rc.version.map { String(localized: " · version \($0)") } ?? "") + String(localized: " · \(rc.files) files")
             }
         }
 
@@ -674,12 +674,12 @@ final class InstallDetective {
               let pl = try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any] else { return nil }
         var parts: [String] = []
         let prog = (pl["Program"] as? String) ?? (pl["ProgramArguments"] as? [String])?.first ?? (pl["BundleProgram"] as? String)
-        if let prog { parts.append("Çalıştırır: \(InstallPaths.display(prog))") }
-        if (pl["RunAtLoad"] as? Bool) == true { parts.append("açılışta başlar") }
-        if pl["KeepAlive"] != nil, (pl["KeepAlive"] as? Bool) != false { parts.append("kapanırsa yeniden başlar") }
-        if let i = pl["StartInterval"] as? Int { parts.append("her \(i) sn'de bir") }
-        if pl["StartCalendarInterval"] != nil { parts.append("zamanlanmış") }
-        if pl["WatchPaths"] != nil { parts.append("dosya değişince") }
+        if let prog { parts.append(String(localized: "Runs: \(InstallPaths.display(prog))")) }
+        if (pl["RunAtLoad"] as? Bool) == true { parts.append(String(localized: "starts at startup")) }
+        if pl["KeepAlive"] != nil, (pl["KeepAlive"] as? Bool) != false { parts.append(String(localized: "restarts if it quits")) }
+        if let i = pl["StartInterval"] as? Int { parts.append(String(localized: "every \(i) s")) }
+        if pl["StartCalendarInterval"] != nil { parts.append(String(localized: "scheduled")) }
+        if pl["WatchPaths"] != nil { parts.append(String(localized: "when a file changes")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -750,10 +750,10 @@ final class InstallDetective {
                 let deleted = Set((res["deleted"]?.arrayValue ?? []).compactMap(\.stringValue))
                 let errs = res["errors"]?.objectValue ?? [:]
                 for p in needRoot {
-                    if deleted.contains(p) { result.removed.append(p) } else { result.failed.append((p, errs[p]?.stringValue ?? "Silinemedi")) }
+                    if deleted.contains(p) { result.removed.append(p) } else { result.failed.append((p, errs[p]?.stringValue ?? String(localized: "Could not delete"))) }
                 }
             } else {
-                for p in needRoot { result.failed.append((p, "Yönetici izni gerekiyor (yardımcı servis kurulu değil)")) }
+                for p in needRoot { result.failed.append((p, String(localized: "Administrator permission needed (helper service not installed)"))) }
             }
         }
         // 5. Mark the report.
@@ -763,14 +763,14 @@ final class InstallDetective {
         if r.removableItems.isEmpty { r.uninstalledAt = now }
         reports[idx] = r
         save(r)
-        app.log(.storage, "\(r.title) kalıntısız kaldırıldı", detail: "\(result.removed.count) öğe kaldırıldı" + (result.failed.isEmpty ? "" : ", \(result.failed.count) öğe kaldırılamadı"), severity: 1)
+        app.log(.storage, String(localized: "\(r.title) removed without leftovers"), detail: String(localized: "\(result.removed.count) items removed") + (result.failed.isEmpty ? "" : String(localized: ", \(result.failed.count) items could not be removed")), severity: 1)
         return result
     }
 
     /// Puts a terminal start-up file back the way it was before the install (the current one is kept in the data folder).
     func restoreShell(_ reportID: UUID, path: String) -> String? {
         guard let idx = reports.firstIndex(where: { $0.id == reportID }),
-              let ci = reports[idx].shellChanges.firstIndex(where: { $0.path == path }) else { return "Bulunamadı" }
+              let ci = reports[idx].shellChanges.firstIndex(where: { $0.path == path }) else { return String(localized: "Not found") }
         let change = reports[idx].shellChanges[ci]
         let fm = FileManager.default
         let backupDir = WT.userDataDir.appendingPathComponent("shell-backups", isDirectory: true)
@@ -852,18 +852,18 @@ enum FSUsageOp {
 
     static func title(_ op: String) -> String {
         switch op {
-        case "mkdir", "mkdirat": return "Klasör oluşturdu"
-        case "creat", "open_c": return "Oluşturdu"
-        case "clonefile", "clonefileat", "fclonefileat", "copyfile", "fcopyfile": return "Kopyaladı"
-        case "rename", "renameat", "renamex_np", "renameatx_np", "exchangedata": return "Taşıdı / adını değiştirdi"
-        case "unlink", "unlinkat": return "Sildi"
-        case "rmdir": return "Klasör sildi"
-        case "chmod", "fchmod", "chmodat": return "İzin değiştirdi"
-        case "chown", "fchown", "lchown": return "Sahip değiştirdi"
-        case "link", "linkat", "symlink", "symlinkat": return "Kısayol oluşturdu"
-        case "setxattr", "fsetxattr", "setattrlist", "fsetattrlist", "utimes", "futimes": return "Özellik değiştirdi"
-        case "truncate", "ftruncate": return "Kısalttı"
-        default: return "Yazdı"
+        case "mkdir", "mkdirat": return String(localized: "Created folder")
+        case "creat", "open_c": return String(localized: "Created")
+        case "clonefile", "clonefileat", "fclonefileat", "copyfile", "fcopyfile": return String(localized: "Copied")
+        case "rename", "renameat", "renamex_np", "renameatx_np", "exchangedata": return String(localized: "Moved / renamed")
+        case "unlink", "unlinkat": return String(localized: "Deleted")
+        case "rmdir": return String(localized: "Deleted folder")
+        case "chmod", "fchmod", "chmodat": return String(localized: "Changed permissions")
+        case "chown", "fchown", "lchown": return String(localized: "Changed owner")
+        case "link", "linkat", "symlink", "symlinkat": return String(localized: "Created link")
+        case "setxattr", "fsetxattr", "setattrlist", "fsetattrlist", "utimes", "futimes": return String(localized: "Changed attributes")
+        case "truncate", "ftruncate": return String(localized: "Truncated")
+        default: return String(localized: "Wrote")
         }
     }
 
