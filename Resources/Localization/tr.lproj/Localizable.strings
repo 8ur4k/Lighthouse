@@ -3282,3 +3282,8 @@
 "Update All" = "Tümünü Güncelle";
 "Watchtower %@ is ready" = "Watchtower %@ hazır";
 "You have %@ (%@). Watchtower restarts to install it." = "Şu an %1$@ (%2$@) kullanıyorsunuz. Kurmak için Watchtower yeniden başlar.";
+
+/* Update notes (1.6.4) */
+"What's new?" = "Neler yeni?";
+"See all changes on GitHub" = "Tüm değişiklikleri GitHub'da gör";
+"Module updated" = "Modül güncellendi";

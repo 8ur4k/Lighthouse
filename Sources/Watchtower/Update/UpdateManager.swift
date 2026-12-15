@@ -3,6 +3,7 @@ import SwiftUI
 import AppKit
 import CryptoKit
 import WatchtowerKit
+import WatchtowerReplayKit
 
 /// In-app updates from two feeds (`appcast.json`), the newer build wins:
 /// - GitHub Releases: the feed attached to the latest release (`scripts/release.sh` → `scripts/github-release.sh`);
@@ -18,13 +19,26 @@ final class UpdateManager {
         var version: String
         var build: Int
         var date: String?
+        /// English notes (also the GitHub release text).
         var notes: [String]
+        /// The same notes in other interface languages, by language code ("tr"). Older feeds have none.
+        var localizedNotes: [String: [String]]? = nil
         var url: String
         var sha256: String?
         var size: Int64?
         /// A local test build (`scripts/test-update.sh`), not a published release.
         var test: Bool?
         var isTest: Bool { test == true }
+
+        /// The notes in the interface language, English when the feed has no translation for it.
+        var shownNotes: [String] {
+            if let l = localizedNotes?[LiveLanguage.code], !l.isEmpty { return l }
+            return notes
+        }
+
+        /// Where the changes are best read: the GitHub release page (notes + full changelog link). A test build is not
+        /// published, so it gets the repository's latest commits.
+        var pageURL: URL { isTest ? UpdateManager.commitsPage : UpdateManager.releasePage(version) }
     }
     struct Feed: Codable {
         var latest: Release
@@ -61,8 +75,19 @@ final class UpdateManager {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var debounce: DispatchWorkItem?
 
-    static let githubRepo = "8ur4k/watchtower"
+    nonisolated static let githubRepo = "8ur4k/watchtower"
     static let githubFeed = URL(string: "https://github.com/\(githubRepo)/releases/latest/download/appcast.json")!
+    nonisolated static let commitsPage = URL(string: "https://github.com/\(githubRepo)/commits/main")!
+    nonisolated static func releasePage(_ version: String) -> URL {
+        URL(string: "https://github.com/\(githubRepo)/releases/tag/v\(version)") ?? URL(string: "https://github.com/\(githubRepo)/releases")!
+    }
+
+    /// The page for the version running now (module updates come with it): its release, or the latest commits when
+    /// this copy is a test build.
+    var currentPageURL: URL {
+        let mine = history.first { $0.build == UpdateManager.currentBuild }
+        return mine.map(\.pageURL) ?? UpdateManager.releasePage(UpdateManager.currentVersion)
+    }
 
     /// Test builds made on this Mac. Resolved at run time (no user name is baked into the app); it exists only where
     /// someone ran `scripts/test-update.sh`.
@@ -124,14 +149,14 @@ final class UpdateManager {
             if pendingJustUpdated {
                 pendingJustUpdated = false
                 justUpdated = history.first { $0.build == UpdateManager.currentBuild }
-                if let j = justUpdated { onEvent?(String(localized: "Watchtower was updated to version \(j.version)"), j.notes.joined(separator: " · ")) }
+                if let j = justUpdated { onEvent?(String(localized: "Watchtower was updated to version \(j.version)"), j.shownNotes.joined(separator: " · ")) }
             }
             if let latest = history.first, latest.build > UpdateManager.currentBuild {
                 if available?.build != latest.build {
                     let title = latest.isTest ? String(localized: "Test build \(String(latest.build)) is ready") : String(localized: "Watchtower update \(latest.version) (\(latest.build)) is ready")
-                    onEvent?(title, latest.notes.joined(separator: " · "))
+                    onEvent?(title, latest.shownNotes.joined(separator: " · "))
                     Notifier.shared.send(id: "update-\(latest.build)", title: latest.isTest ? title : String(localized: "Watchtower update ready"),
-                                         body: (latest.isTest ? "" : String(localized: "Version \(latest.version): ")) + latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
+                                         body: (latest.isTest ? "" : String(localized: "Version \(latest.version): ")) + latest.shownNotes.prefix(2).joined(separator: " · "), cooldown: 0)
                 }
                 available = latest
                 state = .available
@@ -270,7 +295,7 @@ final class UpdateManager {
         """
         let scriptURL = stage.appendingPathComponent("install.sh")
         do { try script.write(to: scriptURL, atomically: true, encoding: .utf8) } catch { state = .failed(String(localized: "The install script could not be written")); return }
-        onEvent?(String(localized: "Installing update: \(rel.version)"), rel.notes.joined(separator: " · "))
+        onEvent?(String(localized: "Installing update: \(rel.version)"), rel.shownNotes.joined(separator: " · "))
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "nohup /bin/sh '\(scriptURL.path)' >/dev/null 2>&1 &"]

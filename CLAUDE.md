@@ -16,10 +16,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   - **Releases**: `scripts/release.sh "<notes>"` bumps the build (VERSION = marketing version; an unreleased VERSION is
     used as is), zips to `dist/updates/` (staging for GitHub only) and runs `scripts/github-release.sh`. Copies check
     GitHub every 10 min, on wake and on activation.
-  - `scripts/write-feed.py` writes both feeds.
-  **When the user asks for a change: edit code → build/check → commit locally → `scripts/test-update.sh "<English note>"`
+  - `scripts/write-feed.py` writes both feeds. Notes are bilingual: `notes` = English (also the GitHub release text),
+    `localizedNotes.tr` = Turkish; the app shows `Release.shownNotes` (interface language, English fallback) everywhere
+    (sidebar strip's "What's new?" popover, Settings banner + history, the after-update sheet, notifications). **Always
+    pass the Turkish notes as the second argument** of `test-update.sh` / `release.sh`. Every entry in
+    `dist/updates/appcast.json` (gitignored, history up to 40) carries both; keep them when editing the feed by hand.
+    "See all changes on GitHub" opens `releases/tag/v<version>` (a test build: `commits/main`); `github-release.sh`
+    adds a "Full changelog" compare link to the previous published release. Module updates show `Module.notes`
+    (localized strings) and, after the strip installed them, a sheet (`ModuleUpdates.justUpdated`).
+  **When the user asks for a change: edit code → build/check → commit locally → `scripts/test-update.sh "<English note>" "<Turkish note>"`
   so the user can try it from the "Test build ready" strip (no push, no release). Only when the user says "release"
-  ("release et"): run `scripts/release.sh "<English notes for every change since the last release>"`, commit, push.**
+  ("release et"): run `scripts/release.sh "<English notes for every change since the last release>" "<same in Turkish>"`, commit, push.**
   For the very first install use `scripts/install.sh` (builds, copies to /Applications and launches; publishes nothing).
 - The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a

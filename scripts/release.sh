@@ -3,7 +3,8 @@
 # scripts/github-release.sh uploads). Copies everywhere offer it within ~10 minutes ("Update and Restart").
 # To try a change on this Mac first, without publishing anything, use scripts/test-update.sh.
 #
-#   scripts/release.sh "Release note"              (1.0.0 → 1.0.1; separate several notes with |)
+#   scripts/release.sh "Release note" "Sürüm notu"  (1.0.0 → 1.0.1; separate several notes with |; the second text is
+#                                                  the same notes in Turkish, shown in the app to Turkish users)
 #   scripts/release.sh --minor "New features"      (1.0.x → 1.1.0)
 #   scripts/release.sh --major "Big update"        (1.x → 2.0.0)
 # A version not yet released (first release, or VERSION edited by hand) is used as it is.
@@ -17,6 +18,8 @@ case "${1:-}" in
   --major) BUMP="major"; shift ;;
 esac
 NOTES="${1:-Bug fixes and improvements}"
+NOTES_TR="${2:-}"
+[ -n "$NOTES_TR" ] || echo "⚠︎ No Turkish notes given (second argument): Turkish users will see the English notes."
 
 VERSION="$(tr -d '[:space:]' < VERSION)"
 IFS=. read -r MAJ MIN PAT <<< "$VERSION"
@@ -45,7 +48,7 @@ rm -f "$UPD/$ZIP"
 SHA="$(shasum -a 256 "$UPD/$ZIP" | awk '{print $1}')"
 SIZE="$(stat -f %z "$UPD/$ZIP")"
 
-/usr/bin/python3 "$ROOT/scripts/write-feed.py" "$UPD" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES"
+/usr/bin/python3 "$ROOT/scripts/write-feed.py" "$UPD" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" ${NOTES_TR:+--tr "$NOTES_TR"}
 
 # Keep only the 5 newest archives
 ls -1t "$UPD"/Watchtower-*.zip 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done

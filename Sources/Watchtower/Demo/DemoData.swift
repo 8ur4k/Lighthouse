@@ -88,7 +88,8 @@ enum DemoData {
         // `--demo-updates`: an app update and two module updates, to look at the update strips.
         if CommandLine.arguments.contains("--demo-updates") {
             app.updater.available = UpdateManager.Release(version: "1.7.0", build: 99, date: nil,
-                notes: ["A made-up update to show the update strips."], url: "", sha256: nil, size: nil)
+                notes: ["A made-up update to show the update strips."],
+                localizedNotes: ["tr": ["Güncelleme bantlarını göstermek için uydurma bir güncelleme."]], url: "", sha256: nil, size: nil)
             app.updater.state = .available
             app.dpi.updateAvailable = true
             app.replay.updateAvailable = true

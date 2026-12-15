@@ -60,6 +60,8 @@ final class ModuleUpdates {
     private(set) var current: Module?
     private(set) var lastError: String?
     private(set) var lastDone: Date?
+    /// Modules the strip has just updated: a "what's new" sheet shows what they bring.
+    var justUpdated: UpdatedModules?
 
     private var app: AppModel { AppModel.shared }
 
@@ -175,6 +177,7 @@ final class ModuleUpdates {
             lastError = errors.isEmpty ? nil : errors.joined(separator: " · ")
             if errors.isEmpty {
                 app.log(.update, String(localized: "Modules updated"), detail: list.map(\.title).joined(separator: ", "), severity: 0)
+                justUpdated = UpdatedModules(modules: list)
             }
         }
     }
