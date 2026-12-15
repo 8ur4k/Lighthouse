@@ -12,6 +12,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   The running app watches that feed file and shows the update banner instantly ("Güncelle ve Yeniden Başlat").
   **When the user asks for a change/update: edit code → run `scripts/release.sh "Türkçe değişiklik notu"`.**
   For the very first install use `scripts/install.sh` (copies to /Applications and launches).
+- The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
+  Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
+  release: commit + push as usual; if the release was skipped, run `scripts/github-release.sh <version>` by hand.
+- README media live in `docs/media` (hero.gif, tour mp4, framed stills, feature GIFs). The hero's opening is rendered by
+  `Watchtower --intro-video <folder> <window.png> [fps]` (real screenshot as the revealed window). Never publish personal
+  data in them: device names (Bluetooth, microphones), Replay thumbnails (faces, calls), file names from the home folder.
 - Signing identity: "Watchtower Local Code Signing" in `~/.watchtower-signing/watchtower-signing.keychain-db`
   (password in `~/.watchtower-signing/keychain.pass`; created by `scripts/setup-signing.sh`). The stable leaf
   certificate keeps TCC permissions across updates and lets the helper / agent socket authenticate clients.

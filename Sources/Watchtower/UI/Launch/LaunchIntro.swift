@@ -670,3 +670,43 @@ extension LaunchIntro {
         }
     }
 }
+
+// MARK: - Video frames for the README (`Watchtower --intro-video <folder> <window.png> [fps]`)
+
+extension LaunchIntro {
+    /// Renders the whole opening at `fps` over a stand-in desktop with a real screenshot as the window, as numbered PNGs
+    /// (`f0000.png` …) for ffmpeg. Starts nothing; only for making the README's animation.
+    static func renderVideo(to dir: URL, window shot: URL, fps: Double) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let image = NSImage(contentsOf: shot) else { print("no image at", shot.path); return }
+        let size = CGSize(width: 1600, height: 1000)
+        let w = 1320.0, h = w * image.size.height / max(image.size.width, 1)
+        let win = CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2 + 10, width: w, height: h)
+        var reveal = T.minSpinUntil
+        while !(T.frontAngle(reveal) < T.revealAngle && T.frontAngle(reveal + 0.005) >= T.revealAngle) { reveal += 0.005 }
+        let end = reveal + T.sweep + T.fadeOut + 0.9
+        let count = Int(end * fps)
+        print("reveal at", reveal, "frames", count)
+        for i in 0..<count {
+            let t = Double(i) / fps
+            let scene = IntroScene(t: t, revealAt: reveal, window: win)
+            let view = ZStack {
+                LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.22), Color(red: 0.20, green: 0.10, blue: 0.24),
+                                        Color(red: 0.05, green: 0.16, blue: 0.20)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(nsImage: image).resizable().frame(width: win.width, height: win.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.55), radius: 30, y: 14)
+                    .position(x: win.midX, y: win.midY)
+                    .opacity(t >= reveal ? 1 : 0)
+                Canvas { ctx, s in scene.draw(in: &ctx, size: s) }
+            }.frame(width: size.width, height: size.height)
+            let r = ImageRenderer(content: view)
+            r.scale = 1
+            guard let cg = r.cgImage else { continue }
+            let rep = NSBitmapImageRep(cgImage: cg)
+            guard let png = rep.representation(using: .png, properties: [:]) else { continue }
+            try? png.write(to: dir.appendingPathComponent(String(format: "f%04d.png", i)))
+        }
+    }
+}
