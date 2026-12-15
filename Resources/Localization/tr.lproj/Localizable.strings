@@ -3566,3 +3566,5 @@
 "macOS's own folders are never removable" = "macOS'un kendi klasörleri asla kaldırılabilir listesine girmez";
 "a system extension folder is not in the removable list" = "sistem uzantısı klasörü kaldırılabilir listesinde yok";
 "disk images are recognized in every interface language" = "disk görüntüleri her arayüz dilinde tanınır";
+"following: an Apple-looking launch item running the app's files is caught" = "takip: uygulamanın dosyalarını çalıştıran Apple'a benzer adlı başlangıç öğesi yakalanır";
+"hidden items in a home or /Users/Shared stay removable" = "ev klasöründeki veya /Users/Shared içindeki gizli öğeler kaldırılabilir kalır";

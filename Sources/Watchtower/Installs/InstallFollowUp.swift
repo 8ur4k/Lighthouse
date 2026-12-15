@@ -86,12 +86,10 @@ final class InstallFollowUp: @unchecked Sendable {
             guard category != .other, category != .receipt, !reported.contains(key), InstallPaths.isUnderSnapshotRoot(key),
                   InstallPaths.exists(key), InstallPaths.birth(key) > recent else { continue }
             let name = (key as NSString).lastPathComponent.lowercased()
-            guard !name.hasPrefix("com.apple.") else { continue }
             var program: String?
             if (category == .launchAgent || category == .launchDaemon) && key.hasSuffix(".plist") { program = launchProgram(key) }
             for tg in targets {
-                let runsApp = program.map { p in tg.programRoots.contains { p == $0 || p.hasPrefix($0 + "/") } } ?? false
-                guard runsApp || tg.tokens.contains(where: { name.contains($0) }) else { continue }
+                guard let runsApp = claims(name: name, program: program, target: tg) else { continue }
                 reported.insert(key)
                 hits.append(Hit(report: tg.report, change: InstallLaterChange(t: e.time, path: key, item: key, op: "creat", category: category,
                                                                             reason: runsApp ? .newLaunchItemRunsApp : .newItemNamed), newItem: true))
@@ -99,6 +97,14 @@ final class InstallFollowUp: @unchecked Sendable {
             }
         }
         return hits
+    }
+
+    /// Whether a new item belongs to the followed app: nil = no, true = a launch item running its files, false = named after it.
+    /// An Apple-looking name hides nothing when the item runs the app's own files (a disguise, not Apple's item).
+    static func claims(name: String, program: String?, target tg: Target) -> Bool? {
+        if let p = program, tg.programRoots.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) { return true }
+        if !name.hasPrefix("com.apple."), tg.tokens.contains(where: { name.contains($0) }) { return false }
+        return nil
     }
 
     static func launchProgram(_ path: String) -> String? {
