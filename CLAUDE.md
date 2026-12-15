@@ -15,6 +15,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
   release: commit + push as usual; if the release was skipped, run `scripts/github-release.sh <version>` by hand.
+- In-app updates on other Macs: the baked-in local feed path does not exist there, so `UpdateManager.feedURL` falls back to
+  `github.com/8ur4k/watchtower/releases/latest/download/appcast.json` (uploaded by `github-release.sh` to the newest
+  release) and downloads the zip from its own tag `v<version>`. Remote installs need the SHA-256 and our leaf signature.
+  The first GitHub release must be ≥ 1.5.11 (older builds have no GitHub fallback).
 - README media live in `docs/media` (hero.gif, tour mp4, framed stills, feature GIFs). The hero's opening is rendered by
   `Watchtower --intro-video <folder> <window.png> [fps]` (real screenshot as the revealed window). Never publish personal
   data in them: device names (Bluetooth, microphones), Replay thumbnails (faces, calls), file names from the home folder.

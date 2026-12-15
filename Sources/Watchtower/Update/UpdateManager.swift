@@ -5,6 +5,9 @@ import CryptoKit
 
 /// In-app updates. The feed (`appcast.json`) lives next to the release zips; for local releases it is a file URL that
 /// is watched, so a new build published by `scripts/release.sh` appears in the app within a second or two.
+/// Where that file does not exist (a copy downloaded from GitHub), the feed is the `appcast.json` attached to the latest
+/// GitHub Release (`scripts/github-release.sh`), and each zip is fetched from its own release tag. Either way the zip
+/// must match the feed's SHA-256 and be signed with our own leaf certificate before it is installed.
 @MainActor
 @Observable
 final class UpdateManager {
@@ -39,9 +42,24 @@ final class UpdateManager {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var debounce: DispatchWorkItem?
 
+    static let githubRepo = "8ur4k/watchtower"
+    static let githubFeed = URL(string: "https://github.com/\(githubRepo)/releases/latest/download/appcast.json")!
+
+    /// The local feed baked in at build time when it exists on this Mac (the developer's), otherwise GitHub Releases.
     var feedURL: URL? {
-        guard let s = Bundle.main.infoDictionary?["WTUpdateFeed"] as? String, !s.isEmpty, !s.hasPrefix("__") else { return nil }
-        return URL(string: s)
+        if let s = Bundle.main.infoDictionary?["WTUpdateFeed"] as? String, !s.isEmpty, !s.hasPrefix("__"), let u = URL(string: s),
+           !u.isFileURL || FileManager.default.fileExists(atPath: u.path) {
+            return u
+        }
+        return UpdateManager.githubFeed
+    }
+    var usesGitHub: Bool { feedURL == UpdateManager.githubFeed }
+
+    /// Plain request: no cache (the feed changes in place), a generic agent, nothing about the user.
+    nonisolated static func request(_ url: URL) -> URLRequest {
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 60)
+        r.setValue("Watchtower", forHTTPHeaderField: "User-Agent")
+        return r
     }
 
     func start(auto: Bool) {
@@ -52,7 +70,7 @@ final class UpdateManager {
         guard auto else { return }
         check()
         watch()
-        timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        timer = Timer.scheduledTimer(withTimeInterval: usesGitHub ? 3 * 3600 : 1800, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
     }
     @ObservationIgnored private var pendingJustUpdated = false
 
@@ -65,7 +83,12 @@ final class UpdateManager {
             do {
                 let data: Data
                 if url.isFileURL { data = try Data(contentsOf: url) }
-                else { data = try await URLSession.shared.data(from: url).0 }
+                else {
+                    let (d, resp) = try await URLSession.shared.data(for: UpdateManager.request(url))
+                    // No release with a feed yet (404): nothing to offer, not an error.
+                    if let h = resp as? HTTPURLResponse, h.statusCode == 404 { lastCheck = Date(); available = nil; state = .upToDate; return }
+                    data = d
+                }
                 let feed = try JSONDecoder().decode(Feed.self, from: data)
                 history = (feed.history ?? [feed.latest]).sorted { $0.build > $1.build }
                 lastCheck = Date()
@@ -132,20 +155,29 @@ final class UpdateManager {
         let stage = stagingDir.appendingPathComponent(String(rel.build), isDirectory: true)
         try? fm.removeItem(at: stage)
         do { try fm.createDirectory(at: stage, withIntermediateDirectories: true) } catch { state = .failed("Geçici klasör oluşturulamadı"); return }
-        let src: URL = rel.url.contains("://") ? URL(string: rel.url)! : feed.deletingLastPathComponent().appendingPathComponent(rel.url)
+        let src: URL
+        if rel.url.contains("://"), let u = URL(string: rel.url) { src = u }
+        else if feed == UpdateManager.githubFeed {
+            // The release's own tag, not "latest": a newer release may appear between the check and the download.
+            src = URL(string: "https://github.com/\(UpdateManager.githubRepo)/releases/download/v\(rel.version)/")!.appendingPathComponent(rel.url)
+        } else { src = feed.deletingLastPathComponent().appendingPathComponent(rel.url) }
         let zip = stage.appendingPathComponent("update.zip")
         state = .downloading(0)
         do {
             if src.isFileURL {
                 try fm.copyItem(at: src, to: zip)
             } else {
-                let (tmp, _) = try await URLSession.shared.download(from: src)
+                let (tmp, resp) = try await URLSession.shared.download(for: UpdateManager.request(src))
+                if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
+                    state = .failed("İndirilemedi (HTTP \(h.statusCode))"); return
+                }
                 try fm.moveItem(at: tmp, to: zip)
             }
         } catch { state = .failed("İndirilemedi: \(error.localizedDescription)"); return }
         state = .verifying
+        let remote = !src.isFileURL
         let ok: Bool = await Task.detached {
-            guard let expected = rel.sha256 else { return true }
+            guard let expected = rel.sha256 else { return !remote }   // a download must carry its checksum
             return FileHash.sha256(zip.path) == expected.lowercased()
         }.value
         guard ok else { state = .failed("Dosya doğrulaması başarısız (SHA-256 uyuşmuyor)"); return }
@@ -158,6 +190,8 @@ final class UpdateManager {
         if let leaf = CodeSign.ownLeafCertificateHash() {
             let valid = await Task.detached { CodeSign.validate(path: newApp.path, leafHash: leaf) }.value
             guard valid else { state = .failed("Yeni sürümün imzası doğrulanamadı; kurulum durduruldu"); return }
+        } else if remote {
+            state = .failed("Bu kopyanın imzası okunamadı; indirilen sürüm doğrulanamadığı için kurulmadı"); return
         }
         state = .installing
         let target = Bundle.main.bundlePath
