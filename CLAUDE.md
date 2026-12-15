@@ -311,6 +311,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   install refuses to run twice); the app update waits while a module installs and modules wait while the app update runs.
   A cancelled/failed helper install falls back to the still-running old helper's status, so the update stays offered.
   A new service tied to a section must be added to `ModuleUpdates.Module`.
+- Since 1.6.1 the install entry points are the strip at the top of the section (`SectionModuleStrip`, replaces the DPI/Replay
+  screens' own update cards) and the yellow strip. "Not Now" on the green, yellow or section strip hides them and the
+  sidebar marks (remembered per build: `updateDismissedBuild`, `moduleUpdatesDismissed` = `Module.bundledBuild`); the update
+  then stays as a small "Update" mark under the version (`LaterUpdatesMark`, popover to install). A newer build shows again.
+  The feed is checked every 10 min, on wake and on app activation (≥ 60 s apart). `--demo --demo-updates` shows fake
+  updates; `--demo-show not-now` presses Not Now (demo never writes these defaults).
 
 ## Layout
 - `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix

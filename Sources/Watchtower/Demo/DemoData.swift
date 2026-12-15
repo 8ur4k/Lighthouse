@@ -85,6 +85,14 @@ enum DemoData {
         populateStatic(app)
         populateScreens(app)
         insights(app)
+        // `--demo-updates`: an app update and two module updates, to look at the update strips.
+        if CommandLine.arguments.contains("--demo-updates") {
+            app.updater.available = UpdateManager.Release(version: "1.7.0", build: 99, date: nil,
+                notes: ["A made-up update to show the update strips."], url: "", sha256: nil, size: nil)
+            app.updater.state = .available
+            app.dpi.updateAvailable = true
+            app.replay.updateAvailable = true
+        }
         // Remote control for recording scripts: `section[/tab]`, e.g. "network/connections".
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.watchtower.demo.show"), object: nil, queue: .main) { n in
             let full = n.object as? String ?? ""
@@ -92,6 +100,7 @@ enum DemoData {
             let parts = (route.first ?? "").split(separator: "/").map(String.init)
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
+                if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
                 if let s = parts.first.flatMap(AppSection.init(rawValue:)) { app.section = s }
                 guard parts.count > 1 else { return }
                 let t = parts[1]

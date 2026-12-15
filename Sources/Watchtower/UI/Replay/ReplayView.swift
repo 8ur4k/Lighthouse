@@ -31,7 +31,7 @@ struct ReplayView: View {
                 case .failed(let message):
                     ReplayFailedCard(message: message)
                 case .running, .outdated:
-                    if r.state == .outdated || r.updateAvailable { ReplayUpdateBanner(required: r.state == .outdated) }
+                    // Updates are offered by the strip at the top of the section (`SectionModuleStrip`).
                     ReplayAttentionCard()
                     // The recordings come first: they are what this screen is opened for most of the time.
                     ReplayRecordingsCard()

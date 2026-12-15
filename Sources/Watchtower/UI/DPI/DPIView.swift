@@ -29,7 +29,7 @@ struct DPIView: View {
                 case .failed(let message):
                     DPIFailedCard(message: message)
                 case .running, .outdated:
-                    if dpi.state == .outdated || dpi.updateAvailable { DPIUpdateBanner(required: dpi.state == .outdated) }
+                    // Updates are offered by the strip at the top of the section (`SectionModuleStrip`).
                     DPIMainCard()
                     // Switched off: nothing below is applied by the service, so it is not shown either.
                     if dpi.configLoaded && dpi.config.enabled {

@@ -182,13 +182,14 @@ struct SidebarBrand: View {
                         .foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 4)
-                Text(UpdateManager.currentVersion)
-                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
-                    .help("Watchtower \(UpdateManager.currentVersion) (\(String(UpdateManager.currentBuild)))")
+                    Text(UpdateManager.currentVersion)
+                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                        .help("Watchtower \(UpdateManager.currentVersion) (\(String(UpdateManager.currentBuild)))")
+                        .overlay(alignment: .topTrailing) { LaterUpdatesMark().fixedSize().offset(y: 19) }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
             SidebarHairline()
@@ -302,7 +303,8 @@ struct SidebarStatus: View {
     private var app: AppModel { AppModel.shared }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let rel = app.updater.available {
+            if let rel = app.updater.available, !app.updater.isDismissed || app.modules.appUpdateBusy {
+                VStack(alignment: .trailing, spacing: 0) {
                 Button {
                     app.updater.install()
                 } label: {
@@ -315,11 +317,14 @@ struct SidebarStatus: View {
                         Spacer()
                     }
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Color.green.opacity(0.12)))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(app.modules.anyBusy)
                 .help(rel.notes.joined(separator: "\n"))
+                if !app.modules.appUpdateBusy { NotNowButton { app.updater.dismiss() } }
+                }
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.green.opacity(0.12)))
             }
             ModuleUpdateStrip()
             HStack(spacing: 8) {
@@ -376,6 +381,8 @@ struct DetailRouter: View {
     private var app: AppModel { AppModel.shared }
     var body: some View {
         // The ZStack stays while the screen inside is replaced, so it can run the transition.
+        VStack(spacing: 0) {
+        SectionModuleStrip(section: app.section)
         ZStack {
             screen
                 .id(app.section)
@@ -383,6 +390,7 @@ struct DetailRouter: View {
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
         }
         .animation(.smooth(duration: 0.28), value: app.section)
+        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -474,7 +482,7 @@ struct SidebarUpdateMark: View {
         let shared = module.sections.count > 1
             ? String(localized: "This section uses the \(module.title.lowercased()) it shares with \(module.sections.map(\.title).joined(separator: ", ")).\n")
             : ""
-        return String(localized: "There is \(required ? String(localized: "a required") : String(localized: "a new")) update for \(module.title).\n\(shared)What's new: \(module.notes)\nYou can install it with the yellow \"Module update\" at the bottom left.")
+        return String(localized: "There is \(required ? String(localized: "a required") : String(localized: "a new")) update for \(module.title).\n\(shared)What's new: \(module.notes)\nYou can install it from the strip at the top of the section.")
     }
 }
 
@@ -486,8 +494,9 @@ struct ModuleUpdateStrip: View {
 
     var body: some View {
         let mu = app.modules
-        let list = mu.pending
+        let list = mu.running ? mu.pending : mu.visiblePending
         if mu.running || !list.isEmpty {
+            VStack(alignment: .trailing, spacing: 0) {
             Button {
                 mu.installAll()
             } label: {
@@ -505,13 +514,16 @@ struct ModuleUpdateStrip: View {
                     Spacer(minLength: 0)
                 }
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Color.yellow.opacity(hover && !mu.running ? 0.2 : 0.13)))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.yellow.opacity(0.25), lineWidth: 1))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(mu.anyBusy || list.isEmpty || mu.appUpdateBusy)
             .onHover { hover = $0 }
             .help(helpText(list))
+            if !mu.running { NotNowButton { mu.dismiss() } }
+            }
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color.yellow.opacity(hover && !mu.running ? 0.2 : 0.13)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.yellow.opacity(0.25), lineWidth: 1))
         }
     }
 
@@ -536,5 +548,129 @@ struct ModuleUpdateStrip: View {
         list.map { m in
             "• \(m.title) (\(m.sections.map(\.title).joined(separator: ", "))): \(m.notes)"
         }.joined(separator: "\n")
+    }
+}
+
+/// Small "Not Now" in the corner of an update strip: hides it; the update stays under the version (top left).
+struct NotNowButton: View {
+    var action: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Text("Not Now")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(Color.primary.opacity(hover ? 0.12 : 0.06)))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .padding(.trailing, 6).padding(.bottom, 6).padding(.top, -4)
+        .help("Hide this reminder. The update stays available under the version at the top left.")
+    }
+}
+
+/// A quiet mark under the version for updates the user put off ("Not Now"): app and/or modules. Click to install.
+struct LaterUpdatesMark: View {
+    private var app: AppModel { AppModel.shared }
+    @ViewState private var open = false
+    @ViewState private var hover = false
+
+    var body: some View {
+        let appRel = app.updater.isDismissed && !app.modules.appUpdateBusy ? app.updater.available : nil
+        let mods = app.modules.isDismissed && !app.modules.running ? app.modules.pending : []
+        if appRel != nil || !mods.isEmpty {
+            Button { open.toggle() } label: {
+                HStack(spacing: 3) {
+                    Circle().fill(Color.orange.opacity(0.85)).frame(width: 5, height: 5)
+                    Text("Update").font(.system(size: 9, weight: .medium))
+                }
+                .foregroundStyle(hover ? .primary : .secondary)
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help("Updates you put off. Click to install.")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let rel = appRel {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Watchtower \(rel.version)").font(.headline)
+                            Text(rel.notes.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary).lineLimit(6)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Update and Restart") { open = false; app.updater.install() }
+                                .buttonStyle(.borderedProminent).controlSize(.small).padding(.top, 2)
+                                .disabled(app.modules.anyBusy)
+                        }
+                    }
+                    if appRel != nil && !mods.isEmpty { Divider() }
+                    if !mods.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Module updates").font(.headline)
+                            ForEach(mods) { m in
+                                Text("\(m.title): \(m.notes)").font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button("Update Modules") { open = false; app.modules.installAll() }
+                                .buttonStyle(.borderedProminent).controlSize(.small).padding(.top, 2)
+                                .disabled(app.modules.anyBusy || app.modules.appUpdateBusy)
+                        }
+                    }
+                }
+                .padding(14)
+                .frame(width: 300)
+            }
+        }
+    }
+}
+
+/// A strip at the top of a section whose module (helper, DPI or Replay service) has an update: what it brings,
+/// Update (installs every pending module, one Mac password) and Not Now (moves it under the version, top left).
+struct SectionModuleStrip: View {
+    var section: AppSection
+    private var app: AppModel { AppModel.shared }
+
+    var body: some View {
+        let mu = app.modules
+        if let m = mu.module(for: section) {
+            let busy = mu.running
+            HStack(spacing: 10) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "shippingbox.and.arrow.backward.fill").foregroundStyle(.orange)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(busy ? String(localized: "Updating \(m.title)…")
+                         : mu.isRequired(m) ? String(localized: "\(m.title) needs an update") : String(localized: "Update for \(m.title)"))
+                        .font(.callout.weight(.semibold))
+                    Text(subtitle(m)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                if !busy {
+                    Button("Not Now") { mu.dismiss() }
+                        .controlSize(.small)
+                    Button("Update") { mu.installAll() }
+                        .buttonStyle(.borderedProminent).tint(.orange).controlSize(.small)
+                        .disabled(mu.anyBusy || mu.appUpdateBusy)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.11)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.25), lineWidth: 1))
+            .padding(.horizontal, 20).padding(.top, 12)
+        }
+    }
+
+    private func subtitle(_ m: ModuleUpdates.Module) -> String {
+        let mu = app.modules
+        if mu.running { return String(localized: "Installing, this takes a few seconds") }
+        if mu.appUpdateBusy { return String(localized: "Can be installed once the app update is done") }
+        if let err = mu.lastError { return String(localized: "Last try: \(err). Click to try again.") }
+        let others = mu.pending.filter { $0 != m }
+        var t = m.notes
+        if !others.isEmpty { t += " " + String(localized: "Other module updates are installed with it.") }
+        if mu.needsPassword { t += " " + String(localized: "Your Mac password is asked once.") }
+        return t
     }
 }
