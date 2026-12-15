@@ -334,7 +334,7 @@ struct SidebarStatus: View {
                     HStack {
                         Image(systemName: "arrow.down.circle.fill").foregroundStyle(app.modules.anyBusy ? Color.secondary : Color.green)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Update ready: \(rel.version)").font(.caption.weight(.semibold))
+                            Text(rel.isTest ? String(localized: "Test build ready: \(String(rel.build))") : String(localized: "Update ready: \(rel.version)")).font(.caption.weight(.semibold))
                             Text(app.modules.anyBusy ? String(localized: "Can be installed once the modules are updated") : updateStateText).font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -620,7 +620,7 @@ struct LaterUpdatesMark: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let rel = appRel {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Watchtower \(rel.version)").font(.headline)
+                            Text(rel.isTest ? String(localized: "Test build \(String(rel.build))") : "Watchtower \(rel.version)").font(.headline)
                             Text(rel.notes.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary).lineLimit(6)
                                 .fixedSize(horizontal: false, vertical: true)
                             Button("Update and Restart") { open = false; app.updater.install() }

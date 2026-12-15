@@ -1,13 +1,11 @@
 #!/bin/bash
 # First install: builds Watchtower (if needed), copies it to /Applications and opens it.
-# For later updates use scripts/release.sh; the app updates itself.
+# Later: scripts/test-update.sh offers a new build to the installed app on this Mac ("Test build ready").
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-if [ ! -f dist/updates/appcast.json ]; then
-  scripts/release.sh "First release"
-elif [ ! -d dist/Watchtower.app ] || [ "${1:-}" = "--rebuild" ]; then
+if [ ! -d dist/Watchtower.app ] || [ "${1:-}" = "--rebuild" ]; then
   scripts/build.sh release
 fi
 

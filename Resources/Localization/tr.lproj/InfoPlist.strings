@@ -1,0 +1,6 @@
+/* Permission prompts and Get Info text, Turkish (the English ones are in Info.plist). */
+"NSBluetoothAlwaysUsageDescription" = "Watchtower, Bluetooth aygıtlarınızı, pil seviyelerini ve yakındaki cihazları (ör. takip cihazları) göstermek için Bluetooth'u kullanır.";
+"NSLocationUsageDescription" = "macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.";
+"NSLocationWhenInUseUsageDescription" = "macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.";
+"NSAudioCaptureUsageDescription" = "Watchtower, Ses Mikseri'nde her uygulamanın sesini ayrı ayrı kısmak, yükseltmek veya başka bir çıkışa göndermek için uygulamaların sesini alır. Ses kaydedilmez, yalnızca yeniden çalınır.";
+"NSMicrophoneUsageDescription" = "Watchtower Replay, Replay Buffer kayıtlarına sesinizi eklemek için seçtiğiniz mikrofonu kullanır. Ses yalnızca bu Mac'teki kayıtlara yazılır.";

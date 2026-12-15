@@ -8,19 +8,25 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 ## Build & release (no Xcode — Command Line Tools only)
 - Always build with `swift build --build-system native` (the default build system fails on this machine).
 - `scripts/build.sh [debug|release]` → assembles and signs `dist/Watchtower.app` (app, helper, MCP bridge).
-- `scripts/release.sh "<notes>"` → bumps build number (VERSION file = marketing version), builds release,
-  zips to `dist/updates/Watchtower-<ver>-<build>.zip`, writes `dist/updates/appcast.json`.
-  The running app watches that feed file and shows the update banner instantly ("Update and restart").
-  **When the user asks for a change: edit code → build/check → commit locally (no push, no release). Only when the user
-  says "release" ("release et"): bump VERSION, run `scripts/release.sh "<English notes for every change since the last
-  release>"`, commit, push.**
-  For the very first install use `scripts/install.sh` (copies to /Applications and launches).
+- Two update channels, the app reads both and offers the higher build (`UpdateManager`):
+  - **Test builds** (this Mac only): `scripts/test-update.sh "<English note>"` bumps BUILD_NUMBER (and, first time after a
+    release, VERSION to the next patch), builds release, zips to `~/Library/Application Support/Watchtower/Local Updates/`
+    with an `appcast.json` marked `"test": true`. The app finds that folder at run time (no path or user name is baked
+    in; it watches the folder) and shows "Test build ready: <build>" within seconds.
+  - **Releases**: `scripts/release.sh "<notes>"` bumps the build (VERSION = marketing version; an unreleased VERSION is
+    used as is), zips to `dist/updates/` (staging for GitHub only) and runs `scripts/github-release.sh`. Copies check
+    GitHub every 10 min, on wake and on activation.
+  - `scripts/write-feed.py` writes both feeds.
+  **When the user asks for a change: edit code → build/check → commit locally → `scripts/test-update.sh "<English note>"`
+  so the user can try it from the "Test build ready" strip (no push, no release). Only when the user says "release"
+  ("release et"): run `scripts/release.sh "<English notes for every change since the last release>"`, commit, push.**
+  For the very first install use `scripts/install.sh` (builds, copies to /Applications and launches; publishes nothing).
 - The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
   release: commit + push as usual; if the release was skipped, run `scripts/github-release.sh <version>` by hand.
-- In-app updates on other Macs: the baked-in local feed path does not exist there, so `UpdateManager.feedURL` falls back to
-  `github.com/8ur4k/watchtower/releases/latest/download/appcast.json` (uploaded by `github-release.sh` to the newest
-  release) and downloads the zip from its own tag `v<version>`. Remote installs need the SHA-256 and our leaf signature.
+- The GitHub feed is `github.com/8ur4k/watchtower/releases/latest/download/appcast.json` (uploaded by `github-release.sh`
+  to the newest release); a zip is downloaded from its own tag `v<version>`. Until 1.6.2 the app had the developer's
+  local feed path baked into Info.plist (`WTUpdateFeed`, with the user name); 1.6.3 removed it. Remote installs need the SHA-256 and our leaf signature.
   The first GitHub release must be ≥ 1.5.11 (older builds have no GitHub fallback).
 - README media live in `docs/media` and come ONLY from demo mode: `scripts/make-media.sh` (needs `dist/Watchtower.app`,
   ffmpeg, screen recording permission) runs `Watchtower --demo` next to the installed copy and renders the stills, the

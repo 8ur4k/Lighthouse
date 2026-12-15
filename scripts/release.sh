@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds a new Watchtower version, publishes it to the local update feed and as a GitHub Release.
-# A running copy shows its "Update and Restart" banner within a few seconds.
+# Builds a new Watchtower version and publishes it as a GitHub Release (dist/updates holds the zips and the feed that
+# scripts/github-release.sh uploads). Copies everywhere offer it within ~10 minutes ("Update and Restart").
+# To try a change on this Mac first, without publishing anything, use scripts/test-update.sh.
 #
 #   scripts/release.sh "Release note"              (1.0.0 → 1.0.1; separate several notes with |)
 #   scripts/release.sh --minor "New features"      (1.0.x → 1.1.0)
@@ -44,39 +45,12 @@ rm -f "$UPD/$ZIP"
 SHA="$(shasum -a 256 "$UPD/$ZIP" | awk '{print $1}')"
 SIZE="$(stat -f %z "$UPD/$ZIP")"
 
-/usr/bin/python3 - "$UPD" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" <<'PY'
-import datetime, json, os, sys
-upd, version, build, zipname, sha, size, notes = sys.argv[1:8]
-feed = os.path.join(upd, "appcast.json")
-history = []
-if os.path.exists(feed):
-    try:
-        old = json.load(open(feed, encoding="utf-8"))
-        history = old.get("history") or [old["latest"]]
-    except Exception:
-        history = []
-entry = {
-    "version": version,
-    "build": int(build),
-    "date": datetime.date.today().isoformat(),
-    "notes": [n.strip() for n in notes.replace("\n", "|").split("|") if n.strip()],
-    "url": zipname,
-    "sha256": sha,
-    "size": int(size),
-}
-history = [h for h in history if h.get("build") != entry["build"]]
-history.insert(0, entry)
-tmp = feed + ".tmp"
-with open(tmp, "w", encoding="utf-8") as f:
-    json.dump({"latest": entry, "history": history[:40]}, f, ensure_ascii=False, indent=2)
-os.replace(tmp, feed)
-PY
+/usr/bin/python3 "$ROOT/scripts/write-feed.py" "$UPD" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES"
 
 # Keep only the 5 newest archives
 ls -1t "$UPD"/Watchtower-*.zip 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
 
 echo "✓ Released: Watchtower $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
-echo "  Install it from the update banner inside the app."
 
 # Also publish it as a GitHub Release (only warns without gh)
 "$ROOT/scripts/github-release.sh" "$VERSION" || echo "⚠︎ GitHub Release failed; later by hand: scripts/github-release.sh $VERSION"
