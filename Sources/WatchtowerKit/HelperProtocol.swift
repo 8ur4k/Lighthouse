@@ -80,6 +80,12 @@ public enum HelperCmd {
     public static let fsUsage = "fsUsage"
     public static let disableLaunchItem = "disableLaunchItem"
     public static let uninstall = "uninstall"
+    /// Helper build 3: Install Detective backups (see the helper's `InstallBackups`).
+    public static let snapshotMount = "snapshotMount"
+    public static let snapshotUnmount = "snapshotUnmount"
+    public static let installBackupSave = "installBackupSave"
+    public static let installBackupRestore = "installBackupRestore"
+    public static let installBackupDelete = "installBackupDelete"
     public static let runDiagnostics = "diagnostics"
 }
 

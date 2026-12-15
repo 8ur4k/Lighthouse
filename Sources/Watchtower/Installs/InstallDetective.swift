@@ -28,6 +28,26 @@ final class InstallDetective {
     var retentionDays: Int = UserDefaults.standard.object(forKey: "installRetention") as? Int ?? 30 {
         didSet { UserDefaults.standard.set(retentionDays, forKey: "installRetention"); prune() }
     }
+    /// Days a finished report keeps following its app for later changes (0 = off). Applies to new reports.
+    var followDays: Int = UserDefaults.standard.object(forKey: "installFollowDays") as? Int ?? 7 {
+        didSet { UserDefaults.standard.set(followDays, forKey: "installFollowDays") }
+    }
+    /// Reports whose deleted / replaced items are being copied out of the snapshot.
+    var backingUp: Set<UUID> = []
+    /// Reports whose app is recorded at its next launch ("Record While It Runs").
+    var armedReports: Set<UUID> = []
+    /// The report open on the Install Detective screen.
+    var shownReport: UUID?
+    /// Reports the AI is reviewing.
+    var aiReviewing: Set<UUID> = []
+
+    // Following apps after their report (InstallFollowUp.swift) and undo copies (InstallUndo.swift)
+    @ObservationIgnored let followUp = InstallFollowUp()
+    @ObservationIgnored var followTimer: Timer?
+    @ObservationIgnored var followedIDs: Set<UUID> = []
+    @ObservationIgnored var shellSeen: [String: String?] = [:]
+    @ObservationIgnored var laterDirty: Set<UUID> = []
+    @ObservationIgnored var snapshotTask: Task<String?, Never>?
 
     // Session state
     @ObservationIgnored private var before: [String: Date] = [:]
@@ -54,8 +74,9 @@ final class InstallDetective {
     @ObservationIgnored private var knownApps: Set<String> = []
     @ObservationIgnored private var appScanPending = false
 
-    private var app: AppModel { AppModel.shared }
-    private var folder: URL { WT.userDataDir.appendingPathComponent("installs", isDirectory: true) }
+    var app: AppModel { AppModel.shared }
+    private var folder: URL { reportsFolder }
+    var reportsFolder: URL { WT.userDataDir.appendingPathComponent("installs", isDirectory: true) }
 
     /// Processes that install things: their writes always count during a recording.
     static let installerNames: Set<String> = [
@@ -76,11 +97,24 @@ final class InstallDetective {
         prune()
         app.helper.fsSink = { [weak self] batch in self?.ingest(batch, fromHelper: true) }
         configureWatchers()
+        cleanUpSnapshots()
+        refreshFollowUp()
+        // Copies the helper keeps for reports deleted while it was away.
+        Task { [weak self] in
+            for _ in 0..<30 {
+                guard let self else { return }
+                if self.helperCanBackUp { self.pruneHelperBackups(); return }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            }
+        }
     }
 
     func prepareForExit() {
         if live != nil { finish(reason: String(localized: "Recording stopped while Watchtower was quitting")) }
         if dirty, let r = live { save(r) }
+        for id in laterDirty { if let r = reports.first(where: { $0.id == id }) { save(r) } }
+        laterDirty = []
+        followUp.stop()
     }
 
     private func configureWatchers() {
@@ -182,6 +216,11 @@ final class InstallDetective {
             lastRelevant = now
             return
         }
+        // "Record While It Runs" was asked for this app.
+        if live == nil, let path, let r = reports.first(where: { armedReports.contains($0.id) && $0.subjects.contains { $0.path == path } }) {
+            resumeWhileRunning(r)
+            return
+        }
         // First launch of an app a report installed (within a week): follow it and add to that report.
         guard live == nil, let path, let idx = reports.firstIndex(where: { r in
             !r.firstLaunchRecorded && r.uninstalledAt == nil && Date().timeIntervalSince(r.ended ?? r.started) < 7 * 86_400
@@ -230,20 +269,23 @@ final class InstallDetective {
         NSWorkspace.shared.open(url)
     }
 
-    private func resume(_ report: InstallReport, title: String, pid: Int32?) {
+    func resume(_ report: InstallReport, title: String, pid: Int32?, alive: (() -> Bool)? = nil, maxDuration maxTime: TimeInterval = 600) {
         var r = report
         r.ended = nil
         r.phases.append(InstallPhase(title: title, start: Date()))
         resumedReport = true
-        beginSession(r, auto: true, alive: nil)
+        beginSession(r, auto: true, alive: alive)
         minDuration = 30
-        maxDuration = 600
+        maxDuration = maxTime
         for s in r.subjects { addSubjectNames(s.path) }
         lastMessage = String(localized: "Watching \(title)")
     }
 
     private func beginSession(_ r: InstallReport, auto: Bool, alive: (() -> Bool)?) {
         live = r
+        refreshFollowUp()   // a followed report being recorded again is left to the recording
+        // A snapshot of the disk as it is now: what the install deletes or replaces can be kept from it.
+        snapshotTask = WT.isDemo ? nil : Task.detached(priority: .userInitiated) { InstallDetective.createSnapshot() }
         autoEnds = auto
         sessionAlive = alive
         minDuration = 0
@@ -296,6 +338,9 @@ final class InstallDetective {
         let btm = btmBefore
         let wasResumed = resumedReport
         resumedReport = false
+        let snap = snapshotTask
+        snapshotTask = nil
+        let follow = followDays
         Task {
             await app.helper.setDetectiveFS(false)
             let after = await loginItems()
@@ -314,10 +359,15 @@ final class InstallDetective {
             if report.meaningfulItems.isEmpty && report.loginItems.isEmpty && report.shellChanges.isEmpty && !wasResumed
                 && report.trigger != .manual && report.trigger != .openedFile {
                 self.lastMessage = String(localized: "\(report.title): nothing lasting changed, no report kept.")
+                if let snap { Task.detached(priority: .utility) { if let d = await snap.value { InstallDetective.deleteSnapshot(d) } } }
+                self.refreshFollowUp()
                 return
             }
+            if !wasResumed && follow > 0 && report.followUntil == nil { report.followUntil = end.addingTimeInterval(Double(follow) * 86_400) }
             if let i = self.reports.firstIndex(where: { $0.id == report.id }) { self.reports[i] = report } else { self.reports.insert(report, at: 0) }
             self.save(report)
+            self.refreshFollowUp()
+            Task { await self.backUp(report.id, snapshot: snap) }
             self.lastMessage = reason
             let risky = report.riskyItems.count + report.loginItems.count
             self.app.log(.security, String(localized: "Install report ready: \(report.title)"),
@@ -339,6 +389,9 @@ final class InstallDetective {
         sessionAlive = nil
         resumedReport = false
         stopFSEvents()
+        if let snap = snapshotTask { Task.detached(priority: .utility) { if let d = await snap.value { InstallDetective.deleteSnapshot(d) } } }
+        snapshotTask = nil
+        refreshFollowUp()
         Task { await app.helper.setDetectiveFS(false) }
     }
 
@@ -582,6 +635,8 @@ final class InstallDetective {
             if exists {
                 let born = InstallPaths.birth(key)
                 r.items[i].status = (!existedBefore || born >= start) ? .created : .modified
+                // There before, born again during the recording: the install replaced it (an older version is gone).
+                if existedBefore && born >= start && r.items[i].later != true { r.items[i].replaced = true }
                 r.items[i].size = InstallPaths.size(of: key)
             } else {
                 r.items[i].status = existedBefore ? .deleted : .temporary
@@ -701,15 +756,15 @@ final class InstallDetective {
 
     struct UninstallResult {
         var removed: [String] = []
+        var restored: [String] = []
         var failed: [(String, String)] = []
     }
 
     /// Removes what the install added: quits the app, unloads its launch items, moves user files to the Trash and asks
     /// the helper for the root-owned ones (permanent; those places are on the helper's allowed list).
-    func uninstall(_ reportID: UUID, items: [InstallItem]) async -> UninstallResult {
+    func uninstall(_ reportID: UUID, items: [InstallItem], restore: [InstallItem] = []) async -> UninstallResult {
         var result = UninstallResult()
-        guard let idx = reports.firstIndex(where: { $0.id == reportID }) else { return result }
-        let report = reports[idx]
+        guard let report = reports.first(where: { $0.id == reportID }) else { return result }
         // 1. Quit the app(s).
         for s in report.subjects {
             for ra in NSWorkspace.shared.runningApplications where ra.bundleURL?.path == s.path { ra.terminate() }
@@ -756,14 +811,19 @@ final class InstallDetective {
                 for p in needRoot { result.failed.append((p, String(localized: "Administrator permission needed (helper service not installed)"))) }
             }
         }
-        // 5. Mark the report.
+        // 5. Put back what the install deleted, replaced or changed (from the copies kept with the report).
+        await restoreBackups(reportID, items: restore, result: &result)
+        // 6. Mark the report.
         let now = Date()
+        guard let idx = reports.firstIndex(where: { $0.id == reportID }) else { return result }
         var r = reports[idx]
-        for i in r.items.indices where result.removed.contains(r.items[i].path) { r.items[i].removedAt = now }
+        for i in r.items.indices where result.removed.contains(r.items[i].path) && r.items[i].backup?.restoredAt == nil { r.items[i].removedAt = now }
+        for i in r.items.indices where result.restored.contains(r.items[i].path) { r.items[i].backup?.restoredAt = now; r.items[i].removedAt = nil }
         if r.removableItems.isEmpty { r.uninstalledAt = now }
         reports[idx] = r
         save(r)
-        app.log(.storage, String(localized: "\(r.title) removed without leftovers"), detail: String(localized: "\(result.removed.count) items removed") + (result.failed.isEmpty ? "" : String(localized: ", \(result.failed.count) items could not be removed")), severity: 1)
+        refreshFollowUp()
+        app.log(.storage, String(localized: "\(r.title) removed without leftovers"), detail: String(localized: "\(result.removed.count) items removed") + (result.restored.isEmpty ? "" : String(localized: ", \(result.restored.count) earlier items put back")) + (result.failed.isEmpty ? "" : String(localized: ", \(result.failed.count) items could not be removed")), severity: 1)
         return result
     }
 
@@ -819,8 +879,12 @@ final class InstallDetective {
     }
 
     func delete(_ id: UUID) {
+        let helperCopies = reports.first { $0.id == id }?.items.contains { $0.backup?.byHelper == true } ?? false
         reports.removeAll { $0.id == id }
+        armedReports.remove(id)
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(id.uuidString + ".json"))
+        deleteBackups(id, hadHelperCopies: helperCopies)
+        refreshFollowUp()
     }
 
     func deleteAll() {

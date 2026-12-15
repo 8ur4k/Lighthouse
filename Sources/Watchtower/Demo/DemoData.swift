@@ -118,6 +118,7 @@ enum DemoData {
                 case .security: if let v = SecurityTab(rawValue: t) { app.securityTab = v }
                 case .devices: if let v = DevicesTab(rawValue: t) { app.devicesTab = v }
                 case .storage: if let v = StorageModel.Tab(rawValue: t) { app.storage.tab = v }
+                case .installs: app.installs.shownReport = t == "report" ? app.installs.reports.first?.id : nil
                 case .selfControl:
                     if let v = SelfControlTab(rawValue: t) { app.selfControlTab = v }
                     // selfControl/features/replay,interface: those cards open.

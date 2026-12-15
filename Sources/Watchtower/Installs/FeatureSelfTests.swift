@@ -172,7 +172,86 @@ enum FeatureSelfTests {
         try? FileManager.default.removeItem(atPath: pref)
         let enc = (try? JSONEncoder().encode(done)).flatMap { try? JSONDecoder().decode(InstallReport.self, from: $0) }
         check(String(localized: "report can be saved and read"), enc?.items.count == done.items.count)
+        undoAndFollowChecks(tag: tag)
         return finish(reportPath)
+    }
+
+    /// Replaced / changed / deleted items, their copies, following the app after the report, the AI payload.
+    private static func undoAndFollowChecks(tag: String) {
+        let fm = FileManager.default
+        let h = InstallPaths.home
+        let pref = h + "/Library/Preferences"
+        let replaced = pref + "/io.watchtower.\(tag).replaced.plist"
+        let changed = pref + "/io.watchtower.\(tag).changed.plist"
+        let deleted = pref + "/io.watchtower.\(tag).deleted.plist"
+        for p in [replaced, changed, deleted] { fm.createFile(atPath: p, contents: Data("<plist>before</plist>".utf8)) }
+        let before = InstallPaths.snapshot()
+        var r = InstallReport(title: "Test", trigger: .manual, started: Date().addingTimeInterval(2.5))
+        usleep(700_000)
+        try? fm.removeItem(atPath: replaced)
+        fm.createFile(atPath: replaced, contents: Data("<plist>new</plist>".utf8))
+        try? Data("<plist>changed</plist>".utf8).write(to: URL(fileURLWithPath: changed))
+        try? fm.removeItem(atPath: deleted)
+        // As the live stream reports them: both were there before.
+        r.items.append(InstallItem(path: changed, category: .preferences, status: .modified, touches: 1, processes: ["Test"], firstSeen: Date(), lastSeen: Date()))
+        r.items.append(InstallItem(path: replaced, category: .preferences, status: .modified, touches: 2, processes: ["Test"], firstSeen: Date(), lastSeen: Date()))
+        r.ended = Date()
+        let done = InstallDetective.finalize(r, before: before, shellBefore: [:])
+        let rep = done.items.first { $0.path == replaced }, ch = done.items.first { $0.path == changed }, del = done.items.first { $0.path == deleted }
+        check(String(localized: "a replaced item is told apart"), rep?.status == .created && rep?.replaced == true, rep.map { "\($0.status) \($0.replaced ?? false)" } ?? String(localized: "none"))
+        check(String(localized: "changed and deleted items found"), ch?.status == .modified && del?.status == .deleted,
+              "\(ch.map { "\($0.status)" } ?? "-") / \(del.map { "\($0.status)" } ?? "-")")
+        let cands = Set(InstallDetective.backupCandidates(done).map(\.path))
+        check(String(localized: "copies are kept of replaced, changed and deleted items"), cands.isSuperset(of: [replaced, changed, deleted]), String(cands.count))
+        check(String(localized: "no copies of caches or temporary files"), !InstallDetective.backupCandidates(InstallReport(title: "x", trigger: .manual, started: Date(), items: [
+            InstallItem(path: h + "/Library/Caches/x", category: .cache, status: .deleted, firstSeen: Date(), lastSeen: Date()),
+            InstallItem(path: "§temp", category: .temp, status: .deleted, firstSeen: Date(), lastSeen: Date())])).contains { _ in true })
+        check(String(localized: "home folder items are copied by the app"), InstallDetective.keptByApp(changed) && !InstallDetective.keptByApp("/Library/LaunchDaemons/x.plist"))
+        // Copy out (here from the live disk instead of a snapshot: mount root "") and back.
+        let store = NSTemporaryDirectory() + "wt-backup-\(tag)"
+        let out = InstallDetective.copyOut([changed], from: "", to: store)
+        let copy = store + changed
+        check(String(localized: "a copy is made and measured"), out.saved[changed] != nil && fm.contents(atPath: copy) == Data("<plist>changed</plist>".utf8),
+              out.errors.values.joined(separator: ", "))
+        try? fm.removeItem(atPath: store)
+        for p in [replaced, changed, deleted] { try? fm.removeItem(atPath: p) }
+
+        // Following: a new item named after the app, a change inside its own item, its own item deleted.
+        let id = UUID()
+        let own = h + "/Library/Application Support/" + tag + "-own"
+        try? fm.createDirectory(atPath: own, withIntermediateDirectories: true)
+        var fr = InstallReport(title: tag, trigger: .manual, started: Date())
+        fr.subjects = [InstallSubject(path: "/Applications/\(tag).app", name: tag, bundleID: "io.example.\(tag.lowercased())")]
+        fr.items = [InstallItem(path: own, category: .support, status: .created, firstSeen: Date(), lastSeen: Date())]
+        fr.id = id
+        let tg = InstallFollowUp.target(for: fr)
+        let named = h + "/Library/Application Support/io.example.\(tag.lowercased()).cache"
+        try? fm.createDirectory(atPath: named, withIntermediateDirectories: true)
+        let other = h + "/Library/Application Support/WTUnrelated-" + String(UUID().uuidString.prefix(6))
+        try? fm.createDirectory(atPath: other, withIntermediateDirectories: true)
+        var seen = Set<String>()
+        func ev(_ p: String, _ op: String) -> FSActivityEvent { FSActivityEvent(time: Date(), pid: 0, process: "", op: op, path: p, bytes: 0) }
+        let hits = InstallFollowUp.match([ev(own + "/state.db", "write"), ev(named, "mkdir"), ev(other, "mkdir")], targets: [tg],
+                                         ownIndex: [own: [0]], reported: &seen)
+        check(String(localized: "following: a write in its own files is counted"), hits.contains { $0.change.reason == .ownItemChanged && $0.change.item == own })
+        check(String(localized: "following: a new item with the app's name is found"), hits.contains { $0.newItem && $0.change.item == named && $0.change.reason == .newItemNamed })
+        check(String(localized: "following: other apps' new items are left out"), !hits.contains { $0.change.item == other })
+        let again = InstallFollowUp.match([ev(named, "write")], targets: [tg], ownIndex: [own: [0]], reported: &seen)
+        check(String(localized: "following: a new item counts once"), again.isEmpty)
+        try? fm.removeItem(atPath: own)
+        let gone = InstallFollowUp.match([ev(own, "rmdir")], targets: [tg], ownIndex: [own: [0]], reported: &seen)
+        check(String(localized: "following: its own item deleted"), gone.first?.change.reason == .ownItemDeleted)
+        try? fm.removeItem(atPath: named)
+        try? fm.removeItem(atPath: other)
+
+        // AI: metadata only (home as ~, Terminal lines as counts), items addressable by id.
+        var ar = fr
+        ar.items.append(InstallItem(path: h + "/.zshrc", category: .shell, status: .modified, firstSeen: Date(), lastSeen: Date()))
+        ar.shellChanges = [InstallShellChange(path: h + "/.zshrc", added: ["export SECRET_TOKEN=abc123"], removed: [], before: "old")]
+        let (payload, ids) = InstallDetective.aiPayload(ar, note: nil)
+        let text = payload.compactString()
+        check(String(localized: "AI data: no file contents, no home path"), !text.contains("SECRET_TOKEN") && !text.contains(h + "/") && text.contains("lines_added"))
+        check(String(localized: "AI data: items have ids"), ids.values.contains(own) && ids.count == ar.items.count)
     }
 
     private static func finish(_ path: String?) -> Bool {

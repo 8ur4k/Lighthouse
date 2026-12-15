@@ -318,6 +318,34 @@ extension DemoData {
         r.processes = ["Photo Editor": 3_210, "Finder": 980, "installer": 0, "cfprefsd": 12]
         r.hosts = [InstallHost(host: "updates.example.com", process: "Photo Editor", bytes: 18_000_000), InstallHost(host: "telemetry.example.com", process: "Photo Editor", bytes: 42_000)]
         r.loginItems = [InstallLoginItem(name: "Photo Editor Updater", detail: "com.example.photoeditor.updater")]
+        // What it replaced and deleted (copies kept for undo) and what it did after the report.
+        var old = it("/Applications/Photo Editor Lite.app", .app, .deleted, 0, "installer")
+        old.backup = InstallBackup(size: 640_000_000, byHelper: true, savedAt: start.addingTimeInterval(150))
+        var plug = it("/Library/Audio/Plug-Ins/Components/PhotoEditorSound.component", .plugin, .created, 12_000_000, "installer")
+        plug.replaced = true
+        plug.backup = InstallBackup(size: 9_000_000, byHelper: true, savedAt: start.addingTimeInterval(150))
+        r.items += [old, plug]
+        var lateAgent = InstallItem(path: "~/Library/LaunchAgents/com.example.photoeditor.sync.plist", category: .launchAgent, status: .created, size: 900,
+                                    touches: 1, processes: [], firstSeen: now.addingTimeInterval(-8 * 60), lastSeen: now.addingTimeInterval(-8 * 60))
+        lateAgent.later = true
+        lateAgent.detail = String(localized: "Runs: \("/Applications/Photo Editor.app/Contents/MacOS/SyncAgent")") + " · " + String(localized: "starts at startup")
+        r.items.append(lateAgent)
+        r.items[3].laterTouches = 214
+        r.items[3].laterSeen = now.addingTimeInterval(-120)
+        r.followUntil = start.addingTimeInterval(140 + 7 * 86_400)
+        r.later = [
+            InstallLaterChange(t: now.addingTimeInterval(-14 * 60), path: "/Applications/Photo Editor.app/Contents/MacOS/Photo Editor", item: "/Applications/Photo Editor.app",
+                               op: "write", category: .app, reason: .appChanged, count: 38),
+            InstallLaterChange(t: now.addingTimeInterval(-8 * 60), path: lateAgent.path, item: lateAgent.path, op: "creat", category: .launchAgent, reason: .newLaunchItemRunsApp),
+        ]
+        r.aiReview = InstallAIReview(date: now.addingTimeInterval(-5 * 60), result: AIExplanation(
+            title: String(localized: "A photo editor with an updater and a sync agent"),
+            summary: String(localized: "Most of what it added is normal for a photo editor: the app, its data, preferences and caches. It also installed an administrator helper and, a few minutes after the report, a second background item that starts at login."),
+            risk: "medium", verdict: String(localized: "Keep it if you use sync; otherwise turn the sync agent off in Startup Items."),
+            points: [String(localized: "Signed and notarized by its developer."), String(localized: "The updater and its servers match the app's name.")],
+            actions: [String(localized: "Check Startup Items for the sync agent."), String(localized: "Remove Without Leftovers puts the deleted Lite version back if you change your mind.")]),
+            flagged: [InstallAIFlag(path: lateAgent.path, reason: String(localized: "Added after the installation and starts at every login."), risk: "medium"),
+                      InstallAIFlag(path: "/Library/PrivilegedHelperTools/com.example.photoeditor.helper", reason: String(localized: "Runs with administrator rights; usual for updaters, but worth knowing."), risk: "low")])
         var r2 = InstallReport(title: "Font Pack", trigger: .package, triggerDetail: "FontPack.pkg", started: now.addingTimeInterval(-3 * 86400), ended: now.addingTimeInterval(-3 * 86400 + 35))
         r2.items = [InstallItem(path: "/Library/Fonts/Example Sans.ttf", category: .fonts, status: .created, size: 1_800_000, touches: 1, processes: ["installer"], firstSeen: r2.started, lastSeen: r2.started)]
         r2.receipts = [InstallReceipt(id: "com.example.fontpack", version: "1.0", location: "/", files: 12)]

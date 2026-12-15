@@ -102,7 +102,8 @@ final class SelfSampler: @unchecked Sendable {
         "ps": .processes, "taskpolicy": .processes, "renice": .processes,
         "system_profiler": .devices, "ioreg": .devices, "pmset": .system,
         "csrutil": .security, "spctl": .security, "fdesetup": .security, "profiles": .security, "codesign": .security,
-        "sfltool": .installs, "pkgutil": .installs, "afplay": .mixer, "mdls": .storage, "mdfind": .storage, "tmutil": .storage,
+        "sfltool": .installs, "pkgutil": .installs, "afplay": .mixer, "mdls": .storage, "mdfind": .storage, "tmutil": .installs,
+        "ditto": .installs, "mount_apfs": .installs, "umount": .installs,
         "pfctl": .helper, "dnctl": .helper, "osascript": .helper,
     ]
 

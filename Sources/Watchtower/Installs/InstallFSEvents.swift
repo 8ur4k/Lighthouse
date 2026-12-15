@@ -8,6 +8,9 @@ import CoreServices
 final class InstallFSEvents {
     private var stream: FSEventStreamRef?
     private let handler: ([FSActivityEvent]) -> Void
+    private let roots: [String]
+    private let queue: DispatchQueue
+    private let latency: CFTimeInterval
 
     static var watchedRoots: [String] {
         let h = InstallPaths.home
@@ -15,9 +18,13 @@ final class InstallFSEvents {
                 h + "/.local"].filter { FileManager.default.fileExists(atPath: $0) }
     }
 
-    /// `handler` runs on the main queue.
-    init(handler: @escaping ([FSActivityEvent]) -> Void) {
+    /// `handler` runs on `queue` (the main queue by default).
+    init(roots: [String] = InstallFSEvents.watchedRoots, queue: DispatchQueue = .main, latency: CFTimeInterval = 0.3,
+         handler: @escaping ([FSActivityEvent]) -> Void) {
         self.handler = handler
+        self.roots = roots
+        self.queue = queue
+        self.latency = latency
     }
 
     func start() {
@@ -38,9 +45,9 @@ final class InstallFSEvents {
         }
         let flags = UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer
                            | kFSEventStreamCreateFlagWatchRoot)
-        guard let s = FSEventStreamCreate(nil, callback, &ctx, Self.watchedRoots as CFArray,
-                                          FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3, flags) else { return }
-        FSEventStreamSetDispatchQueue(s, DispatchQueue.main)
+        guard !roots.isEmpty, let s = FSEventStreamCreate(nil, callback, &ctx, roots as CFArray,
+                                          FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, flags) else { return }
+        FSEventStreamSetDispatchQueue(s, queue)
         FSEventStreamStart(s)
         stream = s
     }

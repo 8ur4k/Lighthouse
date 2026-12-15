@@ -123,7 +123,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return String(localized: "Watches startup items and checks running processes for risks.")
         case .devices: return String(localized: "Watches Bluetooth, USB, displays and camera/microphone use.")
         case .mixer: return String(localized: "Per-app volume, mute and output, and microphone priority (Core Audio).")
-        case .installs: return String(localized: "Notices installs and records what they put on the Mac; heavy only while a recording runs.")
+        case .installs: return String(localized: "Notices installs and records what they put on the Mac; heavy only while a recording runs. After a report it follows the app's files for a few days (light file notices).")
         case .storage: return String(localized: "Disk scans, cleanup and duplicate search. Runs only when you start it.")
         case .helper: return String(localized: "Firewall rules, speed limits, packet capture and file activity (fs_usage). Needed by Network, Rules and Install Detective.")
         case .dpi: return String(localized: "Relays web traffic to get around DPI blocks. Its network traffic is other apps' traffic passing through, not extra.")

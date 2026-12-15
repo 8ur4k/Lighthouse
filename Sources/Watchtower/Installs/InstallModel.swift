@@ -148,6 +148,78 @@ struct InstallItem: Codable, Identifiable, Hashable, Sendable {
     /// A launch plist's program and schedule, a receipt's package id…
     var detail: String?
     var removedAt: Date?
+    /// An older version was there before the install and was replaced (status `created`).
+    var replaced: Bool?
+    /// A copy of how it was before the install (deleted, replaced or changed items), to put back on uninstall.
+    var backup: InstallBackup?
+    /// Why no copy was kept (too large, helper missing…).
+    var backupNote: String?
+    /// Appeared after the report was finished (found while following the app).
+    var later: Bool?
+    /// Writes inside it after the report was finished.
+    var laterTouches: Int?
+    var laterSeen: Date?
+
+    /// It was there before the install: putting the backup back undoes what the install did to it.
+    var existedBefore: Bool { status == .deleted || status == .modified || replaced == true }
+}
+
+/// The copy of an item as it was when the recording started (from an APFS snapshot).
+struct InstallBackup: Codable, Hashable, Sendable {
+    var size: Int64
+    /// Kept by the helper (outside the home folder, root-only place) or by the app (data folder).
+    var byHelper: Bool
+    var savedAt: Date
+    var restoredAt: Date?
+}
+
+/// Why a change after the report counts for it.
+enum InstallLaterReason: String, Codable, Sendable {
+    case ownItemChanged, ownItemDeleted, ownLaunchItemChanged, appChanged, newItemNamed, newLaunchItemRunsApp, shellMentions
+
+    var title: String {
+        switch self {
+        case .ownItemChanged: return String(localized: "Changed a file it installed")
+        case .ownItemDeleted: return String(localized: "Something it installed was deleted")
+        case .ownLaunchItemChanged: return String(localized: "Its background item was changed")
+        case .appChanged: return String(localized: "The app's own program files changed (an update?)")
+        case .newItemNamed: return String(localized: "New item with the app's name")
+        case .newLaunchItemRunsApp: return String(localized: "New background item that runs the app's files")
+        case .shellMentions: return String(localized: "Terminal setting changed to mention the app")
+        }
+    }
+    /// Worth a notification.
+    var serious: Bool {
+        switch self {
+        case .newLaunchItemRunsApp, .shellMentions, .ownLaunchItemChanged: return true
+        default: return false
+        }
+    }
+}
+
+/// A change found while following an installed app after its report was finished.
+struct InstallLaterChange: Codable, Hashable, Sendable {
+    var t: Date
+    var path: String
+    var item: String
+    var op: String
+    var category: InstallCategory
+    var reason: InstallLaterReason
+    var count: Int = 1
+}
+
+/// What the AI said about a report (only metadata was sent).
+struct InstallAIReview: Codable, Hashable, Sendable {
+    var date: Date
+    var result: AIExplanation
+    var flagged: [InstallAIFlag]
+}
+
+struct InstallAIFlag: Codable, Hashable, Sendable {
+    var path: String
+    var reason: String
+    /// "low" / "medium" / "high" (stored in English, shown translated).
+    var risk: String
 }
 
 /// A raw file event shown in the report's timeline.
@@ -249,6 +321,13 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var pinned = false
     var firstLaunchRecorded = false
     var uninstalledAt: Date?
+    /// Following the app after the report: until when, and whether the user stopped it.
+    var followUntil: Date?
+    var followStopped: Bool?
+    var later: [InstallLaterChange]?
+    var aiReview: InstallAIReview?
+    /// Why nothing could be backed up (no helper, snapshot failed…).
+    var backupNote: String?
 
     static let maxEvents = 8000
 
@@ -260,6 +339,13 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var removableItems: [InstallItem] {
         items.filter { $0.status == .created && $0.category.removable && $0.removedAt == nil && FileManager.default.fileExists(atPath: $0.path) }
     }
+    var laterChanges: [InstallLaterChange] { later ?? [] }
+    var isFollowing: Bool { uninstalledAt == nil && followStopped != true && (followUntil ?? .distantPast) > Date() }
+    var backedUpItems: [InstallItem] { items.filter { $0.backup != nil } }
+    var backupSize: Int64 { items.reduce(0) { $0 + ($1.backup?.size ?? 0) } }
+    /// Items whose earlier version can be put back.
+    var restorableItems: [InstallItem] { items.filter { $0.backup != nil && $0.backup?.restoredAt == nil } }
+    var hasUndo: Bool { !removableItems.isEmpty || !restorableItems.isEmpty }
 }
 
 /// Maps a path to the item it belongs to (the first folder/file under a known place) and the kind of place.

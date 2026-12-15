@@ -6,13 +6,12 @@ import UniformTypeIdentifiers
 /// Install Detective: the live recording, the start buttons and the saved reports.
 struct InstallsView: View {
     private var app: AppModel { AppModel.shared }
-    @ViewState private var selected: UUID?
 
     var body: some View {
         let d = app.installs
         Group {
-            if let id = selected, let r = d.reports.first(where: { $0.id == id }) {
-                InstallReportView(report: r) { selected = nil }
+            if let id = d.shownReport, let r = d.reports.first(where: { $0.id == id }) {
+                InstallReportView(report: r) { d.shownReport = nil }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -29,7 +28,7 @@ struct InstallsView: View {
                         if let m = d.lastMessage, !d.isRecording {
                             Label(m, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                         }
-                        ReportList(select: { selected = $0 })
+                        ReportList(select: { d.shownReport = $0 })
                     }
                     .padding(24)
                 }
@@ -339,6 +338,13 @@ private struct ReportList: View {
                         Text("Until I delete them").tag(0)
                     }
                     .labelsHidden().fixedSize()
+                    Picker("Follow apps after installing", selection: Binding(get: { d.followDays }, set: { d.followDays = $0 })) {
+                        ForEach(InstallDetective.followChoices, id: \.self) { n in
+                            Text(n == 0 ? String(localized: "Don't follow after installing") : String(localized: "Follow for \(n) days after installing")).tag(n)
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                    .help("After a report, Watchtower keeps watching the app's files and new startup items that point to it, to catch something it does later")
                     if !d.reports.isEmpty {
                         Button("Delete All") { confirmDeleteAll = true }.controlSize(.small)
                     }
@@ -381,6 +387,12 @@ private struct ReportRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            if r.isFollowing { Image(systemName: "eye.fill").foregroundStyle(.blue).help("Following the app after the installation") }
+            let serious = r.laterChanges.filter { $0.reason != .ownItemChanged && $0.reason != .appChanged }.count
+            if serious > 0 { Pill(text: String(localized: "\(serious) later"), color: .blue, symbol: "clock.badge.exclamationmark") }
+            if let risk = r.aiReview?.result.risk, AppModel.shared.ai.isAvailable {
+                Pill(text: InstallAIRisk.label(risk), color: InstallAIRisk.color(risk), symbol: "sparkles")
+            }
             Pill(text: String(localized: "\(r.created.count) added"), color: .green, symbol: "plus")
             if !r.riskyItems.isEmpty || !r.loginItems.isEmpty {
                 Pill(text: String(localized: "\(r.riskyItems.count + r.loginItems.count) attention"), color: .orange, symbol: "exclamationmark.shield.fill")
