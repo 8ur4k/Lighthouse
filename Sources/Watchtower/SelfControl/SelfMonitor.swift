@@ -207,9 +207,9 @@ final class SelfMonitor {
             let raw = await withCheckedContinuation { c in queue.async { c.resume(returning: SelfMeter.measure(SelfFeature.selfControl.rawValue) { sampler.collect(fsUsageOwner: owner) }) } }
             var hc: [Int32: ProcCounters]?
             if !raw.restricted.isEmpty, app.helper.isConnected { hc = await app.helper.procCounters(pids: raw.restricted) }
-            let helperCounters = hc
+            let helperCounters = hc, helperAt = Date().timeIntervalSince1970
             let snap = await withCheckedContinuation { c in
-                queue.async { c.resume(returning: SelfMeter.measure(SelfFeature.selfControl.rawValue) { sampler.compute(raw, helper: helperCounters, input: given) }) }
+                queue.async { c.resume(returning: SelfMeter.measure(SelfFeature.selfControl.rawValue) { sampler.compute(raw, helper: helperCounters, helperAt: helperAt, input: given) }) }
             }
             UIBeat.shared.post { [weak self] in self?.apply(snap) }
             self.busy = false
@@ -271,8 +271,9 @@ final class SelfMonitor {
         return out
     }
 
-    func apply(_ snap: SelfSnapshot) {
+    func apply(_ fresh: SelfSnapshot) {
         refreshProfile()
+        let snap = smoother.add(fresh, window: smoothingWindow)
         snapshot = snap
         lastSample = snap.time
         var total = snap.total
@@ -290,9 +291,39 @@ final class SelfMonitor {
         let a = totalRated.level >= .veryHigh
         if alarm != a { alarm = a }
         totalHistory.push(total, level: totalRated.level)
+        if heavyOrderAt.map({ snap.time.timeIntervalSince($0) >= 15 }) ?? true {
+            heavyOrder = rankHeaviest()
+            heavyOrderAt = snap.time
+        }
         stack.append(snap.features.mapValues(\.cpu))
         if stack.count > SelfHistory.length { stack.removeFirst(stack.count - SelfHistory.length) }
     }
+
+    @ObservationIgnored private var smoother = SelfSmoother()
+
+    /// "Heaviest first": ranked by the last 30 s (average level, then average CPU) and re-ranked every 15 s, so the
+    /// cards stay where they are long enough to be read.
+    private(set) var heavyOrder: [SelfFeature] = []
+    @ObservationIgnored private var heavyOrderAt: Date?
+
+    func heaviestOrder(_ all: [SelfFeature]) -> [SelfFeature] {
+        let known = heavyOrder.filter { all.contains($0) }
+        return known + all.filter { !known.contains($0) }
+    }
+
+    private func rankHeaviest() -> [SelfFeature] {
+        let n = max(1, Int((30 / (interval ?? 2)).rounded()))
+        func mean(_ a: [Double]) -> Double { let t = a.suffix(n); return t.isEmpty ? 0 : t.reduce(0, +) / Double(t.count) }
+        let score = Dictionary(uniqueKeysWithValues: SelfFeature.allCases.map { f -> (SelfFeature, (Double, Double)) in
+            let h = history[f] ?? SelfHistory()
+            return (f, (mean(h.level).rounded(), mean(h.cpu)))
+        })
+        return SelfFeature.allCases.sorted { score[$0]! > score[$1]! }
+    }
+    /// Rates are shown as the average of this many seconds: a whole multiple of the 1 s and 2 s periods of
+    /// Watchtower's own jobs (window update, processes, nettop, the DPI service's checks), so their beats cancel out.
+    /// Rated over one measurement, a job every 2 s fell into every other window and the app swung 15 % ↔ 45 %.
+    private var smoothingWindow: TimeInterval { max(6, 3 * (interval ?? 2)) }
 
     /// The total without the relay's pass-through traffic.
     var total: SelfReading {
@@ -302,4 +333,58 @@ final class SelfMonitor {
     }
 
     func reading(_ f: SelfFeature) -> SelfReading { snapshot.features[f] ?? SelfReading() }
+}
+
+/// Turns each measurement into the average of the last few seconds (rate × time summed, divided by the time), so a
+/// job that runs every 2 s no longer makes every other value high. Memory and counts stay the latest.
+struct SelfSmoother {
+    private var items: [(time: Date, span: Double, snap: SelfSnapshot)] = []
+
+    mutating func add(_ snap: SelfSnapshot, window: TimeInterval) -> SelfSnapshot {
+        let span = items.last.map { min(window, max(0.05, snap.time.timeIntervalSince($0.time))) } ?? 1
+        items.append((snap.time, span, snap))
+        // Keep the newest pieces that together cover the window.
+        var covered = 0.0, keep = 0
+        for it in items.reversed() {
+            keep += 1; covered += it.span
+            if covered >= window { break }
+        }
+        items.removeFirst(items.count - keep)
+        guard items.count > 1 else { return snap }
+        let total = items.reduce(0) { $0 + $1.span }
+
+        var out = snap
+        out.total = Self.mix(items.map { ($0.span, $0.snap.total) }, latest: snap.total, total: total)
+        var feats: [SelfFeature: SelfReading] = [:]
+        for f in Set(items.flatMap { $0.snap.features.keys }) {
+            let latest = snap.features[f] ?? SelfReading()
+            feats[f] = Self.mix(items.map { ($0.span, $0.snap.features[f] ?? SelfReading()) }, latest: latest, total: total)
+        }
+        out.features = feats
+        out.processes = snap.processes.map { p in
+            var q = p
+            var cpu = 0.0, gpu = 0.0, disk = 0.0, power = 0.0, nin = 0.0, nout = 0.0, t = 0.0
+            for it in items {
+                guard let o = it.snap.processes.first(where: { $0.pid == p.pid }) else { continue }
+                cpu += o.cpu * it.span; gpu += o.gpu * it.span; disk += o.disk * it.span
+                power += o.power * it.span; nin += o.netIn * it.span; nout += o.netOut * it.span; t += it.span
+            }
+            guard t > 0 else { return q }
+            q.cpu = cpu / t; q.gpu = gpu / t; q.disk = disk / t; q.power = power / t; q.netIn = nin / t; q.netOut = nout / t
+            return q
+        }
+        return out
+    }
+
+    private static func mix(_ parts: [(Double, SelfReading)], latest: SelfReading, total: Double) -> SelfReading {
+        var r = latest
+        func avg(_ v: (SelfReading) -> Double) -> Double { parts.reduce(0) { $0 + v($1.1) * $1.0 } / total }
+        r.cpu = avg { $0.cpu }
+        r.netIn = avg { $0.netIn }
+        r.netOut = avg { $0.netOut }
+        if latest.gpu != nil { r.gpu = avg { $0.gpu ?? 0 } }
+        if latest.disk != nil { r.disk = avg { $0.disk ?? 0 } }
+        if latest.power != nil { r.power = avg { $0.power ?? 0 } }
+        return r
+    }
 }

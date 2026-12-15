@@ -88,6 +88,10 @@ final class SelfSampler: @unchecked Sendable {
         var procs: [(KProcEntry, SelfFeature, String, SelfProcess.Kind)]
         var direct: [Int32: ProcCounters]
         var restricted: [Int32]
+        /// When `direct`, the app's threads and the meters were read (all at the same moment, so their windows match).
+        var time: TimeInterval
+        var threads: [OwnThreads.Sample]
+        var meter: (totals: [String: UInt64], onMain: UInt64)
     }
 
     /// Small tools the app starts, by the feature they work for.
@@ -148,9 +152,14 @@ final class SelfSampler: @unchecked Sendable {
         for (pid, m) in mine {
             guard let e = byPid[pid] else { continue }
             procs.append((e, m.0, m.1, m.2))
-            if let c = ProcCounters.read(pid: pid) { direct[pid] = c } else { restricted.append(pid) }
+            if pid != me, let c = ProcCounters.read(pid: pid) { direct[pid] = c } else if pid != me { restricted.append(pid) }
         }
-        return Raw(procs: procs, direct: direct, restricted: restricted)
+        // The app's own counters, threads and meters last and together.
+        let time = Date().timeIntervalSince1970
+        if let c = ProcCounters.read(pid: me) { direct[me] = c }
+        let threads = OwnThreads.sample()
+        let meter = SelfMeter.snapshot()
+        return Raw(procs: procs, direct: direct, restricted: restricted, time: time, threads: threads, meter: meter)
     }
 
     private static func path(_ pid: Int32) -> String? {
@@ -160,8 +169,9 @@ final class SelfSampler: @unchecked Sendable {
     }
 
     /// Step 2: rates, the app split between its features, and the sums.
-    func compute(_ raw: Raw, helper: [Int32: ProcCounters]?, input: SelfSampleInput) -> SelfSnapshot {
-        let now = Date().timeIntervalSince1970
+    /// `helperAt`: when the helper's counters were read (they arrive a moment after `raw`).
+    func compute(_ raw: Raw, helper: [Int32: ProcCounters]?, helperAt: TimeInterval, input: SelfSampleInput) -> SelfSnapshot {
+        let now = raw.time
         if helper == nil, !raw.restricted.isEmpty, Date().timeIntervalSince(lastPS) > 5 {
             psCache = ProcessSampler.readPS()
             lastPS = Date()
@@ -174,6 +184,8 @@ final class SelfSampler: @unchecked Sendable {
             alive.insert(e.pid)
             var p = SelfProcess(pid: e.pid, name: name, feature: feature, kind: kind, isRoot: e.uid == 0)
             if let c = raw.direct[e.pid] ?? helper?[e.pid] {
+                // Each counter's rate over the time between its own reads.
+                let now = raw.direct[e.pid] != nil ? raw.time : helperAt
                 p.measured = true
                 p.memory = c.footprint
                 p.threads = Int(c.threads)
@@ -211,7 +223,7 @@ final class SelfSampler: @unchecked Sendable {
         }
         if let app = appProc {
             total.add(app)
-            splitApp(app, input: input, into: &features, now: now)
+            splitApp(app, input: (input, raw.threads, raw.meter), into: &features, now: now)
             out.insert(app, at: 0)
         }
         out.sort { ($0.kind.rawValue, -$0.cpu) < ($1.kind.rawValue, -$1.cpu) }
@@ -220,9 +232,8 @@ final class SelfSampler: @unchecked Sendable {
 
     /// Splits the app process: main thread → interface, Core Audio threads → mixer, measured blocks → their feature,
     /// the rest → other. Memory and disk stay with the app as a whole (shared, cannot be split honestly).
-    private func splitApp(_ app: SelfProcess, input: SelfSampleInput, into features: inout [SelfFeature: SelfReading], now: TimeInterval) {
-        let threads = OwnThreads.sample()
-        let meter = SelfMeter.snapshot()
+    private func splitApp(_ app: SelfProcess, input all: (SelfSampleInput, [OwnThreads.Sample], (totals: [String: UInt64], onMain: UInt64)), into features: inout [SelfFeature: SelfReading], now: TimeInterval) {
+        let (input, threads, meter) = all
         let dt: Double
         if let p = prevAppCPU { dt = max(0.05, now - p.1) } else { dt = 1 }
         let had = prevAppCPU != nil

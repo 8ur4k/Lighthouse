@@ -365,6 +365,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   ratings. Sampling runs on every n-th UIBeat (`beat()`), not a timer of its own: with two timers a window held one
   UI update, then two, and the interface line zigzagged. Measured 2026-12-15 (demo): Self Control 5–6 % vs Overview 0.4 %
   of a core (the rest is SwiftUI layout of the cards).
+- Shown rates are 6 s averages (`SelfSmoother`, ≥ 3 samples): Watchtower's own jobs run every 1–2 s, so 1 s readings
+  alternated 0/20 % (15 ↔ 45 % for the app, 2026-12-15). The app's counters, its threads and the meters are read at the
+  same moment (`Raw.time`); helper counters get their own time. "Heaviest first" ranks by the last 30 s every 15 s
+  (`heavyOrder`). The self-test checks a 2 s job: raw swings, shown stays steady.
 - `LiveLanguage` answers `String(localized:)` from a table read once: the private lookup with an explicit localization
   list reparses Localizable.strings on every call (1.6.5: over half of the main thread on the Self Control screen).
 

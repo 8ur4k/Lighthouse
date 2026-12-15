@@ -9,7 +9,7 @@ enum SelfControlSelfTest {
         func check(_ c: Bool, _ what: String) { print(c ? "  ok  " : "  FAIL", what); if !c { ok = false } }
         OwnThreads.rememberMainThread()
         let s = SelfSampler()
-        _ = s.compute(s.collect(fsUsageOwner: .helper), helper: nil, input: SelfSampleInput())
+        _ = s.compute(s.collect(fsUsageOwner: .helper), helper: nil, helperAt: Date().timeIntervalSince1970, input: SelfSampleInput())
         // ~0.3 s of measured "storage" work on a background thread, ~0.2 s of unmeasured main-thread work.
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
@@ -18,7 +18,7 @@ enum SelfControlSelfTest {
         }
         burn(0.2)
         done.wait()
-        let snap = s.compute(s.collect(fsUsageOwner: .helper), helper: nil, input: SelfSampleInput())
+        let snap = s.compute(s.collect(fsUsageOwner: .helper), helper: nil, helperAt: Date().timeIntervalSince1970, input: SelfSampleInput())
         for p in snap.processes {
             print(String(format: "  %-24@ %-14@ pid %6d  cpu %6.1f%%  mem %@", p.name as NSString, p.feature.rawValue as NSString, p.pid, p.cpu, Fmt.memory(p.memory) as NSString))
         }
@@ -43,6 +43,26 @@ enum SelfControlSelfTest {
         var pressed = small; pressed.memoryPressure = 4
         check(ImpactScale.memory(600 << 20, pressed).level > ImpactScale.memory(600 << 20, small).level, "memory pressure adds steps")
         check(ImpactScale.cpu(0, small).level == .none, "nothing is no impact")
+        // A job every 2 s sampled every 1 s: raw values swing, the shown (averaged) ones must not.
+        var smoother = SelfSmoother()
+        var raw: [Double] = [], shown: [Double] = []
+        for i in 0..<14 {
+            if i % 2 == 0 {
+                let g = DispatchSemaphore(value: 0)
+                DispatchQueue.global().async { SelfMeter.measure("devices") { burn(0.25) }; g.signal() }
+                g.wait()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            let sn = s.compute(s.collect(fsUsageOwner: .helper), helper: nil, helperAt: Date().timeIntervalSince1970, input: SelfSampleInput())
+            let v = sn.features[.devices]?.cpu ?? 0
+            let m = smoother.add(sn, window: 6).features[.devices]?.cpu ?? 0
+            if i >= 7 { raw.append(v); shown.append(m) }
+        }
+        func swing(_ a: [Double]) -> Double { (a.max() ?? 0) - (a.min() ?? 0) }
+        print(String(format: "  2 s job: raw %@  shown %@", raw.map { String(format: "%.0f", $0) }.joined(separator: " ") as NSString,
+                     shown.map { String(format: "%.0f", $0) }.joined(separator: " ") as NSString))
+        check(swing(raw) > 10, "a job every 2 s makes raw 1 s values swing")
+        check(swing(shown) < max(3, swing(raw) / 4), "shown values stay steady")
         print(ok ? "Self Control self-test passed" : "Self Control self-test FAILED")
         return ok
     }
