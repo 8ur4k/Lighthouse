@@ -81,7 +81,7 @@ final class InstallDetective {
     var reportsFolder: URL { WT.userDataDir.appendingPathComponent("installs", isDirectory: true) }
 
     /// Processes that install things: their writes always count during a recording.
-    static let installerNames: Set<String> = [
+    nonisolated static let installerNames: Set<String> = [
         "Installer", "installer", "installd", "system_installd", "package_script_service", "package_script_s", "shove",
         "Installer Progress", "PackageKit", "pkgutil", "ditto", "cp", "mv", "rsync", "Finder", "hdiutil", "diskimages-helper",
         "diskimagesiod", "DiskImageMounter", "launchctl", "sh", "bash", "zsh", "dash", "python", "python3", "perl", "ruby", "osascript",

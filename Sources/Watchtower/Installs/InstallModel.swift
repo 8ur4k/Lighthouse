@@ -340,7 +340,8 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var riskyItems: [InstallItem] { items.filter { $0.category.risk >= 2 && $0.status != .temporary } }
     var duration: TimeInterval { (ended ?? Date()).timeIntervalSince(started) }
     var removableItems: [InstallItem] {
-        items.filter { $0.status == .created && $0.category.removable && $0.removedAt == nil && !InstallPaths.isSystemManaged($0.path)
+        // A replaced item was there before the install (another app's file): never removed, only put back from its copy.
+        items.filter { $0.status == .created && $0.replaced != true && $0.category.removable && $0.removedAt == nil && !InstallPaths.isSystemManaged($0.path)
             && FileManager.default.fileExists(atPath: $0.path) }
     }
     var laterChanges: [InstallLaterChange] { later ?? [] }
