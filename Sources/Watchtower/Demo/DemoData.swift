@@ -101,6 +101,7 @@ enum DemoData {
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
+                if parts.first == "language", parts.count > 1, let l = AppLanguage(rawValue: parts[1]) { AppLanguage.choose(l); return }
                 if parts.first == "settings" {
                     let tabs: [String: SettingsTab] = ["general": .general, "modules": .modules, "ai": .ai, "updates": .updates, "data": .data]
                     SettingsNav.shared.tab = tabs[parts.count > 1 ? parts[1] : ""] ?? .general
@@ -404,6 +405,13 @@ enum DemoData {
             }
         }
         UsageStore.shared.seedDemo(usage: usage, hosts: hosts)
+    }
+
+    /// After a language switch: the invented data that carries texts is made again.
+    static func relocalize(_ app: AppModel) {
+        populateStatic(app)
+        populateScreens(app)
+        insights(app)
     }
 
     static func insights(_ app: AppModel) {

@@ -1,11 +1,12 @@
 import AppKit
+import SwiftUI
 import WatchtowerReplayKit
 
 /// The app's interface language. English is the default; Turkish is the other choice.
 ///
-/// macOS picks a bundle's localization from the `AppleLanguages` preference, so the choice is written there for the
-/// app and for the Replay Buffer agent (its own bundle and defaults domain). It takes effect at the next launch,
-/// which is why changing it offers a restart.
+/// The choice is written to `AppleLanguages` for the app and the Replay Buffer agent (its own bundle and defaults
+/// domain), so each launch starts in it, and applied at once to the running app (`LiveLanguage`, windows rebuilt via
+/// `LanguageState`) and to a running Replay agent (distributed notification). No restart.
 enum AppLanguage: String, CaseIterable, Identifiable {
     case english = "en"
     case turkish = "tr"
@@ -31,10 +32,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         return lang
     }
 
-    /// The language the running process actually loaded (it can differ from `current` until a restart).
-    static var loaded: AppLanguage {
-        Bundle.main.preferredLocalizations.first == "tr" ? .turkish : .english
-    }
+    /// The language the running process shows.
+    static var loaded: AppLanguage { AppLanguage(rawValue: LiveLanguage.code) ?? .english }
 
     /// Writes the chosen language for the app and the Replay agent. Called at launch before any text is loaded.
     static func applyPreference() {
@@ -48,26 +47,38 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
-    static func choose(_ language: AppLanguage) {
-        UserDefaults.standard.set(language.rawValue, forKey: defaultsKey)
-        applyPreference()
+    /// Switches the running app (and a running Replay agent) to `language` and keeps it for later launches.
+    /// The demo copy switches only itself: it shares the user's defaults domain.
+    @MainActor static func choose(_ language: AppLanguage) {
+        if !WT.isDemo {
+            UserDefaults.standard.set(language.rawValue, forKey: defaultsKey)
+            applyPreference()
+            DistributedNotificationCenter.default().postNotificationName(LiveLanguage.distributed, object: language.rawValue,
+                                                                         userInfo: nil, deliverImmediately: true)
+        }
+        LiveLanguage.set(language.rawValue)
+        LanguageState.shared.code = language.rawValue
+        // Texts the models keep (findings, health summary) are made again in the new language.
+        if WT.isDemo { DemoData.relocalize(AppModel.shared) } else { AppModel.shared.evaluate() }
     }
+}
 
-    /// Quits and opens Watchtower again, and restarts the Replay Buffer agent if it runs, so both show the new language.
-    @MainActor static func restartForLanguage() {
-        let uid = getuid()
-        let agent = Process()
-        agent.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        agent.arguments = ["kickstart", "-k", "gui/\(uid)/\(Replay.label)"]
-        agent.standardOutput = FileHandle.nullDevice
-        agent.standardError = FileHandle.nullDevice
-        // Only when the agent is loaded: kickstart of an unknown label just fails.
-        try? agent.run()
+/// Observed by every window's root view: a change rebuilds the content in the new language.
+@MainActor @Observable final class LanguageState {
+    static let shared = LanguageState()
+    var code: String = LiveLanguage.code
+}
 
-        let relaunch = Process()
-        relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? relaunch.run()
-        NSApp.terminate(nil)
+extension View {
+    /// Draws this window's content in the chosen language and rebuilds it when the language changes.
+    func liveLanguage() -> some View { modifier(LiveLanguageRoot()) }
+}
+
+private struct LiveLanguageRoot: ViewModifier {
+    func body(content: Content) -> some View {
+        let code = LanguageState.shared.code
+        content
+            .environment(\.locale, LiveLanguage.locale)
+            .id(code)
     }
 }

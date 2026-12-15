@@ -1,4 +1,5 @@
 import Foundation
+import WatchtowerReplayKit
 import SwiftUI
 
 enum CleanupRisk: Int, Codable, Sendable, Comparable {
@@ -286,7 +287,7 @@ enum SmartCleaner {
             let date = info?["Last Backup Date"] as? Date
             let m = measure(path, tree: tree)
             guard m.size > 50_000_000 else { continue }
-            let df = DateFormatter(); df.dateStyle = .medium; df.locale = Locale.current
+            let df = DateFormatter(); df.dateStyle = .medium; df.locale = LiveLanguage.locale
             items.append(CleanupItem(kind: .iosBackup, path: path, title: String(localized: "\(device) backup"),
                                      detail: String(localized: "Last backup: \(date.map { df.string(from: $0) } ?? String(localized: "unknown")). Can be deleted if you use iCloud backup or no longer have the device."),
                                      size: m.size, risk: .caution, lastModified: date ?? m.newest, lastUsed: date, ownerApp: "Finder", appInstalled: true, regenerates: false))

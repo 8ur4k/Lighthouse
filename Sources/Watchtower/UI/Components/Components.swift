@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchtowerReplayKit
 import Charts
 import AppKit
 import Quartz
@@ -788,12 +789,12 @@ struct QuickLookPreview: NSViewRepresentable {
 // MARK: - Formatting helpers
 
 enum TR {
-    static let relative: RelativeDateTimeFormatter = {
+    static var relative: RelativeDateTimeFormatter {   // per call: the language can change while running
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale.current
+        f.locale = LiveLanguage.locale
         f.unitsStyle = .short
         return f
-    }()
+    }
     static func ago(_ d: Date?) -> String {
         guard let d else { return "—" }
         if abs(d.timeIntervalSinceNow) < 60 { return String(localized: "just now") }
@@ -801,14 +802,14 @@ enum TR {
     }
     static func date(_ d: Date?) -> String {
         guard let d else { return "—" }
-        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale.current))
+        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(LiveLanguage.locale))
     }
     static func day(_ d: Date?) -> String {
         guard let d else { return "—" }
-        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale.current))
+        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(LiveLanguage.locale))
     }
     static func time(_ d: Date) -> String {
-        d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(Locale.current))
+        d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(LiveLanguage.locale))
     }
     static func percent(_ v: Double) -> String { String(localized: "\((v < 10 ? (v * 10).rounded() / 10 : v.rounded()).formatted(.number.precision(.fractionLength(0...1))))%") }
 }
