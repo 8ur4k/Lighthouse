@@ -299,8 +299,11 @@ scripts/install.sh            # builds, signs, installs to /Applications and ope
 
 - Build: `swift build --build-system native` (the default build system doesn't work on this setup).
 - `scripts/build.sh [release|debug]` → `dist/Watchtower.app` (app, helper, DPI service, Replay, MCP bridge).
-- `scripts/release.sh "note"` → bumps the build number, builds, zips, writes the in-app update feed and publishes a
-  **GitHub Release**.
+- `scripts/test-update.sh "note"` → builds a **test build** and offers it only to the Watchtower installed on your Mac:
+  the sidebar shows *Test build ready* within a second or two, one click installs it. Nothing is published; the
+  builds sit in `~/Library/Application Support/Watchtower/Local Updates`. Try a change this way as often as you like.
+- `scripts/release.sh "note"` → when you are happy with it: builds the version and publishes it as a **GitHub Release**;
+  every copy offers it within about ten minutes. (Publishing needs push rights to the repo and `gh auth login`.)
 - Self-tests (no root needed): `WatchtowerHelper --selftest`, `WatchtowerDPI --selftest`,
   `WatchtowerReplay --selftest`, `Watchtower --packet-selftest`.
 - Translations: English is in the code; Turkish lives in `Resources/Localization/tr.lproj`. `scripts/l10n-check.sh`

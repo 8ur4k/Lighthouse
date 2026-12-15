@@ -29,8 +29,7 @@ cp Resources/ReplayIcon.icns "$RAPP/Contents/Resources/ReplayIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/ReplayInfo.plist > "$RAPP/Contents/Info.plist"
 printf "APPL????" > "$RAPP/Contents/PkgInfo"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-FEED="file://$ROOT/dist/updates/appcast.json"
-sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" -e "s|__FEED__|$FEED|g" Resources/Info.plist > "$APP/Contents/Info.plist"
+sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf "APPL????" > "$APP/Contents/PkgInfo"
 # Interface languages: English is in the code; Turkish comes from tr.lproj (both bundles read the same table).
 for B in "$APP" "$RAPP"; do

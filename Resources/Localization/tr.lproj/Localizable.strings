@@ -3251,3 +3251,7 @@
 "Installing, this takes a few seconds" = "Kuruluyor, birkaç saniye sürer";
 "Other module updates are installed with it." = "Diğer modül güncellemeleri de birlikte kurulur.";
 "Your Mac password is asked once." = "Mac şifreniz bir kez sorulur.";
+"Test build ready: %@" = "Test sürümü hazır: %@";
+"Test build %@" = "Test sürümü %@";
+"Test build" = "Test sürümü";
+"Test build %@ is ready" = "Test sürümü %@ hazır";

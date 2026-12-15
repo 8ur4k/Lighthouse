@@ -4,11 +4,12 @@ import AppKit
 import CryptoKit
 import WatchtowerKit
 
-/// In-app updates. The feed (`appcast.json`) lives next to the release zips; for local releases it is a file URL that
-/// is watched, so a new build published by `scripts/release.sh` appears in the app within a second or two.
-/// Where that file does not exist (a copy downloaded from GitHub), the feed is the `appcast.json` attached to the latest
-/// GitHub Release (`scripts/github-release.sh`), and each zip is fetched from its own release tag. Either way the zip
-/// must match the feed's SHA-256 and be signed with our own leaf certificate before it is installed.
+/// In-app updates from two feeds (`appcast.json`), the newer build wins:
+/// - GitHub Releases: the feed attached to the latest release (`scripts/release.sh` → `scripts/github-release.sh`);
+///   each zip is fetched from its own release tag.
+/// - Local test builds: `~/Library/Application Support/Watchtower/Local Updates/` (`scripts/test-update.sh`), only on a
+///   Mac that builds Watchtower itself. The folder is watched, so a test build shows up within a second or two.
+/// Either way the zip must match the feed's SHA-256 and be signed with our own leaf certificate before it is installed.
 @MainActor
 @Observable
 final class UpdateManager {
@@ -21,6 +22,9 @@ final class UpdateManager {
         var url: String
         var sha256: String?
         var size: Int64?
+        /// A local test build (`scripts/test-update.sh`), not a published release.
+        var test: Bool?
+        var isTest: Bool { test == true }
     }
     struct Feed: Codable {
         var latest: Release
@@ -56,15 +60,13 @@ final class UpdateManager {
     static let githubRepo = "8ur4k/watchtower"
     static let githubFeed = URL(string: "https://github.com/\(githubRepo)/releases/latest/download/appcast.json")!
 
-    /// The local feed baked in at build time when it exists on this Mac (the developer's), otherwise GitHub Releases.
-    var feedURL: URL? {
-        if let s = Bundle.main.infoDictionary?["WTUpdateFeed"] as? String, !s.isEmpty, !s.hasPrefix("__"), let u = URL(string: s),
-           !u.isFileURL || FileManager.default.fileExists(atPath: u.path) {
-            return u
-        }
-        return UpdateManager.githubFeed
+    /// Test builds made on this Mac. Resolved at run time (no user name is baked into the app); it exists only where
+    /// someone ran `scripts/test-update.sh`.
+    nonisolated static var localDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Watchtower/Local Updates", isDirectory: true)
     }
-    var usesGitHub: Bool { feedURL == UpdateManager.githubFeed }
+    nonisolated static var localFeed: URL { localDir.appendingPathComponent("appcast.json") }
 
     /// Plain request: no cache (the feed changes in place), a generic agent, nothing about the user.
     nonisolated static func request(_ url: URL) -> URLRequest {
@@ -99,49 +101,66 @@ final class UpdateManager {
     @ObservationIgnored private var pendingJustUpdated = false
 
     func check() {
-        guard let url = feedURL else { return }
         if case .downloading = state { return }
         if state == .installing || state == .verifying { return }
         state = .checking
         Task {
-            do {
-                let data: Data
-                if url.isFileURL { data = try Data(contentsOf: url) }
-                else {
-                    let (d, resp) = try await URLSession.shared.data(for: UpdateManager.request(url))
-                    // No release with a feed yet (404): nothing to offer, not an error.
-                    if let h = resp as? HTTPURLResponse, h.statusCode == 404 { lastCheck = Date(); available = nil; state = .upToDate; return }
-                    data = d
+            async let remote = UpdateManager.fetchGitHub()
+            let local = UpdateManager.readLocal()
+            let gh = await remote
+            // Nothing could be read at all (no network and no local feed).
+            if gh == nil && local == nil {
+                state = .failed(String(localized: "Update information could not be read"))
+                return
+            }
+            var all: [Int: Release] = [:]
+            for r in (gh ?? []) + (local ?? []) where all[r.build] == nil || r.isTest == false { all[r.build] = r }
+            history = all.values.sorted { $0.build > $1.build }
+            lastCheck = Date()
+            if pendingJustUpdated {
+                pendingJustUpdated = false
+                justUpdated = history.first { $0.build == UpdateManager.currentBuild }
+                if let j = justUpdated { onEvent?(String(localized: "Watchtower was updated to version \(j.version)"), j.notes.joined(separator: " · ")) }
+            }
+            if let latest = history.first, latest.build > UpdateManager.currentBuild {
+                if available?.build != latest.build {
+                    let title = latest.isTest ? String(localized: "Test build \(String(latest.build)) is ready") : String(localized: "Watchtower update \(latest.version) (\(latest.build)) is ready")
+                    onEvent?(title, latest.notes.joined(separator: " · "))
+                    Notifier.shared.send(id: "update-\(latest.build)", title: latest.isTest ? title : String(localized: "Watchtower update ready"),
+                                         body: (latest.isTest ? "" : String(localized: "Version \(latest.version): ")) + latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
                 }
-                let feed = try JSONDecoder().decode(Feed.self, from: data)
-                history = (feed.history ?? [feed.latest]).sorted { $0.build > $1.build }
-                lastCheck = Date()
-                if pendingJustUpdated {
-                    pendingJustUpdated = false
-                    justUpdated = history.first { $0.build == UpdateManager.currentBuild }
-                    if let j = justUpdated { onEvent?(String(localized: "Watchtower was updated to version \(j.version)"), j.notes.joined(separator: " · ")) }
-                }
-                if feed.latest.build > UpdateManager.currentBuild {
-                    if available?.build != feed.latest.build {
-                        onEvent?(String(localized: "Watchtower update \(feed.latest.version) (\(feed.latest.build)) is ready"), feed.latest.notes.joined(separator: " · "))
-                        Notifier.shared.send(id: "update-\(feed.latest.build)", title: String(localized: "Watchtower update ready"), body: String(localized: "Version \(feed.latest.version): ") + feed.latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
-                    }
-                    available = feed.latest
-                    state = .available
-                } else {
-                    available = nil
-                    state = .upToDate
-                }
-            } catch {
-                state = url.isFileURL && !FileManager.default.fileExists(atPath: url.path) ? .upToDate : .failed(String(localized: "Update information could not be read"))
+                available = latest
+                state = .available
+            } else {
+                available = nil
+                state = .upToDate
             }
         }
     }
 
+    /// Releases in the GitHub feed; [] when there is no release yet (404), nil when it could not be read.
+    nonisolated private static func fetchGitHub() async -> [Release]? {
+        do {
+            let (d, resp) = try await URLSession.shared.data(for: request(githubFeed))
+            if let h = resp as? HTTPURLResponse {
+                if h.statusCode == 404 { return [] }
+                if !(200..<300).contains(h.statusCode) { return nil }
+            }
+            let f = try JSONDecoder().decode(Feed.self, from: d)
+            return (f.history ?? [f.latest]).map { var r = $0; r.test = false; return r }
+        } catch { return nil }
+    }
+
+    /// Test builds in the local feed; nil when there is none.
+    nonisolated private static func readLocal() -> [Release]? {
+        guard let d = try? Data(contentsOf: localFeed), let f = try? JSONDecoder().decode(Feed.self, from: d) else { return nil }
+        return (f.history ?? [f.latest]).map { var r = $0; r.test = true; return r }
+    }
+
+    /// Watches the local test folder, only where it exists (a Mac that builds Watchtower).
     private func watch() {
-        guard let url = feedURL, url.isFileURL else { return }
-        let dir = url.deletingLastPathComponent().path
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let dir = UpdateManager.localDir.path
+        guard FileManager.default.fileExists(atPath: dir) else { return }
         let fd = open(dir, O_EVTONLY)
         guard fd >= 0 else { return }
         let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .extend, .attrib], queue: .main)
@@ -164,27 +183,29 @@ final class UpdateManager {
     }
 
     func install() {
-        guard let rel = available, let feed = feedURL else { return }
+        guard let rel = available else { return }
         // Never restart while a module (root service) is being installed: it could be left unloaded.
         guard !AppModel.shared.modules.anyBusy else { return }
         switch state {
         case .downloading, .verifying, .installing: return
         default: break
         }
-        Task { await performInstall(rel, feed: feed) }
+        Task { await performInstall(rel) }
     }
 
-    private func performInstall(_ rel: Release, feed: URL) async {
+    private func performInstall(_ rel: Release) async {
         let fm = FileManager.default
         let stage = stagingDir.appendingPathComponent(String(rel.build), isDirectory: true)
         try? fm.removeItem(at: stage)
         do { try fm.createDirectory(at: stage, withIntermediateDirectories: true) } catch { state = .failed(String(localized: "A temporary folder could not be created")); return }
         let src: URL
-        if rel.url.contains("://"), let u = URL(string: rel.url) { src = u }
-        else if feed == UpdateManager.githubFeed {
+        if rel.isTest {
+            src = UpdateManager.localDir.appendingPathComponent((rel.url as NSString).lastPathComponent)
+        } else if rel.url.contains("://"), let u = URL(string: rel.url) { src = u }
+        else {
             // The release's own tag, not "latest": a newer release may appear between the check and the download.
             src = URL(string: "https://github.com/\(UpdateManager.githubRepo)/releases/download/v\(rel.version)/")!.appendingPathComponent(rel.url)
-        } else { src = feed.deletingLastPathComponent().appendingPathComponent(rel.url) }
+        }
         let zip = stage.appendingPathComponent("update.zip")
         state = .downloading(0)
         do {

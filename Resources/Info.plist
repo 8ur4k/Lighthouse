@@ -36,16 +36,14 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Watchtower — Mac'inizin gözlem kulesi.</string>
+	<string>Watchtower — a control tower for your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Watchtower, Bluetooth aygıtlarınızı, pil seviyelerini ve yakındaki cihazları (ör. takip cihazları) göstermek için Bluetooth'u kullanır.</string>
+	<string>Watchtower uses Bluetooth to show your Bluetooth devices, their battery levels and devices nearby (for example trackers).</string>
 	<key>NSLocationUsageDescription</key>
-	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
+	<string>macOS shares the name of your Wi‑Fi network only with the Location permission. Watchtower does not use or store your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnızca Konum izniyle paylaşır. Watchtower konumunuzu kullanmaz ve kaydetmez.</string>
+	<string>macOS shares the name of your Wi‑Fi network only with the Location permission. Watchtower does not use or store your location.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Watchtower, Ses Mikseri'nde her uygulamanın sesini ayrı ayrı kısmak, yükseltmek veya başka bir çıkışa göndermek için uygulamaların sesini alır. Ses kaydedilmez, yalnızca yeniden çalınır.</string>
-	<key>WTUpdateFeed</key>
-	<string>__FEED__</string>
+	<string>Watchtower takes each app's sound in the Sound Mixer to lower it, boost it or send it to another output. Nothing is recorded; the sound is only played again.</string>
 </dict>
 </plist>

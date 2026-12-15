@@ -229,7 +229,7 @@ struct UpdateSettings: View {
                 Section("Release notes") {
                     ForEach(u.history.prefix(12)) { r in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(r.version) (\(String(r.build)))\(r.date.map { " · \(SettingsDates.pretty($0))" } ?? "")").font(.callout.weight(.semibold))
+                            Text("\(r.isTest ? String(localized: "Test build") : r.version) (\(String(r.build)))\(r.date.map { " · \(SettingsDates.pretty($0))" } ?? "")").font(.callout.weight(.semibold))
                             ForEach(r.notes, id: \.self) { n in Text("• " + n).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
