@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WatchtowerKit
+import WatchtowerReplayKit
 
 @main
 struct WatchtowerApp: App {
@@ -10,6 +11,7 @@ struct WatchtowerApp: App {
     init() {
         // Before any text is loaded: the interface language is read from AppleLanguages.
         AppLanguage.applyPreference()
+        if !WT.isDemo { LiveLanguage.set(AppLanguage.current.rawValue) }   // a demo copy keeps the language of its arguments
         if WT.isDemo {   // a fresh throwaway data folder before any store opens it
             try? FileManager.default.removeItem(at: WT.userDataDir)
             try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
@@ -22,6 +24,7 @@ struct WatchtowerApp: App {
             MainView()
                 .preferredColorScheme(.dark)
                 .tint(.wtAccent)
+                .liveLanguage()
         }
         .defaultSize(width: 1360, height: 880)
         // Always open the window at launch (also when it was closed at quit), so the opening scene can reveal it.
@@ -33,11 +36,13 @@ struct WatchtowerApp: App {
             SettingsView()
                 .preferredColorScheme(.dark)
                 .tint(.wtAccent)
+                .liveLanguage()
         }
 
         MenuBarExtra(isInserted: Binding(get: { app.prefs.showMenuBar }, set: { app.prefs.showMenuBar = $0 })) {
             MenuBarView()
                 .preferredColorScheme(.dark)
+                .liveLanguage()
         } label: {
             MenuBarLabel()
         }
@@ -47,6 +52,7 @@ struct WatchtowerApp: App {
         MenuBarExtra(isInserted: Binding(get: { app.mixer.showsMenuBarItem }, set: { app.mixer.showsMenuBarItem = $0 })) {
             MixerPanel()
                 .preferredColorScheme(.dark)
+                .liveLanguage()
         } label: {
             MixerMenuBarLabel()
         }
@@ -85,8 +91,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("--l10n-sample") {   // which language loaded, with a few sample texts (run the bundle)
             print("loaded:", Bundle.main.preferredLocalizations.joined(separator: ","), "chosen:", AppLanguage.current.rawValue)
-            for s in [String(localized: "Overview"), String(localized: "Network"), String(localized: "Update and restart"),
-                      String(localized: "\(3) connections"), Fmt.duration(3725)] { print(" ", s) }
+            let sample = { [String(localized: "Overview"), String(localized: "Network"), String(localized: "Update and restart"),
+                            String(localized: "\(3) connections"), Fmt.duration(3725), TR.day(Date(timeIntervalSince1970: 1_780_000_000))] }
+            for s in sample() { print(" ", s) }
+            let first = LiveLanguage.code
+            for code in [first == "tr" ? "en" : "tr", first] {   // switched while running, as Settings does
+                print("live switch to \(code):", LiveLanguage.set(code))
+                for s in sample() { print(" ", s) }
+            }
             exit(0)
         }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
@@ -162,6 +174,7 @@ struct WatchtowerCommands: Commands {
 
     var body: some Commands {
         let _ = registerOpener()
+        let _ = LanguageState.shared.code   // menu titles are rebuilt in a new language
         CommandGroup(replacing: .newItem) {
             Button("Open Watchtower Window") { openWindow(id: "main") }.keyboardShortcut("n")
         }

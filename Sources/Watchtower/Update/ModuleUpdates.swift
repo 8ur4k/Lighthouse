@@ -51,7 +51,7 @@ final class ModuleUpdates {
             case .dpi:
                 return String(localized: "A measured fake packet is sent on every site's first try; blocked sites open without being reset.")
             case .replay:
-                return String(localized: "Clips play inside Watchtower, edited clips are saved in the background, cut gaps stay black.")
+                return String(localized: "Follows Watchtower's language at once, without a restart (clip notice, editor).")
             }
         }
     }

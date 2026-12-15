@@ -367,6 +367,10 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             }
         }
         let dn = DistributedNotificationCenter.default()
+        // Watchtower's language switch: later texts (clip notice, a newly opened editor) use the new language at once.
+        dn.addObserver(forName: LiveLanguage.distributed, object: nil, queue: .main) { note in
+            if let code = note.object as? String { LiveLanguage.set(code) }
+        }
         dn.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.config.pauseWhenLocked else { return }

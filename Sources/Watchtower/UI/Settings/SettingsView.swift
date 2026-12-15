@@ -50,22 +50,15 @@ struct GeneralSettings: View {
     }
 }
 
-/// Interface language: English (default) or Turkish; applied after a restart.
+/// Interface language: English (default) or Turkish; applied at once, no restart.
 struct LanguageSection: View {
-    @ViewState private var chosen = AppLanguage.current
+    @ViewState private var chosen = AppLanguage.loaded
     var body: some View {
         Section("Language") {
             Picker("Language", selection: $chosen) {
                 ForEach(AppLanguage.allCases) { Text(verbatim: $0.title).tag($0) }
             }
-            .onChange(of: chosen) { _, new in AppLanguage.choose(new) }
-            if chosen != AppLanguage.loaded {
-                HStack {
-                    Text("Watchtower needs to restart to switch the language.").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Restart Now") { AppLanguage.restartForLanguage() }
-                }
-            }
+            .onChange(of: chosen) { _, new in if new != AppLanguage.loaded { AppLanguage.choose(new) } }
         }
     }
 }

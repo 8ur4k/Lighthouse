@@ -361,7 +361,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `AppLanguage` (Settings › General › Language): a new install starts in English; a copy set up before 1.6 (Turkish only
   back then, `onboardingDone` already true) keeps Turkish. The choice is stored as `appLanguage` and written to `AppleLanguages` for
   the app domain and `io.watchtower.replay` in `WatchtowerApp.init`, before any text loads (so it applies in that same
-  launch); changing it offers "Restart Now" (relaunch + `launchctl kickstart -k` of the Replay agent).
+  launch). A change applies at once, no restart (1.6.3): `WatchtowerReplayKit/LiveLanguage` gives `Bundle.main` a subclass
+  that answers `String(localized:)` (private `_localizedStringForKey:value:table:localizations:`, called with nil) and
+  `NSLocalizedString` from the chosen lproj; SwiftUI `Text` looks up with the environment locale, so every window root
+  has `.liveLanguage()` (sets `\.locale`, `.id(code)` rebuilds the content). Model texts are made again
+  (`AppModel.evaluate`, demo `DemoData.relocalize`); dates use `LiveLanguage.locale`. The Replay agent follows a
+  distributed notification (`LiveLanguage.distributed`, Replay build 12). AppKit's own menu items keep the launch
+  language. `--demo-show language/<code>` switches a demo copy (never the user's stored choice).
   `Watchtower --l10n-sample -AppleLanguages '(tr)'` prints the loaded language and a few texts.
 - Stored or protocol values never depend on the language: activity actor "You" (older logs: "Siz"), AI verdicts
   "delete"/"review"/"keep" and risk "low"/"medium"/"high" (the Turkish prompts keep these English values; `AIVerdict.label`
