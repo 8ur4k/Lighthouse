@@ -1,0 +1,33 @@
+✓ app bundle is a single item — /Applications/Foo.app
+✓ app in a folder — /Applications/Adobe Foo/Foo.app
+✓ support folder — /Users/estebanlewis/Library/Application Support/Foo
+✓ background service
+✓ package receipt is a single item — /private/var/db/receipts/com.foo.pkg
+✓ temporary file
+✓ shell file
+✓ path normalization
+✓ noise is filtered out
+✓ macOS's own folders are never removable
+✓ disk images are recognized in every interface language
+✓ a system extension folder is not in the removable list
+✓ sensitive location
+✓ BTM parsing — Foo Helper, io.example.agent, com.bar.daemon
+✓ item in the live recording counts as added — created
+✓ size measured — 303 KB
+✓ before/after comparison found the missed one — created
+✓ in the removable list
+✓ report can be saved and read
+✓ a replaced item is told apart — created true
+✓ changed and deleted items found — modified / deleted
+✓ copies are kept of replaced, changed and deleted items — 3
+✓ no copies of caches or temporary files
+✓ home folder items are copied by the app
+✓ a copy is made and measured
+✓ following: a write in its own files is counted
+✓ following: a new item with the app's name is found
+✓ following: other apps' new items are left out
+✓ following: a new item counts once
+✓ following: its own item deleted
+✓ AI data: no file contents, no home path
+✓ AI data: items have ids
+OK
