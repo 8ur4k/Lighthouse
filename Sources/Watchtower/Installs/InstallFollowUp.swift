@@ -99,6 +99,22 @@ final class InstallFollowUp: @unchecked Sendable {
         return hits
     }
 
+    /// Whether a Terminal line points at the app: its name / bundle id, or one of its files written in any of the
+    /// usual ways (`~/…`, `$HOME/…`, `${HOME}/…`, quoted or with escaped spaces), or the name of a hidden or
+    /// distinctive folder it added (`.com.apple.spotlight-helper`).
+    static func shellLineMentions(_ line: String, target tg: Target) -> Bool {
+        let home = InstallPaths.home.lowercased()
+        var l = line.lowercased().replacingOccurrences(of: "\\ ", with: " ")
+        for v in ["${home}", "$home", "\"$home\""] { l = l.replacingOccurrences(of: v, with: home) }
+        l = l.replacingOccurrences(of: "~/", with: home + "/")
+        if tg.tokens.contains(where: { l.contains($0) }) { return true }
+        let paths = Set(tg.own.keys.map { $0.lowercased() } + tg.programRoots.map { $0.lowercased() })
+        if paths.contains(where: { l.contains($0) }) { return true }
+        // A distinctive folder name alone ("cd .com.apple.spotlight-helper", a relative path).
+        let names = paths.map { ($0 as NSString).lastPathComponent }.filter { $0.count >= 8 && ($0.hasPrefix(".") || $0.contains("-") || $0.contains(".")) }
+        return names.contains { l.contains($0) }
+    }
+
     /// Whether a new item belongs to the followed app: nil = no, true = a launch item running its files, false = named after it.
     /// An Apple-looking name hides nothing when the item runs the app's own files (a disguise, not Apple's item).
     static func claims(name: String, program: String?, target tg: Target) -> Bool? {
@@ -173,8 +189,7 @@ extension InstallDetective {
             }
             for r in following {
                 let tg = InstallFollowUp.target(for: r)
-                let marks = tg.tokens + tg.own.keys.map { InstallPaths.display($0).lowercased() } + tg.own.keys.map { $0.lowercased() }
-                guard added.contains(where: { l in let low = l.lowercased(); return marks.contains { low.contains($0) } }) else { continue }
+                guard added.contains(where: { InstallFollowUp.shellLineMentions($0, target: tg) }) else { continue }
                 guard let i = reports.firstIndex(where: { $0.id == r.id }) else { continue }
                 if let ci = reports[i].shellChanges.firstIndex(where: { $0.path == f }) {
                     reports[i].shellChanges[ci].added += added

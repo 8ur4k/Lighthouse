@@ -68,6 +68,7 @@ final class FSWatcher: @unchecked Sendable {
     }
 
     func start() {
+        if testCommand == nil { Self.killStrays() }
         lock.lock()
         guard !running else { lock.unlock(); return }
         generation += 1
@@ -139,8 +140,19 @@ final class FSWatcher: @unchecked Sendable {
         inbox.removeAll()
         let dropped = droppedBytes
         lock.unlock()
-        (p.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler = nil
+        // Keep reading (and dropping) until it is gone: with nobody reading, fs_usage blocks on a full pipe and never
+        // gets to its SIGTERM handler. Helper 7 (build 3) left one running like that for good: it kept the kernel trace
+        // busy, so every later fs_usage exited at once (status 1) and recordings had no process names.
+        let reader = (p.standardOutput as? Pipe)?.fileHandleForReading
+        reader?.readabilityHandler = { h in if h.availableData.isEmpty { h.readabilityHandler = nil } }
         p.terminate()
+        let pid = p.processIdentifier
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
+            if p.isRunning {
+                kill(pid, SIGKILL)
+                Log.write("fs_usage did not stop; killed")
+            }
+        }
         queue.async {
             self.timer?.cancel()
             self.timer = nil
@@ -150,6 +162,19 @@ final class FSWatcher: @unchecked Sendable {
             self.focused.removeAll()
         }
         Log.write("fs_usage stopped" + (dropped > 0 ? " (\(dropped / 1_000_000) MB of output skipped while busy)" : ""))
+    }
+
+    /// fs_usage processes this helper started earlier and lost track of (they hold the kernel trace).
+    static func killStrays() {
+        let me = getpid()
+        for pid in ProcKit.allPids() where pid > 1 && pid != me {
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_ppid == UInt32(me),
+                  ProcKit.path(of: pid) == "/usr/bin/fs_usage" else { continue }
+            kill(pid, SIGKILL)
+            Log.write("killed a leftover fs_usage (\(pid))")
+        }
     }
 
     /// Reader thread: collect into the bounded inbox; one drain at a time.
@@ -186,10 +211,15 @@ final class FSWatcher: @unchecked Sendable {
             if buffer.count > 2_000_000 { buffer.removeAll() }
             return
         }
-        let text = String(decoding: buffer[buffer.startIndex...nl], as: UTF8.self)
+        let chunk = buffer[buffer.startIndex...nl]
+        // Focused: only changes count, and most of the text is reads, stats and closes. Picking the change lines from
+        // the bytes first keeps up with fs_usage (10+ MB/s during an install); decoding all of it dropped hundreds of MB.
+        let lines: [Substring] = cfg.focus.isEmpty
+            ? String(decoding: chunk, as: UTF8.self).split(separator: "\n")
+            : FSUsageParser.changeLines(chunk).map { Substring($0) }
         buffer.removeSubrange(buffer.startIndex...nl)
         refreshNames()
-        for line in text.split(separator: "\n") {
+        for line in lines {
             guard let e = FSUsageParser.parse(line, dayStart: dayStart) else { continue }
             let changes = FSUsageParser.isImportant(e.op)
             if !cfg.focus.isEmpty && !changes { continue }   // focused: only changes matter

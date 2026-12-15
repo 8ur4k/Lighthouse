@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import WatchtowerKit
 
@@ -15,6 +16,22 @@ extension InstallDetective {
     func backupFolder(_ id: UUID) -> URL { reportsFolder.appendingPathComponent(id.uuidString + ".backup", isDirectory: true) }
 
     var helperCanBackUp: Bool { app.helper.isConnected && (app.helper.helperBuild ?? 1) >= 3 }
+
+    /// macOS lets no process mount a snapshot without Full Disk Access, root included: the helper needs it for undo copies.
+    func checkFullDiskAccess() async {
+        guard app.helper.isConnected, (app.helper.helperBuild ?? 1) >= 4,
+              let res = try? await app.helper.request(HelperCmd.fullDiskAccess, [:], timeout: 10) else { return }
+        let granted = res["granted"]?.boolValue
+        if helperFullDiskAccess != granted { helperFullDiskAccess = granted }
+    }
+
+    /// Opens System Settings at Full Disk Access and shows the helper in Finder, ready to be dragged into the list.
+    func openFullDiskAccessSettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles") { NSWorkspace.shared.open(u) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: WT.helperInstallPath)])
+        }
+    }
 
     // MARK: Snapshots
 
@@ -108,6 +125,11 @@ extension InstallDetective {
             guard let m = res["path"]?.stringValue else { throw HelperClient.HelperError(message: String(localized: "The snapshot could not be mounted")) }
             mount = m
         } catch {
+            if error.localizedDescription.contains("noFullDiskAccess") {
+                helperFullDiskAccess = false
+                setBackupNote(id, String(localized: "No copy of the deleted or replaced items could be kept: the helper service needs Full Disk Access to open the snapshot (System Settings › Privacy & Security › Full Disk Access)."))
+                return
+            }
             setBackupNote(id, String(localized: "No copy of the deleted or replaced items could be kept: the snapshot could not be opened (\(error.localizedDescription))."))
             return
         }

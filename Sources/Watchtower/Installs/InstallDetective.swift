@@ -34,6 +34,8 @@ final class InstallDetective {
     }
     /// Reports whose deleted / replaced items are being copied out of the snapshot.
     var backingUp: Set<UUID> = []
+    /// Whether the helper may mount snapshots (Full Disk Access); nil = unknown (no helper, or one older than build 4).
+    var helperFullDiskAccess: Bool?
     /// Reports whose app is recorded at its next launch ("Record While It Runs").
     var armedReports: Set<UUID> = []
     /// The report open on the Install Detective screen.
@@ -630,6 +632,15 @@ final class InstallDetective {
             r.items.append(InstallItem(path: key, category: category, status: .deleted, firstSeen: r.started, lastSeen: r.ended ?? Date()))
         }
 
+        // 1b. What a new launch item runs: a program placed outside the known places (a hidden folder, ~/Music/…) is
+        // part of the install too, so it can be removed with it.
+        for it in r.items where (it.category == .launchAgent || it.category == .launchDaemon) && before[it.path] == nil {
+            if let p = launchPayload(it.path, items: r.items, since: start), !r.items.contains(where: { $0.path == p.key }) {
+                let t = max(InstallPaths.birth(p.key), r.started)
+                r.items.append(InstallItem(path: p.key, category: p.category, status: .created, touches: 0, processes: [], firstSeen: t, lastSeen: t))
+            }
+        }
+
         // 2. Final state of every item.
         for i in r.items.indices {
             let key = r.items[i].path
@@ -651,7 +662,7 @@ final class InstallDetective {
             }
         }
         // Items of the "other" kind that were only temporary are noise.
-        r.items.removeAll { $0.category == .other && $0.status == .temporary }
+        r.items.removeAll { ($0.category == .other || $0.category == .hidden) && $0.status == .temporary }
 
         // 3. Apps: names, versions, signer.
         for it in r.items where it.category == .app && it.status == .created && it.path.hasSuffix(".app") && !r.subjects.contains(where: { $0.path == it.path }) {
@@ -727,6 +738,29 @@ final class InstallDetective {
         }
         r.events.sort { $0.t < $1.t }
         return r
+    }
+
+    /// The item holding a launch plist's program when the install put it outside its other items: the item under a
+    /// known place, elsewhere the highest folder born during the recording. System programs and older files are not.
+    nonisolated static func launchPayload(_ plist: String, items: [InstallItem], since start: Date) -> (key: String, category: InstallCategory)? {
+        guard let prog = InstallFollowUp.launchProgram(plist).map(InstallPaths.normalize), prog.hasPrefix("/") else { return nil }
+        let system = ["/System/", "/usr/bin/", "/usr/sbin/", "/usr/libexec/", "/usr/lib/", "/bin/", "/sbin/", "/Library/Apple/"]
+        guard !system.contains(where: { prog.hasPrefix($0) }), InstallPaths.exists(prog),
+              !items.contains(where: { prog == $0.path || prog.hasPrefix($0.path + "/") }) else { return nil }
+        let (key, category, _) = InstallPaths.classify(prog)
+        if category != .other {
+            guard category != .temp, InstallPaths.birth(key) >= start else { return nil }
+            return (key, category)
+        }
+        guard InstallPaths.birth(prog) >= start else { return nil }
+        var best = prog
+        var cur = (prog as NSString).deletingLastPathComponent
+        let stops: Set<String> = ["/", "/Users", InstallPaths.home, "/private", "/private/var", "/Library", "/Volumes"]
+        while !stops.contains(cur), InstallPaths.birth(cur) >= start {
+            best = cur
+            cur = (cur as NSString).deletingLastPathComponent
+        }
+        return (best, .other)
     }
 
     nonisolated static func launchSummary(_ path: String) -> String? {

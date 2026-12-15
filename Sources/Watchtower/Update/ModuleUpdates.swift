@@ -47,7 +47,7 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return String(localized: "Install Detective keeps a copy of what an installation deletes or replaces, so \"Remove Without Leftovers\" can put it back.")
+                return String(localized: "Install Detective sees again which program wrote each file (the file trace no longer gets stuck or falls behind), and it can tell whether the helper has the Full Disk Access its undo copies need.")
             case .dpi:
                 return String(localized: "A measured fake packet is sent on every site's first try; blocked sites open without being reset.")
             case .replay:

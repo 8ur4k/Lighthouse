@@ -42,9 +42,21 @@ enum InstallBackups {
         chmod(mountPoint, 0o755)
         chown(mountPoint, 0, 0)
         let r = run("/sbin/mount_apfs", ["-o", "rdonly,nobrowse,nosuid,nodev", "-s", name, "/System/Volumes/Data", mountPoint], timeout: 60)
-        guard r.status == 0, isMounted() else { throw HelperFailure("The snapshot could not be mounted: \(r.err.trimmed)") }
+        guard r.status == 0, isMounted() else {
+            // macOS refuses snapshot mounts to processes without Full Disk Access, root included (measured 2026-12-16).
+            if !hasFullDiskAccess() { throw HelperFailure("noFullDiskAccess") }
+            throw HelperFailure("The snapshot could not be mounted: \(r.err.trimmed)")
+        }
         Log.write("snapshot mounted: \(name)")
         return mountPoint
+    }
+
+    /// TCC's own database can only be opened with Full Disk Access, also by root.
+    static func hasFullDiskAccess() -> Bool {
+        let fd = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
+        guard fd >= 0 else { return false }
+        close(fd)
+        return true
     }
 
     static func unmount() {

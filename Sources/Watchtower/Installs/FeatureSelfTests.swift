@@ -252,8 +252,34 @@ enum FeatureSelfTests {
         check(String(localized: "following: an Apple-looking launch item running the app's files is caught"),
               InstallFollowUp.claims(name: "com.apple.spotlight.indexer.plist", program: own + "/mdworker_shared", target: tg) == true
               && InstallFollowUp.claims(name: "com.apple.foo.plist", program: "/usr/libexec/foo", target: tg) == nil)
+        let hiddenOwn = h + "/Library/Application Support/.com.apple.\(tag.lowercased())-helper"
+        var sr = fr
+        sr.items.append(InstallItem(path: hiddenOwn, category: .support, status: .created, firstSeen: Date(), lastSeen: Date()))
+        let stg = InstallFollowUp.target(for: sr)
+        check(String(localized: "following: a Terminal line running the app's files is caught, however the path is written"),
+              InstallFollowUp.shellLineMentions("\"$HOME/Library/Application Support/.com.apple.\(tag.lowercased())-helper/run\" &", target: stg)
+              && InstallFollowUp.shellLineMentions("~/Library/Application\\ Support/.com.apple.\(tag.lowercased())-helper/run", target: stg)
+              && !InstallFollowUp.shellLineMentions("export PATH=\"$HOME/.local/bin:$PATH\"", target: stg))
         check(String(localized: "hidden items in a home or /Users/Shared stay removable"),
               !InstallPaths.isSystemManaged("/Users/Shared/.cache-x") && !InstallPaths.isSystemManaged(h + "/Library/Application Support/.x"))
+        check(String(localized: "hidden items in the home folder are an install place"),
+              InstallPaths.classify(h + "/.miner-x/run").key == h + "/.miner-x" && InstallPaths.classify(h + "/.miner-x/run").category == .hidden
+              && InstallPaths.classify(h + "/.zshrc").category == .shell && InstallPaths.classify(h + "/.local/bin/tool").category == .cli
+              && InstallPaths.isUnderSnapshotRoot(h + "/.miner-x"))
+        // A launch item's program in a folder born during the recording is part of the install.
+        let payDir = h + "/Library/wt-payload-\(tag)/inner"
+        try? fm.createDirectory(atPath: payDir, withIntermediateDirectories: true)
+        fm.createFile(atPath: payDir + "/run", contents: Data())
+        let plist = NSTemporaryDirectory() + "wt-\(tag).plist"
+        (try? PropertyListSerialization.data(fromPropertyList: ["Label": "x", "ProgramArguments": [payDir + "/run"]], format: .xml, options: 0))
+            .map { fm.createFile(atPath: plist, contents: $0) }
+        let pay = InstallDetective.launchPayload(plist, items: [], since: Date().addingTimeInterval(-60))
+        let sys = InstallDetective.launchPayload(plist, items: [InstallItem(path: InstallPaths.normalize(payDir), category: .other, status: .created,
+                                                                            firstSeen: Date(), lastSeen: Date())], since: Date().addingTimeInterval(-60))
+        check(String(localized: "a new launch item's program folder is part of the install"),
+              pay?.key == h + "/Library/wt-payload-\(tag)" && pay?.category == .other && sys == nil, pay?.key ?? "nil")
+        try? fm.removeItem(atPath: h + "/Library/wt-payload-\(tag)")
+        try? fm.removeItem(atPath: plist)
         try? fm.removeItem(atPath: named)
         try? fm.removeItem(atPath: other)
 

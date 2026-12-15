@@ -4,7 +4,7 @@ import SwiftUI
 /// What kind of place an installer touched; decides the label, the icon and how much it matters.
 enum InstallCategory: String, Codable, CaseIterable, Sendable {
     case app, launchAgent, launchDaemon, helperTool, systemExtension, plugin, support, preferences, container, cache, logs,
-         cli, shell, systemConfig, receipt, fonts, frameworks, userAccount, temp, other
+         cli, shell, systemConfig, receipt, fonts, frameworks, userAccount, temp, other, hidden
 
     var title: String {
         switch self {
@@ -28,6 +28,7 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
         case .userAccount: return String(localized: "User accounts")
         case .temp: return String(localized: "Temporary files")
         case .other: return String(localized: "Other locations")
+        case .hidden: return String(localized: "Hidden items in your home folder")
         }
     }
 
@@ -53,6 +54,7 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
         case .userAccount: return "person.crop.circle.badge.plus"
         case .temp: return "clock.arrow.circlepath"
         case .other: return "questionmark.folder.fill"
+        case .hidden: return "eye.slash.fill"
         }
     }
 
@@ -73,7 +75,7 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
     var risk: Int {
         switch self {
         case .launchAgent, .launchDaemon, .helperTool, .systemExtension, .shell, .systemConfig, .userAccount: return 2
-        case .plugin, .cli, .frameworks: return 1
+        case .plugin, .cli, .frameworks, .hidden: return 1
         default: return 0
         }
     }
@@ -100,6 +102,7 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
         case .userAccount: return String(localized: "The installation created a new user/group account (usually a hidden account for services).")
         case .temp: return String(localized: "Temporary files used during installation, mostly deleted.")
         case .other: return String(localized: "Locations outside the ones above.")
+        case .hidden: return String(localized: "Items whose name starts with a dot directly in your home folder, which Finder does not show. Developer tools keep their settings there; hidden programs placed there are a common trick of malware.")
         }
     }
 
@@ -412,6 +415,8 @@ enum InstallPaths {
             Root(prefix: "/opt/homebrew/bin/", category: .cli, snapshot: false),
             Root(prefix: "/opt/", category: .cli, snapshot: true),
             Root(prefix: h + "/.local/bin/", category: .cli, snapshot: true),
+            // Dot entries directly in the home folder (Finder hides them): the shortest prefix, so every longer root wins.
+            Root(prefix: h + "/.", category: .hidden, snapshot: true),
             Root(prefix: "/private/etc/paths.d/", category: .systemConfig, snapshot: true),
             Root(prefix: "/private/etc/", category: .systemConfig, snapshot: false),
             Root(prefix: "/private/var/db/receipts/", category: .receipt, snapshot: true),
@@ -548,6 +553,14 @@ enum InstallPaths {
         let fm = FileManager.default
         var out: [String: Date] = [:]
         for r in roots where r.snapshot {
+            if r.category == .hidden {
+                for n in (try? fm.contentsOfDirectory(atPath: home)) ?? [] where n.hasPrefix(".") && n.count > 1 {
+                    let key = home + "/" + n
+                    guard !shellFiles.contains(key), !isNoise(key) else { continue }
+                    out[key] = birth(key)
+                }
+                continue
+            }
             guard let names = try? fm.contentsOfDirectory(atPath: String(r.prefix.dropLast())) else { continue }
             for n in names where !n.hasPrefix(".") || r.category == .cli {
                 var key = r.prefix + n
