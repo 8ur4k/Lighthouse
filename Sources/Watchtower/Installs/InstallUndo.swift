@@ -88,9 +88,18 @@ extension InstallDetective {
             case .temp, .cache, .logs, .receipt, .shell, .other, .container, .userAccount: return false
             default: break
             }
-            return it.existedBefore
+            guard it.existedBefore else { return false }
+            // Deleted or replaced: the earlier version is gone, always keep it. Only changed: keep it when the install
+            // itself (a known writer) changed it, or when it is small. A 1.7 GB Chrome.app that updated itself during a
+            // recording (no writer known) was copied whole (2026-12-16).
+            if it.status == .deleted || it.replaced == true { return true }
+            let byInstall = it.processes.contains { InstallDetective.installerNames.contains($0) } || !it.processes.isEmpty && it.category != .app
+            return byInstall || it.size <= modifiedCopyLimit
         }
     }
+
+    /// Largest changed (not deleted or replaced) item copied without a known writer.
+    nonisolated static let modifiedCopyLimit: Int64 = 100_000_000
 
     /// Kept by the app (home folder, or a folder the user owns) rather than the helper.
     nonisolated static func keptByApp(_ path: String) -> Bool {

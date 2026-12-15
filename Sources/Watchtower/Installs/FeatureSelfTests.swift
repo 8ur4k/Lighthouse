@@ -211,6 +211,21 @@ enum FeatureSelfTests {
               "\(ch.map { "\($0.status)" } ?? "-") / \(del.map { "\($0.status)" } ?? "-")")
         let cands = Set(InstallDetective.backupCandidates(done).map(\.path))
         check(String(localized: "copies are kept of replaced, changed and deleted items"), cands.isSuperset(of: [replaced, changed, deleted]), String(cands.count))
+        var big = InstallItem(path: "/Applications/Big.app", category: .app, status: .modified, firstSeen: Date(), lastSeen: Date())
+        big.size = 1_700_000_000
+        var bigGone = big
+        bigGone.status = .deleted
+        var bigByInstaller = big
+        bigByInstaller.processes = ["cp"]
+        let bigCands = Set(InstallDetective.backupCandidates(InstallReport(title: "x", trigger: .manual, started: Date(), items: [big])).map(\.status))
+        check(String(localized: "a big app that changed on its own is not copied; deleted or changed by the installer it is"),
+              bigCands.isEmpty
+              && InstallDetective.backupCandidates(InstallReport(title: "x", trigger: .manual, started: Date(), items: [bigGone])).count == 1
+              && InstallDetective.backupCandidates(InstallReport(title: "x", trigger: .manual, started: Date(), items: [bigByInstaller])).count == 1)
+        var repOther = InstallItem(path: h + "/Library/Preferences/other.plist", category: .preferences, status: .created, firstSeen: Date(), lastSeen: Date())
+        repOther.replaced = true
+        check(String(localized: "a replaced item (another app's file) is never offered for removal"),
+              InstallReport(title: "x", trigger: .manual, started: Date(), items: [repOther]).removableItems.isEmpty)
         check(String(localized: "no copies of caches or temporary files"), !InstallDetective.backupCandidates(InstallReport(title: "x", trigger: .manual, started: Date(), items: [
             InstallItem(path: h + "/Library/Caches/x", category: .cache, status: .deleted, firstSeen: Date(), lastSeen: Date()),
             InstallItem(path: "§temp", category: .temp, status: .deleted, firstSeen: Date(), lastSeen: Date())])).contains { _ in true })
@@ -271,8 +286,9 @@ enum FeatureSelfTests {
         try? fm.createDirectory(atPath: payDir, withIntermediateDirectories: true)
         fm.createFile(atPath: payDir + "/run", contents: Data())
         let plist = NSTemporaryDirectory() + "wt-\(tag).plist"
-        (try? PropertyListSerialization.data(fromPropertyList: ["Label": "x", "ProgramArguments": [payDir + "/run"]], format: .xml, options: 0))
-            .map { fm.createFile(atPath: plist, contents: $0) }
+        if let pd = try? PropertyListSerialization.data(fromPropertyList: ["Label": "x", "ProgramArguments": [payDir + "/run"]], format: .xml, options: 0) {
+            fm.createFile(atPath: plist, contents: pd)
+        }
         let pay = InstallDetective.launchPayload(plist, items: [], since: Date().addingTimeInterval(-60))
         let sys = InstallDetective.launchPayload(plist, items: [InstallItem(path: InstallPaths.normalize(payDir), category: .other, status: .created,
                                                                             firstSeen: Date(), lastSeen: Date())], since: Date().addingTimeInterval(-60))
