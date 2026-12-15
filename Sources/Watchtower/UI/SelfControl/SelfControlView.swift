@@ -307,9 +307,7 @@ struct SelfFeatureList: View {
     var body: some View {
         let sc = app.selfControl
         let all = SelfFeature.allCases
-        let list = sortByLoad
-            ? all.sorted { (sc.rated[$0]?.level ?? .none, sc.reading($0).cpu) > (sc.rated[$1]?.level ?? .none, sc.reading($1).cpu) }
-            : all
+        let list = sortByLoad ? sc.heaviestOrder(all) : all
         LazyVStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Click a feature for its details, charts and what each mode changes.").font(.caption).foregroundStyle(.secondary)
