@@ -101,6 +101,12 @@ enum DemoData {
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
+                if parts.first == "settings" {
+                    let tabs: [String: SettingsTab] = ["general": .general, "modules": .modules, "ai": .ai, "updates": .updates, "data": .data]
+                    SettingsNav.shared.tab = tabs[parts.count > 1 ? parts[1] : ""] ?? .general
+                    DemoCaption.shared.settingsRequest += 1
+                    return
+                }
                 if let s = parts.first.flatMap(AppSection.init(rawValue:)) { app.section = s }
                 guard parts.count > 1 else { return }
                 let t = parts[1]
@@ -458,10 +464,18 @@ enum DemoData {
 final class DemoCaption {
     static let shared = DemoCaption()
     var text: String?
+    /// Bumped by the `settings/<tab>` route; the caption view opens Settings (it has the environment action).
+    var settingsRequest = 0
 }
 
 struct DemoCaptionView: View {
+    @Environment(\.openSettings) private var openSettings
     var body: some View {
+        caption
+            .onChange(of: DemoCaption.shared.settingsRequest) { _, _ in openSettings() }
+    }
+
+    @ViewBuilder private var caption: some View {
         if let t = DemoCaption.shared.text {
             Text(t)
                 .font(.system(size: 21, weight: .semibold))

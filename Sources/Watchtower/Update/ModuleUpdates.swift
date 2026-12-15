@@ -68,6 +68,11 @@ final class ModuleUpdates {
     private(set) var dismissedBuilds = WT.isDemo ? [] : Set(UserDefaults.standard.stringArray(forKey: "moduleUpdatesDismissed") ?? [])
     var visiblePending: [Module] { pending.filter { !dismissedBuilds.contains($0.bundledBuild) } }
     var isDismissed: Bool { !pending.isEmpty && visiblePending.isEmpty }
+    /// Show the strips and sidebar marks again for the modules put off (Settings › Updates).
+    func undismiss() {
+        dismissedBuilds = []
+        if !WT.isDemo { UserDefaults.standard.removeObject(forKey: "moduleUpdatesDismissed") }
+    }
     func dismiss() {
         dismissedBuilds.formUnion(pending.map(\.bundledBuild))
         if !WT.isDemo { UserDefaults.standard.set(Array(dismissedBuilds), forKey: "moduleUpdatesDismissed") }
