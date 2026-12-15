@@ -11,8 +11,8 @@ cd "$ROOT"
 FEED="$ROOT/dist/updates/appcast.json"
 
 if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
-  echo "⚠︎ GitHub Release atlandı: GitHub CLI kurulu ya da oturum açık değil (brew install gh && gh auth login)."
-  echo "  Sonra elle: scripts/github-release.sh"
+  echo "⚠︎ GitHub Release skipped: GitHub CLI missing or not signed in (brew install gh && gh auth login)."
+  echo "  Then by hand: scripts/github-release.sh"
   exit 0
 fi
 
@@ -31,21 +31,21 @@ trap 'rm -f "$NOTES_FILE"' EXIT
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 e = next(h for h in d.get("history", [d["latest"]]) if h["version"] == sys.argv[2])
-print("## Yenilikler\n")
+print("## What's new\n")
 for n in e["notes"]: print(f"- {n}")
 print(f"""
 ---
 
-**Kurulum:** `{e['url']}` dosyasını indirin, açın ve **Watchtower.app**'i Uygulamalar klasörüne sürükleyin.
-İlk açılışta macOS uyarırsa: Sistem Ayarları › Gizlilik ve Güvenlik › **Yine de Aç**.
-Watchtower zaten kuruluysa uygulama içinden güncelleyebilirsiniz.
+**Install:** download `{e['url']}`, unzip it and drag **Watchtower.app** into your Applications folder.
+If macOS warns on first launch: System Settings › Privacy & Security › **Open Anyway**.
+Already using Watchtower? It updates itself from inside the app.
 
-<sub>Sürüm {e['version']} (yapı {e['build']}) · {e['date']} · SHA-256 `{e['sha256']}`</sub>""")
+<sub>Version {e['version']} (build {e['build']}) · {e['date']} · SHA-256 `{e['sha256']}`</sub>""")
 PY
 
 TAG="v$VERSION"
 ASSET="$ROOT/dist/updates/$ZIP"
-[ -f "$ASSET" ] || { echo "✗ Arşiv bulunamadı: $ASSET"; exit 1; }
+[ -f "$ASSET" ] || { echo "✗ Archive not found: $ASSET"; exit 1; }
 if gh release view "$TAG" >/dev/null 2>&1; then
   gh release upload "$TAG" "$ASSET" --clobber
   gh release edit "$TAG" --notes-file "$NOTES_FILE" --title "Watchtower $VERSION"

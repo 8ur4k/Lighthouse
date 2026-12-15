@@ -7,11 +7,11 @@ struct SecurityView: View {
         @Bindable var app = app
         let s = app.security
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Güvenlik", subtitle: "Zararlı yazılım belirtileri, açılışta çalışanlar, izinler ve sistem korumaları", symbol: "shield.lefthalf.filled", tint: .red) {
+            ScreenHeader(title: String(localized: "Security"), subtitle: String(localized: "Malware signs, startup items, permissions and system protections"), symbol: "shield.lefthalf.filled", tint: .red) {
                 HStack(spacing: 10) {
                     if s.scanning { ProgressView().controlSize(.small) }
-                    if let d = s.lastScan { Text("Son tarama \(TR.ago(d))").font(.caption).foregroundStyle(.secondary) }
-                    Button { s.refresh() } label: { Label("Yeniden Tara", systemImage: "arrow.clockwise") }.disabled(s.scanning)
+                    if let d = s.lastScan { Text("Last scan \(TR.ago(d))").font(.caption).foregroundStyle(.secondary) }
+                    Button { s.refresh() } label: { Label("Scan Again", systemImage: "arrow.clockwise") }.disabled(s.scanning)
                 }
             }
             TabStrip(items: SecurityTab.allCases, selection: $app.securityTab, title: \.title, badge: { tab in
@@ -48,16 +48,16 @@ struct SecurityOverviewTab: View {
             VStack(alignment: .leading, spacing: 14) {
                 Card {
                     HStack(spacing: 20) {
-                        RingGauge(value: Double(s.score) / 100, tint: s.score >= 80 ? .green : (s.score >= 60 ? .orange : .red), lineWidth: 9, label: "\(s.score)", caption: "güvenlik")
+                        RingGauge(value: Double(s.score) / 100, tint: s.score >= 80 ? .green : (s.score >= 60 ? .orange : .red), lineWidth: 9, label: "\(s.score)", caption: String(localized: "security"))
                             .frame(width: 110, height: 110)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(verdict(s.score)).font(.title3.weight(.semibold))
-                            Text("Puan; macOS korumalarının açık olup olmadığına, açılışta çalışan imzasız/şüpheli öğelere, güçlü tarayıcı uzantılarına ve imzasız çalışan süreçlere göre hesaplanır.")
+                            Text("The score is based on whether macOS protections are on, unsigned/suspicious startup items, powerful browser extensions and unsigned running processes.")
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             HStack(spacing: 14) {
-                                CountChip(n: s.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count, label: "şüpheli başlangıç öğesi", color: .red)
-                                CountChip(n: s.suspiciousProcesses.filter { $0.level >= 2 }.count, label: "şüpheli süreç", color: .red)
-                                CountChip(n: s.browserExtensions.filter { $0.riskLevel >= 2 }.count, label: "geniş yetkili uzantı", color: .orange)
+                                CountChip(n: s.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count, label: String(localized: "suspicious startup items"), color: .red)
+                                CountChip(n: s.suspiciousProcesses.filter { $0.level >= 2 }.count, label: String(localized: "suspicious processes"), color: .red)
+                                CountChip(n: s.browserExtensions.filter { $0.riskLevel >= 2 }.count, label: String(localized: "broad-access extensions"), color: .orange)
                             }
                         }
                         Spacer()
@@ -76,7 +76,7 @@ struct SecurityOverviewTab: View {
                                     }
                                     Text(c.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                     if let a = c.settingsAnchor, c.status.rawValue >= 2 {
-                                        Button("Ayarları Aç") { PermissionCenter.openSettings(a) }.controlSize(.small).padding(.top, 2)
+                                        Button("Open Settings") { PermissionCenter.openSettings(a) }.controlSize(.small).padding(.top, 2)
                                     }
                                 }
                             }
@@ -88,18 +88,18 @@ struct SecurityOverviewTab: View {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "person.badge.key.fill").foregroundStyle(.orange)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Yapılandırma profilleri").font(.callout.weight(.semibold))
+                                Text("Configuration profiles").font(.callout.weight(.semibold))
                                 Text(p).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
                 }
-                AIExplainButton(kind: "güvenlik durumu", subject: "Mac'in güvenlik durumu", facts: {
+                AIExplainButton(kind: String(localized: "security state"), subject: String(localized: "The Mac's security state"), facts: {
                     var f: [String: String] = ["puan": "\(s.score)/100"]
                     for c in s.posture { f[c.title] = c.value }
-                    f["şüpheli başlangıç öğeleri"] = s.launchItems.filter { $0.riskLevel >= 1 && !$0.disabled }.prefix(10).map { "\($0.displayName) (\($0.reasons.joined(separator: "; ")))" }.joined(separator: " | ")
-                    f["şüpheli süreçler"] = s.suspiciousProcesses.prefix(10).map { "\($0.name): \($0.reason)" }.joined(separator: " | ")
-                    f["geniş yetkili uzantılar"] = s.browserExtensions.filter { $0.riskLevel >= 1 }.prefix(10).map { "\($0.name) (\($0.browser))" }.joined(separator: ", ")
+                    f[String(localized: "suspicious startup items")] = s.launchItems.filter { $0.riskLevel >= 1 && !$0.disabled }.prefix(10).map { "\($0.displayName) (\($0.reasons.joined(separator: "; ")))" }.joined(separator: " | ")
+                    f[String(localized: "suspicious processes")] = s.suspiciousProcesses.prefix(10).map { "\($0.name): \($0.reason)" }.joined(separator: " | ")
+                    f[String(localized: "broad-access extensions")] = s.browserExtensions.filter { $0.riskLevel >= 1 }.prefix(10).map { "\($0.name) (\($0.browser))" }.joined(separator: ", ")
                     return f
                 })
             }
@@ -107,9 +107,9 @@ struct SecurityOverviewTab: View {
     }
 
     func verdict(_ score: Int) -> String {
-        if score >= 85 { return "Mac'iniz iyi korunuyor" }
-        if score >= 65 { return "Birkaç konu dikkatinizi istiyor" }
-        return "Önemli güvenlik sorunları var"
+        if score >= 85 { return String(localized: "Your Mac is well protected") }
+        if score >= 65 { return String(localized: "A few things need your attention") }
+        return String(localized: "There are important security issues")
     }
 }
 
@@ -142,14 +142,14 @@ struct StartupItemsTab: View {
         }.sorted { ($0.riskScore, $0.displayName) > ($1.riskScore, $1.displayName) }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Bunlar Mac açıldığında veya oturum açtığınızda kendiliğinden çalışan programlardır. Zararlı yazılımlar kalıcı olmak için çoğunlukla buraya yerleşir. Devre dışı bıraktığınız öğe güvenli bir yere taşınır; istediğiniz zaman geri yükleyebilirsiniz.")
+                Text("These are programs that run on their own when the Mac starts or you log in. Malware mostly settles here to stay. An item you disable is moved to a safe place; you can restore it at any time.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    SegPicker($filter, [(0, "Tümü"), (1, "İncelenmesi gerekenler"), (2, "Apple dışı")])
+                    SegPicker($filter, [(0, String(localized: "All")), (1, String(localized: "Worth a look")), (2, String(localized: "Non-Apple"))])
                         .frame(width: 380)
-                    TextField("Ara", text: $search).textFieldStyle(.roundedBorder).frame(width: 200)
+                    TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(width: 200)
                     Spacer()
-                    Button("Giriş Öğeleri Ayarları") { PermissionCenter.openSettings("login") }
+                    Button("Login Items Settings") { PermissionCenter.openSettings("login") }
                 }
                 ForEach(items) { item in
                     LaunchItemRow(item: item, working: working == item.id, disable: { confirm = item })
@@ -157,14 +157,14 @@ struct StartupItemsTab: View {
                 if !s.quarantined.isEmpty {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "Devre dışı bıraktıklarınız", symbol: "archivebox.fill", tint: .secondary, subtitle: "Geri yüklenebilir")
+                            CardHeader(title: String(localized: "Ones you disabled"), symbol: "archivebox.fill", tint: .secondary, subtitle: String(localized: "Can be restored"))
                             ForEach(s.quarantined) { q in
                                 HStack {
                                     Text(q.label).font(.callout)
                                     Text(TR.ago(q.date)).font(.caption).foregroundStyle(.secondary)
                                     Spacer()
-                                    Button("Geri Yükle") {
-                                        Task { if let e = await s.restore(q, helper: app.helper) { app.flash(e, ok: false) } else { app.flash("\(q.label) geri yüklendi") } }
+                                    Button("Restore") {
+                                        Task { if let e = await s.restore(q, helper: app.helper) { app.flash(e, ok: false) } else { app.flash(String(localized: "\(q.label) restored")) } }
                                     }
                                     .controlSize(.small)
                                 }
@@ -174,16 +174,16 @@ struct StartupItemsTab: View {
                 }
             }
         }
-        .confirmationDialog("\(confirm?.displayName ?? "") devre dışı bırakılsın mı?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
-            Button("Devre Dışı Bırak") {
+        .confirmationDialog("Disable \(confirm?.displayName ?? "")?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
+            Button("Disable") {
                 guard let item = confirm else { return }
                 working = item.id
                 Task {
-                    if let e = await s.disable(item, helper: app.helper) { app.flash(e, ok: false) } else { app.flash("\(item.displayName) artık açılışta çalışmayacak") }
+                    if let e = await s.disable(item, helper: app.helper) { app.flash(e, ok: false) } else { app.flash(String(localized: "\(item.displayName) will no longer run at startup")) }
                     working = nil
                 }
             }
-        } message: { Text("Öğe durdurulur ve dosyası Watchtower'ın karantina klasörüne taşınır. Bir uygulamanın parçasıysa o uygulamanın bazı özellikleri çalışmayabilir.") }
+        } message: { Text("The item is stopped and its file is moved to Watchtower's quarantine folder. If it's part of an app, some of that app's features may stop working.") }
     }
 }
 
@@ -202,9 +202,9 @@ struct LaunchItemRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(i.displayName).font(.callout.weight(.semibold)).lineLimit(1)
-                            if i.isRunning { Pill(text: "Çalışıyor", color: .green) }
-                            if i.disabled { Pill(text: "Devre dışı", color: .secondary) }
-                            if !i.exists { Pill(text: "Programı silinmiş", color: .orange) }
+                            if i.isRunning { Pill(text: String(localized: "Running"), color: .green) }
+                            if i.disabled { Pill(text: String(localized: "Disabled"), color: .secondary) }
+                            if !i.exists { Pill(text: String(localized: "Program deleted"), color: .orange) }
                         }
                         Text("\(scopeTitle(i.scope)) · \(i.label)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -213,8 +213,8 @@ struct LaunchItemRow: View {
                     Pill(text: i.riskTitle, color: i.riskColor)
                     if working { ProgressView().controlSize(.small) }
                     else if !i.disabled && i.scope != .loginItem {
-                        Button("Devre Dışı Bırak") { disable() }.controlSize(.small).disabled(i.scope == .daemon && !app.helper.isConnected)
-                            .help(i.scope == .daemon && !app.helper.isConnected ? "Sistem servisleri için yardımcı servis gerekir" : "")
+                        Button("Disable") { disable() }.controlSize(.small).disabled(i.scope == .daemon && !app.helper.isConnected)
+                            .help(i.scope == .daemon && !app.helper.isConnected ? String(localized: "The helper service is needed for system services") : "")
                     }
                     Button { withAnimation(.snappy) { expanded.toggle() } } label: { Image(systemName: "chevron.down").rotationEffect(.degrees(expanded ? 0 : -90)) }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }
@@ -224,18 +224,18 @@ struct LaunchItemRow: View {
                 if expanded {
                     VStack(alignment: .leading, spacing: 4) {
                         if let e = i.executable { KV(key: "Program", value: AIPrivacy.path(e), mono: true) }
-                        if !i.arguments.isEmpty { KV(key: "Argümanlar", value: i.arguments.joined(separator: " "), mono: true) }
-                        if let p = i.plistPath { KV(key: "Tanım dosyası", value: AIPrivacy.path(p), mono: true) }
-                        KV(key: "Ne zaman çalışır", value: [i.runAtLoad ? "açılışta" : nil, i.keepAlive ? "sürekli (kapanınca yeniden başlar)" : nil, i.interval.map { "her \(Fmt.duration(Double($0)))" }].compactMap { $0 }.joined(separator: ", ").ifEmpty("istek üzerine"))
+                        if !i.arguments.isEmpty { KV(key: String(localized: "Arguments"), value: i.arguments.joined(separator: " "), mono: true) }
+                        if let p = i.plistPath { KV(key: String(localized: "Definition file"), value: AIPrivacy.path(p), mono: true) }
+                        KV(key: String(localized: "When it runs"), value: [i.runAtLoad ? String(localized: "at startup") : nil, i.keepAlive ? String(localized: "always (restarts when it quits)") : nil, i.interval.map { String(localized: "every \(Fmt.duration(Double($0)))") }].compactMap { $0 }.joined(separator: ", ").ifEmpty(String(localized: "on demand")))
                         if let c = i.created { KV(key: "Eklenme", value: TR.date(c)) }
                         HStack {
-                            if let p = i.plistPath { Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }.controlSize(.small) }
+                            if let p = i.plistPath { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }.controlSize(.small) }
                             Spacer()
-                            AIExplainButton(kind: "başlangıç öğesi", subject: i.displayName, facts: {
-                                var f: [String: String] = ["etiket": i.label, "tür": scopeTitle(i.scope), "imza": i.signing?.label ?? "bilinmiyor", "risk nedenleri": i.reasons.joined(separator: "; ")]
+                            AIExplainButton(kind: String(localized: "startup item"), subject: i.displayName, facts: {
+                                var f: [String: String] = ["etiket": i.label, String(localized: "type"): scopeTitle(i.scope), String(localized: "signature"): i.signing?.label ?? String(localized: "unknown"), String(localized: "risk reasons"): i.reasons.joined(separator: "; ")]
                                 if let e = i.executable { f["program"] = AIPrivacy.path(e) }
-                                if !i.arguments.isEmpty { f["argümanlar"] = AIPrivacy.text(i.arguments.prefix(8).joined(separator: " ")) }
-                                if let o = i.ownerApp { f["uygulama"] = o }
+                                if !i.arguments.isEmpty { f[String(localized: "arguments")] = AIPrivacy.text(i.arguments.prefix(8).joined(separator: " ")) }
+                                if let o = i.ownerApp { f[String(localized: "app")] = o }
                                 return f
                             }, compact: true)
                         }
@@ -248,10 +248,10 @@ struct LaunchItemRow: View {
 
     func scopeTitle(_ s: LaunchItem.Scope) -> String {
         switch s {
-        case .userAgent: return "Kullanıcı ajanı"
-        case .globalAgent: return "Tüm kullanıcılar için ajan"
-        case .daemon: return "Sistem servisi (root)"
-        case .loginItem: return "Giriş öğesi"
+        case .userAgent: return String(localized: "User agent")
+        case .globalAgent: return String(localized: "Agent for all users")
+        case .daemon: return String(localized: "System service (root)")
+        case .loginItem: return String(localized: "Login item")
         }
     }
 }
@@ -270,8 +270,8 @@ struct ExtensionsTab: View {
             VStack(alignment: .leading, spacing: 14) {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Tarayıcı uzantıları", symbol: "puzzlepiece.extension.fill", tint: .orange, subtitle: "Geniş yetkili uzantılar ziyaret ettiğiniz her sayfayı okuyabilir")
-                        if s.browserExtensions.isEmpty { Text("Uzantı bulunamadı.").foregroundStyle(.secondary) }
+                        CardHeader(title: String(localized: "Browser extensions"), symbol: "puzzlepiece.extension.fill", tint: .orange, subtitle: String(localized: "Broad-access extensions can read every page you visit"))
+                        if s.browserExtensions.isEmpty { Text("No extensions found.").foregroundStyle(.secondary) }
                         ForEach(s.browserExtensions.sorted { $0.riskLevel > $1.riskLevel }) { e in
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: "puzzlepiece.fill").foregroundStyle([Color.green, .orange, .red][e.riskLevel]).frame(width: 20)
@@ -279,7 +279,7 @@ struct ExtensionsTab: View {
                                     HStack(spacing: 6) {
                                         Text(e.name).font(.callout.weight(.medium))
                                         Text("\(e.browser) · \(e.profile) · v\(e.version)").font(.caption2).foregroundStyle(.secondary)
-                                        if !e.enabled { Pill(text: "Kapalı", color: .secondary) }
+                                        if !e.enabled { Pill(text: String(localized: "Off"), color: .secondary) }
                                     }
                                     if !e.powerful.isEmpty {
                                         Text("Yetkiler: " + e.powerful.joined(separator: ", ")).font(.caption).foregroundStyle(e.riskLevel >= 2 ? .orange : .secondary).fixedSize(horizontal: false, vertical: true)
@@ -287,23 +287,23 @@ struct ExtensionsTab: View {
                                 }
                                 Spacer()
                                 Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: e.path)]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.borderless)
-                                AIExplainButton(kind: "tarayıcı uzantısı", subject: e.name, facts: { ["ad": e.name, "tarayıcı": e.browser, "kimlik": e.extID, "sürüm": e.version, "yetkiler": e.permissions.prefix(30).joined(separator: ", ")] }, compact: true)
+                                AIExplainButton(kind: String(localized: "browser extension"), subject: e.name, facts: { ["ad": e.name, String(localized: "browser"): e.browser, String(localized: "identity"): e.extID, String(localized: "version"): e.version, "yetkiler": e.permissions.prefix(30).joined(separator: ", ")] }, compact: true)
                             }
                             .padding(.vertical, 2)
                         }
-                        Text("Bir uzantıyı kaldırmak için ilgili tarayıcının Uzantılar sayfasını kullanın.").font(.caption2).foregroundStyle(.tertiary)
+                        Text("To remove an extension, use the Extensions page of that browser.").font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Sistem uzantıları", symbol: "gearshape.2.fill", tint: .blue, subtitle: "Ağ filtreleri, VPN'ler, sürücüler ve güvenlik yazılımları")
-                        if s.systemExtensions.isEmpty { Text("Yüklü sistem uzantısı yok.").foregroundStyle(.secondary) }
+                        CardHeader(title: String(localized: "System extensions"), symbol: "gearshape.2.fill", tint: .blue, subtitle: String(localized: "Network filters, VPNs, drivers and security software"))
+                        if s.systemExtensions.isEmpty { Text("No system extensions installed.").foregroundStyle(.secondary) }
                         ForEach(s.systemExtensions) { x in
                             HStack {
                                 Image(systemName: x.enabled ? "checkmark.circle.fill" : "circle").foregroundStyle(x.enabled ? .green : .secondary)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(x.name).font(.callout)
-                                    Text("\(x.category) · \(x.bundleID) · Takım \(x.teamID)").font(.caption2).foregroundStyle(.secondary)
+                                    Text("\(x.category) · \(x.bundleID) · Team \(x.teamID)").font(.caption2).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Text(x.state).font(.caption).foregroundStyle(.secondary)
@@ -314,7 +314,7 @@ struct ExtensionsTab: View {
                 if !s.kernelExtensions.isEmpty {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "Üçüncü taraf çekirdek uzantıları", symbol: "cpu", tint: .red, subtitle: "Eski tip sürücüler; sistemin en derinine erişir")
+                            CardHeader(title: String(localized: "Third-party kernel extensions"), symbol: "cpu", tint: .red, subtitle: String(localized: "Old-style drivers; they reach the deepest level of the system"))
                             ForEach(s.kernelExtensions, id: \.self) { k in Text(k).font(.callout.monospaced()) }
                         }
                     }
@@ -339,24 +339,24 @@ struct PrivacyTab: View {
                     Card(padding: 12) {
                         HStack {
                             Image(systemName: "lock.shield").foregroundStyle(.orange).font(.title3)
-                            Text("Hangi uygulamanın kameranıza, mikrofonunuza, ekranınıza ve dosyalarınıza erişebildiğini görmek için Watchtower'a Tam Disk Erişimi verin.")
+                            Text("Give Watchtower Full Disk Access to see which apps can access your camera, microphone, screen and files.")
                                 .font(.callout).foregroundStyle(.secondary)
                             Spacer()
-                            Button("İzin Ver") { PermissionCenter.openSettings("fda") }
+                            Button("Allow") { PermissionCenter.openSettings("fda") }
                         }
                     }
                 }
                 HStack {
-                    TextField("Uygulama veya izin ara", text: $search).textFieldStyle(.roundedBorder).frame(width: 260)
+                    TextField("Search apps or permissions", text: $search).textFieldStyle(.roundedBorder).frame(width: 260)
                     Spacer()
-                    Button("Gizlilik Ayarlarını Aç") { PermissionCenter.openSettings("privacy") }
+                    Button("Open Privacy Settings") { PermissionCenter.openSettings("privacy") }
                 }
                 // Top-aligned: cards of different heights otherwise float in the middle of their row.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
                     ForEach(byService, id: \.key) { title, list in
                         Card(padding: 12) {
                             VStack(alignment: .leading, spacing: 6) {
-                                CardHeader(title: title, symbol: list.first?.symbol ?? "lock", tint: .blue, subtitle: "\(list.filter(\.allowed).count) izinli")
+                                CardHeader(title: title, symbol: list.first?.symbol ?? "lock", tint: .blue, subtitle: String(localized: "\(list.filter(\.allowed).count) allowed"))
                                 ForEach(list.sorted { ($0.allowed ? 0 : 1, $0.clientName) < ($1.allowed ? 0 : 1, $1.clientName) }) { e in
                                     HStack(spacing: 8) {
                                         AppIconView(path: e.clientPath, size: 18)
@@ -388,8 +388,8 @@ struct NetworkSecurityTab: View {
                 HStack(alignment: .top, spacing: 14) {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "Dışarıya açık kapılar", symbol: "door.left.hand.open", tint: open.isEmpty ? .green : .orange, subtitle: "Aynı ağdaki cihazların ulaşabildiği programlar")
-                            if open.isEmpty { Text("Dışarıdan bağlantı kabul eden program yok.").font(.callout).foregroundStyle(.secondary) }
+                            CardHeader(title: String(localized: "Doors open to the outside"), symbol: "door.left.hand.open", tint: open.isEmpty ? .green : .orange, subtitle: String(localized: "Programs that devices on the same network can reach"))
+                            if open.isEmpty { Text("No program accepts connections from outside.").font(.callout).foregroundStyle(.secondary) }
                             ForEach(open) { f in
                                 HStack {
                                     Text(f.appName).font(.callout)
@@ -404,13 +404,13 @@ struct NetworkSecurityTab: View {
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "VPN sızıntı kontrolü", symbol: "lock.trianglebadge.exclamationmark", tint: .green)
-                            if !n.vpn.active { Text("VPN kapalı.").font(.callout).foregroundStyle(.secondary) }
+                            CardHeader(title: String(localized: "VPN leak check"), symbol: "lock.trianglebadge.exclamationmark", tint: .green)
+                            if !n.vpn.active { Text("VPN off.").font(.callout).foregroundStyle(.secondary) }
                             else {
                                 let bypass = n.apps.filter { $0.bypassFlows > 0 && !$0.isVPNCarrier }
-                                if bypass.isEmpty { Label("Tüm trafik VPN tünelinden geçiyor.", systemImage: "checkmark.shield.fill").foregroundStyle(.green).font(.callout) }
+                                if bypass.isEmpty { Label("All traffic goes through the VPN tunnel.", systemImage: "checkmark.shield.fill").foregroundStyle(.green).font(.callout) }
                                 ForEach(bypass) { a in
-                                    HStack { Text(a.name).font(.callout); Spacer(); Text("\(a.bypassFlows) bağlantı VPN dışı").font(.caption).foregroundStyle(.orange) }
+                                    HStack { Text(a.name).font(.callout); Spacer(); Text("\(a.bypassFlows) connections outside the VPN").font(.caption).foregroundStyle(.orange) }
                                 }
                             }
                         }
@@ -418,28 +418,28 @@ struct NetworkSecurityTab: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Hosts dosyası", symbol: "doc.text.fill", tint: .purple, subtitle: "Alan adlarını yönlendiren sistem dosyası (/etc/hosts)")
+                        CardHeader(title: String(localized: "Hosts file"), symbol: "doc.text.fill", tint: .purple, subtitle: String(localized: "The system file that redirects domain names (/etc/hosts)"))
                         let custom = s.hosts.filter { !$0.managedByWatchtower }
-                        if custom.isEmpty { Text("Değiştirilmemiş — yalnız standart kayıtlar var\(s.hosts.contains { $0.managedByWatchtower } ? " (ve Watchtower'ın engel listesi)" : "").").font(.callout).foregroundStyle(.secondary) }
+                        if custom.isEmpty { Text("Unchanged — only standard entries\(s.hosts.contains { $0.managedByWatchtower } ? String(localized: " (and Watchtower's block list)") : "").").font(.callout).foregroundStyle(.secondary) }
                         ForEach(custom) { h in
                             HStack {
                                 Text(h.host).font(.callout.monospaced())
                                 Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
                                 Text(h.ip).font(.callout.monospaced()).foregroundStyle(.secondary)
                                 Spacer()
-                                if h.suspicious { Pill(text: "Şüpheli yönlendirme", color: .red) }
+                                if h.suspicious { Pill(text: String(localized: "Suspicious redirect"), color: .red) }
                             }
                         }
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "DNS ve proxy", symbol: "signpost.right.and.left.fill", tint: .blue)
+                        CardHeader(title: String(localized: "DNS and proxy"), symbol: "signpost.right.and.left.fill", tint: .blue)
                         ForEach(n.dnsServers, id: \.self) { d in
                             HStack { Text(d).font(.callout.monospaced()); Spacer(); Text(DNSNames.name(d)).font(.caption).foregroundStyle(.secondary) }
                         }
                         if !n.proxies.isEmpty {
-                            Label("Sistem proxy'si tanımlı: trafiğiniz aracı bir sunucudan geçiyor. Bunu siz kurmadıysanız inceleyin.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                            Label("A system proxy is set: your traffic goes through an intermediary server. Inspect it if you didn't set it up.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
                         }
                     }
                 }
@@ -456,10 +456,10 @@ struct ProcessAuditTab: View {
         let s = app.security
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Watchtower çalışan her programın dijital imzasını ve konumunu denetler: imzasız, geçici klasörlerden çalışan, gizli adlı veya diskten silinmiş halde çalışmaya devam eden programlar şüphelidir.")
+                Text("Watchtower checks every running program's digital signature and location: programs that are unsigned, run from temporary folders, have hidden names or keep running after being deleted from disk are suspicious.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if s.suspiciousProcesses.isEmpty {
-                    EmptyStateView(symbol: "checkmark.shield.fill", title: "Şüpheli süreç yok", message: "Çalışan tüm programlar imzalı ve olağan konumlarda.")
+                    EmptyStateView(symbol: "checkmark.shield.fill", title: String(localized: "No suspicious processes"), message: String(localized: "All running programs are signed and in usual locations."))
                 }
                 ForEach(s.suspiciousProcesses.sorted { $0.level > $1.level }) { p in
                     Card(padding: 12) {
@@ -477,10 +477,10 @@ struct ProcessAuditTab: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 6) {
                                 HStack {
-                                    Button("Durdur") { Task { if let e = await app.signal(pid: p.pid, SIGSTOP) { app.flash(e, ok: false) } else { app.flash("\(p.name) duraklatıldı") } } }.controlSize(.small)
-                                    Button("Sonlandır") { Task { if let e = await app.signal(pid: p.pid, SIGKILL) { app.flash(e, ok: false) } else { app.flash("\(p.name) sonlandırıldı") } } }.controlSize(.small)
+                                    Button("Stop") { Task { if let e = await app.signal(pid: p.pid, SIGSTOP) { app.flash(e, ok: false) } else { app.flash(String(localized: "\(p.name) paused")) } } }.controlSize(.small)
+                                    Button("End") { Task { if let e = await app.signal(pid: p.pid, SIGKILL) { app.flash(e, ok: false) } else { app.flash(String(localized: "\(p.name) ended")) } } }.controlSize(.small)
                                 }
-                                AIExplainButton(kind: "şüpheli süreç", subject: p.name, facts: { ["ad": p.name, "konum": AIPrivacy.path(p.path), "neden şüpheli": p.reason, "imza": p.signing?.label ?? "imzasız"] }, compact: true)
+                                AIExplainButton(kind: String(localized: "suspicious processes"), subject: p.name, facts: { ["ad": p.name, String(localized: "location"): AIPrivacy.path(p.path), String(localized: "why suspicious"): p.reason, String(localized: "signature"): p.signing?.label ?? String(localized: "unsigned")] }, compact: true)
                             }
                         }
                     }

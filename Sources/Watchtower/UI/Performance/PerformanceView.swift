@@ -8,21 +8,21 @@ struct PerformanceView: View {
         @Bindable var app = app
         let s = app.system.snapshot
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Performans", subtitle: "İşlemci, bellek, grafik ve enerji — hangi uygulama ne kadar yoruyor", symbol: "gauge.with.dots.needle.67percent", tint: .orange) {
+            ScreenHeader(title: String(localized: "Performance"), subtitle: String(localized: "CPU, memory, graphics and energy — which app works the Mac how hard"), symbol: "gauge.with.dots.needle.67percent", tint: .orange) {
                 HStack(spacing: 8) {
                     Pill(text: app.system.thermalText, color: s.thermal == .nominal ? .green : (s.thermal == .fair ? .yellow : .red), symbol: "thermometer.medium")
-                    Pill(text: "\(app.processes.processes.count) süreç · \(app.processes.threadCount)\(app.processes.restrictedCount > 0 ? "+" : "") iş parçacığı", color: .secondary)
-                        .help(app.processes.restrictedCount > 0 ? "Yönetici süreçlerinin iş parçacıkları yardımcı servis kurulunca sayılır" : "")
+                    Pill(text: String(localized: "\(app.processes.processes.count) processes · \(app.processes.threadCount)\(app.processes.restrictedCount > 0 ? "+" : "") threads"), color: .secondary)
+                        .help(app.processes.restrictedCount > 0 ? String(localized: "Threads of administrator processes are counted once the helper service is installed") : "")
                 }
             }
             HStack(spacing: 12) {
-                StatTile(title: "İşlemci", value: TR.percent(s.cpuTotal), subtitle: "Kullanıcı \(TR.percent(s.cpuUser)) · Sistem \(TR.percent(s.cpuSystem))", symbol: "cpu", tint: .orange,
+                StatTile(title: String(localized: "CPU"), value: TR.percent(s.cpuTotal), subtitle: String(localized: "User \(TR.percent(s.cpuUser)) · System \(TR.percent(s.cpuSystem))"), symbol: "cpu", tint: .orange,
                          history: app.system.cpuHistory.map { $0.a + $0.b }, historyMax: 100)
-                StatTile(title: "Bellek", value: Fmt.memory(s.memory.used), subtitle: "\(Fmt.memory(s.memory.total, decimals: 0)) içinde · \(app.system.memoryPressureText)", symbol: "memorychip", tint: .green,
+                StatTile(title: String(localized: "Memory"), value: Fmt.memory(s.memory.used), subtitle: String(localized: "of \(Fmt.memory(s.memory.total, decimals: 0)) · \(app.system.memoryPressureText)"), symbol: "memorychip", tint: .green,
                          history: app.system.memHistory.map(\.a), historyMax: 100)
-                StatTile(title: "Grafik", value: TR.percent(s.gpu.utilization), subtitle: s.gpu.model, symbol: "cube.transparent", tint: .purple,
+                StatTile(title: String(localized: "GPU"), value: TR.percent(s.gpu.utilization), subtitle: s.gpu.model, symbol: "cube.transparent", tint: .purple,
                          history: app.system.gpuHistory.map(\.a), historyMax: 100)
-                StatTile(title: "Disk", value: Fmt.rate(s.diskReadRate + s.diskWriteRate), subtitle: "okuma \(Fmt.rate(s.diskReadRate)) · yazma \(Fmt.rate(s.diskWriteRate))", symbol: "internaldrive", tint: .pink,
+                StatTile(title: String(localized: "Disk"), value: Fmt.rate(s.diskReadRate + s.diskWriteRate), subtitle: String(localized: "read \(Fmt.rate(s.diskReadRate)) · write \(Fmt.rate(s.diskWriteRate))"), symbol: "internaldrive", tint: .pink,
                          history: app.system.diskHistory.map(\.a), secondary: app.system.diskHistory.map(\.b))
             }
             .frame(height: 118)
@@ -59,35 +59,35 @@ struct PerfAppsTab: View {
         HStack(spacing: 14) {
             VStack(spacing: 8) {
                 HStack {
-                    TextField("Uygulama ara", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
-                    Toggle("Apple sistem bileşenlerini gizle", isOn: $hideApple).toggleStyle(.checkbox)
+                    TextField("Search apps", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                    Toggle("Hide Apple system components", isOn: $hideApple).toggleStyle(.checkbox)
                     Spacer()
                     if app.processes.restrictedCount > 0 && !app.helper.isConnected {
-                        Label("\(app.processes.restrictedCount) sistem süreci ölçülemiyor", systemImage: "lock.fill").font(.caption).foregroundStyle(.secondary)
-                            .help("Yardımcı servis kurulursa root süreçleri de ölçülür.")
+                        Label("\(app.processes.restrictedCount) system processes can't be measured", systemImage: "lock.fill").font(.caption).foregroundStyle(.secondary)
+                            .help("If the helper service is installed, root processes are measured too.")
                     }
-                    Text("\(rows.count) uygulama").font(.caption).foregroundStyle(.secondary)
+                    Text("\(rows.count) apps").font(.caption).foregroundStyle(.secondary)
                 }
                 Table(rows, selection: selection, sortOrder: $sort) {
-                    TableColumn("Uygulama", value: \.item.name) { r in let g = r.item; GroupNameCell(group: g) }.width(min: 220, ideal: 280)
-                    TableColumn("İşlemci", value: \.item.cpu) { r in let g = r.item;
+                    TableColumn(String(localized: "App"), value: \.item.name) { r in let g = r.item; GroupNameCell(group: g) }.width(min: 220, ideal: 280)
+                    TableColumn(String(localized: "CPU"), value: \.item.cpu) { r in let g = r.item;
                         HStack(spacing: 6) {
                             Text(TR.percent(g.cpu)).monospacedDigit().foregroundStyle(g.cpu > 80 ? .orange : .primary).frame(width: 44, alignment: .trailing)
                             UsageBar(fraction: min(1, g.cpu / 100), tint: .orange, height: 4).frame(width: 40)
                         }
                     }.width(100)
-                    TableColumn("Bellek", value: \.item.memory) { r in let g = r.item; Text(Fmt.memory(g.memory)).monospacedDigit() }.width(76)
-                    TableColumn("Grafik", value: \.item.gpu) { r in let g = r.item; Text(g.gpu >= 0.1 ? TR.percent(g.gpu) : "—").monospacedDigit().foregroundStyle(g.gpu >= 0.1 ? .primary : .secondary) }.width(56)
-                    TableColumn("Enerji", value: \.item.power) { r in let g = r.item; EnergyCell(mw: g.power) }.width(76)
-                    TableColumn("Disk") { r in let g = r.item;
+                    TableColumn(String(localized: "Memory"), value: \.item.memory) { r in let g = r.item; Text(Fmt.memory(g.memory)).monospacedDigit() }.width(76)
+                    TableColumn(String(localized: "GPU"), value: \.item.gpu) { r in let g = r.item; Text(g.gpu >= 0.1 ? TR.percent(g.gpu) : "—").monospacedDigit().foregroundStyle(g.gpu >= 0.1 ? .primary : .secondary) }.width(56)
+                    TableColumn(String(localized: "Energy"), value: \.item.power) { r in let g = r.item; EnergyCell(mw: g.power) }.width(76)
+                    TableColumn(String(localized: "Disk")) { r in let g = r.item;
                         let d = g.diskReadRate + g.diskWriteRate
                         Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(d > 1024 ? .primary : .secondary)
                     }.width(76)
-                    TableColumn("Ağ") { r in let g = r.item;
+                    TableColumn(String(localized: "Network")) { r in let g = r.item;
                         let n = g.netInRate + g.netOutRate
                         Text(n > 512 ? Fmt.rate(n) : "—").monospacedDigit().foregroundStyle(n > 512 ? Color.wtDown : .secondary)
                     }.width(76)
-                    TableColumn("Süreç", value: \.item.processCount) { r in let g = r.item; Text("\(g.processCount)").monospacedDigit().foregroundStyle(.secondary) }.width(48)
+                    TableColumn(String(localized: "Process"), value: \.item.processCount) { r in let g = r.item; Text("\(g.processCount)").monospacedDigit().foregroundStyle(.secondary) }.width(48)
                 }
                 .contextMenu(forSelectionType: Int.self) { ids in
                     if let i = ids.first, i < rows.count, let g = app.processes.group(rows[i].item.id) { GroupContextMenu(group: g) }
@@ -116,9 +116,9 @@ struct GroupNameCell: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(g.name).lineLimit(1)
-                    if g.isTranslated { Pill(text: "Intel", color: .yellow).help("Rosetta 2 ile çevrilerek çalışıyor; yerel sürüm daha verimli olur.") }
+                    if g.isTranslated { Pill(text: "Intel", color: .yellow).help("Runs translated by Rosetta 2; a native version would be more efficient.") }
                 }
-                Text(g.isApple ? "Apple · \(g.processCount) süreç" : "\(g.processCount) süreç").font(.caption2).foregroundStyle(.secondary)
+                Text(g.isApple ? String(localized: "Apple · \(g.processCount) processes") : String(localized: "\(g.processCount) processes")).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .agentHighlight(g.id)
@@ -128,9 +128,9 @@ struct GroupNameCell: View {
 struct EnergyCell: View {
     var mw: Double
     var body: some View {
-        let (t, c): (String, Color) = mw > 2000 ? ("Çok yüksek", .red) : mw > 800 ? ("Yüksek", .orange) : mw > 150 ? ("Orta", .yellow) : mw > 5 ? ("Düşük", .green) : ("—", .secondary)
+        let (t, c): (String, Color) = mw > 2000 ? (String(localized: "Very high"), .red) : mw > 800 ? (String(localized: "High"), .orange) : mw > 150 ? (String(localized: "Fair"), .yellow) : mw > 5 ? (String(localized: "Low"), .green) : ("—", .secondary)
         Text(t).font(.caption.weight(mw > 800 ? .semibold : .regular)).foregroundStyle(c)
-            .help(mw > 5 ? "Yaklaşık \(Fmt.power(milliwatts: mw))" : "Neredeyse hiç enerji kullanmıyor")
+            .help(mw > 5 ? String(localized: "About \(Fmt.power(milliwatts: mw))") : String(localized: "Uses almost no energy"))
     }
 }
 
@@ -138,15 +138,15 @@ struct GroupContextMenu: View {
     private var app: AppModel { AppModel.shared }
     var group: AppGroup
     var body: some View {
-        Button("\(group.name) uygulamasından çık") { Task { if let e = await app.quit(group: group, force: false) { app.flash(e, ok: false) } } }
-        Button("Zorla çık") { Task { if let e = await app.quit(group: group, force: true) { app.flash(e, ok: false) } } }
+        Button("Quit \(group.name)") { Task { if let e = await app.quit(group: group, force: false) { app.flash(e, ok: false) } } }
+        Button("Force quit") { Task { if let e = await app.quit(group: group, force: true) { app.flash(e, ok: false) } } }
         Divider()
-        Button("Duraklat") { Task { for p in group.pids { _ = await app.signal(pid: p, SIGSTOP) } } }
-        Button("Devam ettir") { Task { for p in group.pids { _ = await app.signal(pid: p, SIGCONT) } } }
-        Button("Arka plan moduna al (yalnız verimli çekirdekler)") { Task { for p in group.pids { _ = await app.setBackground(pid: p, on: true) } } }
+        Button("Pause") { Task { for p in group.pids { _ = await app.signal(pid: p, SIGSTOP) } } }
+        Button("Resume") { Task { for p in group.pids { _ = await app.signal(pid: p, SIGCONT) } } }
+        Button("Move to background mode (efficiency cores only)") { Task { for p in group.pids { _ = await app.setBackground(pid: p, on: true) } } }
         Divider()
-        if let p = group.path { Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) } }
-        Button("Ağ kullanımını göster") { app.section = .network; app.networkTab = .apps; app.selectedNetApp = app.network.apps.first { $0.path == group.path || $0.name == group.name }?.id }
+        if let p = group.path { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) } }
+        Button("Show network usage") { app.section = .network; app.networkTab = .apps; app.selectedNetApp = app.network.apps.first { $0.path == group.path || $0.name == group.name }?.id }
     }
 }
 
@@ -178,78 +178,78 @@ struct GroupDetail: View {
                             Label(k.friendly, systemImage: k.safety == .critical ? "exclamationmark.shield.fill" : "info.circle.fill")
                                 .font(.callout.weight(.semibold)).foregroundStyle(k.safety == .critical ? .orange : Color.wtAccent)
                             Text(k.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            if let b = k.busyReason { Text("Yoğunsa: \(b)").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                            if let b = k.busyReason { Text("When busy: \(b)").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                         }
                     }
                 }
                 Card(padding: 12) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            KVSmall("İşlemci", TR.percent(g.cpu))
-                            KVSmall("Bellek", Fmt.memory(g.memory))
-                            KVSmall("Grafik", TR.percent(g.gpu))
-                            KVSmall("Enerji", Fmt.power(milliwatts: g.power))
+                            KVSmall(String(localized: "CPU"), TR.percent(g.cpu))
+                            KVSmall(String(localized: "Memory"), Fmt.memory(g.memory))
+                            KVSmall(String(localized: "GPU"), TR.percent(g.gpu))
+                            KVSmall(String(localized: "Energy"), Fmt.power(milliwatts: g.power))
                         }
                         if let h = app.processes.groupHistory[g.id], h.count > 2 {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("İşlemci (son 2 dk)").font(.caption2).foregroundStyle(.secondary)
+                                Text("CPU (last 2 min)").font(.caption2).foregroundStyle(.secondary)
                                 Sparkline(values: h, tint: .orange).frame(height: 36)
                             }
                         }
                         if let m = app.processes.groupMemHistory[g.id], m.count > 2 {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Bellek").font(.caption2).foregroundStyle(.secondary)
+                                Text("Memory").font(.caption2).foregroundStyle(.secondary)
                                 Sparkline(values: m, tint: .green).frame(height: 30)
                             }
                         }
                         HStack {
-                            KVSmall("Disk okuma", Fmt.rate(g.diskReadRate))
-                            KVSmall("Disk yazma", Fmt.rate(g.diskWriteRate))
-                            KVSmall("Uyanma/sn", String(format: "%.0f", g.wakeups))
-                            KVSmall("İş parç.", "\(g.threads)")
+                            KVSmall(String(localized: "Disk reads"), Fmt.rate(g.diskReadRate))
+                            KVSmall(String(localized: "Disk writes"), Fmt.rate(g.diskWriteRate))
+                            KVSmall(String(localized: "Wakeups/s"), String(format: "%.0f", g.wakeups))
+                            KVSmall(String(localized: "Threads"), "\(g.threads)")
                         }
-                        if let st = g.startTime { Text("Çalışma süresi: \(Fmt.duration(Date().timeIntervalSince(st)))").font(.caption).foregroundStyle(.secondary) }
+                        if let st = g.startTime { Text("Running for: \(Fmt.duration(Date().timeIntervalSince(st)))").font(.caption).foregroundStyle(.secondary) }
                     }
                 }
                 Card(padding: 12) {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Ne yapmak istersiniz?", symbol: "hand.tap", tint: .orange)
+                        CardHeader(title: String(localized: "What would you like to do?"), symbol: "hand.tap", tint: .orange)
                         HStack {
-                            Button("Çık") { Task { if let e = await app.quit(group: g, force: false) { app.flash(e, ok: false) } else { app.flash("\(g.name) kapatılıyor") } } }
-                            Button("Zorla Çık", role: .destructive) { confirmForce = true }
-                            Button(stopped ? "Devam Ettir" : "Duraklat") {
+                            Button("Quit") { Task { if let e = await app.quit(group: g, force: false) { app.flash(e, ok: false) } else { app.flash(String(localized: "Quitting \(g.name)")) } } }
+                            Button("Force Quit", role: .destructive) { confirmForce = true }
+                            Button(stopped ? String(localized: "Resume") : String(localized: "Pause")) {
                                 Task { for p in g.pids { _ = await app.signal(pid: p, stopped ? SIGCONT : SIGSTOP) } }
                             }
-                            .help("Duraklatılan uygulama hiç işlemci kullanmaz; devam ettirince kaldığı yerden sürer.")
+                            .help("A paused app uses no CPU at all; when resumed it continues where it left off.")
                         }
                         HStack {
-                            Menu("Öncelik") {
-                                Button("Düşük (arka planda yavaş çalışsın)") { Task { for p in g.pids { _ = await app.setPriority(pid: p, nice: 15) } } }
+                            Menu("Priority") {
+                                Button("Low (run slowly in the background)") { Task { for p in g.pids { _ = await app.setPriority(pid: p, nice: 15) } } }
                                 Button("Normal") { Task { for p in g.pids { _ = await app.setPriority(pid: p, nice: 0) } } }
-                                if app.helper.isConnected { Button("Yüksek") { Task { for p in g.pids { _ = await app.setPriority(pid: p, nice: -10) } } } }
+                                if app.helper.isConnected { Button("High") { Task { for p in g.pids { _ = await app.setPriority(pid: p, nice: -10) } } } }
                             }
                             .fixedSize()
-                            Button("Verimli çekirdeklere al") { Task { for p in g.pids { if let e = await app.setBackground(pid: p, on: true) { app.flash(e, ok: false); break } }; app.flash("\(g.name) artık yalnız verimli çekirdeklerde çalışıyor") } }
-                                .help("Fanı ve pili korur; uygulama biraz yavaşlayabilir.")
+                            Button("Move to efficiency cores") { Task { for p in g.pids { if let e = await app.setBackground(pid: p, on: true) { app.flash(e, ok: false); break } }; app.flash(String(localized: "\(g.name) now runs only on the efficiency cores")) } }
+                                .help("Spares the fan and battery; the app may get a bit slower.")
                         }
-                        Text("Kapatma ve duraklatma geri alınabilir işlemlerdir; zorla çıkmak kaydedilmemiş verileri kaybettirebilir.").font(.caption2).foregroundStyle(.secondary)
+                        Text("Quitting and pausing can be undone; force quitting can lose unsaved data.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                AIExplainButton(kind: "uygulama / süreç grubu", subject: g.name, facts: {
-                    var f: [String: String] = ["ad": g.name, "işlemci": TR.percent(g.cpu), "bellek": Fmt.memory(g.memory), "süreç sayısı": "\(g.processCount)",
-                                               "süreçler": procs.prefix(12).map { $0.identity.execName }.joined(separator: ", ")]
-                    if let p = g.path { f["konum"] = AIPrivacy.path(p) }
-                    if let b = g.bundleID { f["paket kimliği"] = b }
-                    if let s = g.path.flatMap({ SignatureCache.shared.lookup($0) }) { f["imza"] = s.label }
+                AIExplainButton(kind: String(localized: "app / process group"), subject: g.name, facts: {
+                    var f: [String: String] = ["ad": g.name, String(localized: "CPU"): TR.percent(g.cpu), String(localized: "memory"): Fmt.memory(g.memory), String(localized: "process count"): "\(g.processCount)",
+                                               String(localized: "processes"): procs.prefix(12).map { $0.identity.execName }.joined(separator: ", ")]
+                    if let p = g.path { f[String(localized: "location")] = AIPrivacy.path(p) }
+                    if let b = g.bundleID { f[String(localized: "bundle ID")] = b }
+                    if let s = g.path.flatMap({ SignatureCache.shared.lookup($0) }) { f[String(localized: "signature")] = s.label }
                     return f
                 })
                 Card(padding: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        CardHeader(title: "Süreçler", symbol: "list.bullet.indent", tint: .secondary, subtitle: "\(procs.count) süreç")
+                        CardHeader(title: String(localized: "Processes"), symbol: "list.bullet.indent", tint: .secondary, subtitle: String(localized: "\(procs.count) processes"))
                         ForEach(procs.prefix(40)) { p in
                             HStack(spacing: 8) {
                                 Text(p.identity.execName).font(.callout).lineLimit(1).truncationMode(.middle)
-                                if p.isStopped { Pill(text: "Duraklatıldı", color: .yellow) }
+                                if p.isStopped { Pill(text: String(localized: "Paused"), color: .yellow) }
                                 Spacer()
                                 Text(TR.percent(p.cpu)).font(.caption.monospacedDigit()).frame(width: 46, alignment: .trailing)
                                 Text(Fmt.memory(p.memory)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
@@ -261,9 +261,9 @@ struct GroupDetail: View {
             }
             .padding(.bottom, 10)
         }
-        .confirmationDialog("\(g.name) zorla kapatılsın mı?", isPresented: $confirmForce) {
-            Button("Zorla Çık", role: .destructive) { Task { if let e = await app.quit(group: g, force: true) { app.flash(e, ok: false) } } }
-        } message: { Text("Kaydedilmemiş belgeler kaybolabilir.") }
+        .confirmationDialog("Force quit \(g.name)?", isPresented: $confirmForce) {
+            Button("Force Quit", role: .destructive) { Task { if let e = await app.quit(group: g, force: true) { app.flash(e, ok: false) } } }
+        } message: { Text("Unsaved documents may be lost.") }
     }
 }
 
@@ -272,15 +272,15 @@ struct ProcessContextMenu: View {
     var proc: ProcStat
     var body: some View {
         let p = proc
-        Button("Kapat (nazikçe)") { Task { if let e = await app.signal(pid: p.pid, SIGTERM) { app.flash(e, ok: false) } } }
-        Button("Zorla kapat") { Task { if let e = await app.signal(pid: p.pid, SIGKILL) { app.flash(e, ok: false) } } }
-        Button(p.isStopped ? "Devam ettir" : "Duraklat") { Task { if let e = await app.signal(pid: p.pid, p.isStopped ? SIGCONT : SIGSTOP) { app.flash(e, ok: false) } } }
+        Button("Quit (gently)") { Task { if let e = await app.signal(pid: p.pid, SIGTERM) { app.flash(e, ok: false) } } }
+        Button("Force quit") { Task { if let e = await app.signal(pid: p.pid, SIGKILL) { app.flash(e, ok: false) } } }
+        Button(p.isStopped ? String(localized: "Resume") : String(localized: "Pause")) { Task { if let e = await app.signal(pid: p.pid, p.isStopped ? SIGCONT : SIGSTOP) { app.flash(e, ok: false) } } }
         Divider()
-        Button("Önceliği düşür") { Task { if let e = await app.setPriority(pid: p.pid, nice: 15) { app.flash(e, ok: false) } } }
-        Button("Verimli çekirdeklere al") { Task { if let e = await app.setBackground(pid: p.pid, on: true) { app.flash(e, ok: false) } } }
+        Button("Lower priority") { Task { if let e = await app.setPriority(pid: p.pid, nice: 15) { app.flash(e, ok: false) } } }
+        Button("Move to efficiency cores") { Task { if let e = await app.setBackground(pid: p.pid, on: true) { app.flash(e, ok: false) } } }
         Divider()
-        if let path = p.identity.path, !path.isEmpty { Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } }
-        Button("PID'yi kopyala") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(String(p.pid), forType: .string) }
+        if let path = p.identity.path, !path.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } }
+        Button("Copy PID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(String(p.pid), forType: .string) }
     }
 }
 
@@ -302,14 +302,14 @@ struct ProcessesTab: View {
         let selection = Binding.slotSelection(rows, key: \ProcStat.pid, get: { selectedPid }, set: { selectedPid = $0 })
         VStack(spacing: 8) {
             HStack {
-                TextField("Süreç adı veya PID", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
-                SegPicker($scope, [(0, "Tümü"), (1, "Benim"), (2, "Sistem")])
+                TextField("Process name or PID", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                SegPicker($scope, [(0, String(localized: "All")), (1, String(localized: "Mine")), (2, String(localized: "System"))])
                     .frame(width: 220)
                 Spacer()
-                Text("\(rows.count) süreç").font(.caption).foregroundStyle(.secondary)
+                Text("\(rows.count) processes").font(.caption).foregroundStyle(.secondary)
             }
             Table(rows, selection: selection, sortOrder: $sort) {
-                TableColumn("Süreç", value: \.item.identity.execName) { r in let p = r.item;
+                TableColumn(String(localized: "Process"), value: \.item.identity.execName) { r in let p = r.item;
                     HStack(spacing: 6) {
                         AppIconView(path: p.identity.appBundlePath ?? p.identity.path, size: 16)
                         Text(p.identity.execName).lineLimit(1)
@@ -317,14 +317,14 @@ struct ProcessesTab: View {
                         if p.isTranslated { Text("Intel").font(.caption2).foregroundStyle(.yellow) }
                     }
                 }.width(min: 180, ideal: 220)
-                TableColumn("Uygulama") { r in let p = r.item; Text(p.identity.groupName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 100, ideal: 140)
+                TableColumn(String(localized: "App")) { r in let p = r.item; Text(p.identity.groupName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 100, ideal: 140)
                 TableColumn("PID", value: \.item.pid) { r in let p = r.item; Text(String(p.pid)).monospacedDigit().foregroundStyle(.secondary) }.width(56)
-                TableColumn("Kullanıcı", value: \.item.user) { r in let p = r.item; Text(p.user).foregroundStyle(.secondary).lineLimit(1) }.width(80)
-                TableColumn("İşlemci", value: \.item.cpu) { r in let p = r.item; Text(p.isRestricted ? "🔒" : TR.percent(p.cpu)).monospacedDigit() }.width(60)
-                TableColumn("Bellek", value: \.item.memory) { r in let p = r.item; Text(p.isRestricted ? "—" : Fmt.memory(p.memory)).monospacedDigit() }.width(72)
-                TableColumn("İş parç.", value: \.item.threads) { r in let p = r.item; Text(p.isRestricted ? "—" : "\(p.threads)").monospacedDigit().foregroundStyle(.secondary) }.width(56)
-                TableColumn("Disk") { r in let p = r.item; let d = p.diskReadRate + p.diskWriteRate; Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(.secondary) }.width(70)
-                TableColumn("Enerji", value: \.item.power) { r in let p = r.item; EnergyCell(mw: p.power) }.width(70)
+                TableColumn(String(localized: "User"), value: \.item.user) { r in let p = r.item; Text(p.user).foregroundStyle(.secondary).lineLimit(1) }.width(80)
+                TableColumn(String(localized: "CPU"), value: \.item.cpu) { r in let p = r.item; Text(p.isRestricted ? "🔒" : TR.percent(p.cpu)).monospacedDigit() }.width(60)
+                TableColumn(String(localized: "Memory"), value: \.item.memory) { r in let p = r.item; Text(p.isRestricted ? "—" : Fmt.memory(p.memory)).monospacedDigit() }.width(72)
+                TableColumn(String(localized: "Threads"), value: \.item.threads) { r in let p = r.item; Text(p.isRestricted ? "—" : "\(p.threads)").monospacedDigit().foregroundStyle(.secondary) }.width(56)
+                TableColumn(String(localized: "Disk")) { r in let p = r.item; let d = p.diskReadRate + p.diskWriteRate; Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(.secondary) }.width(70)
+                TableColumn(String(localized: "Energy"), value: \.item.power) { r in let p = r.item; EnergyCell(mw: p.power) }.width(70)
             }
             .contextMenu(forSelectionType: Int.self) { ids in
                 if let i = ids.first, i < rows.count, let p = app.processes.process(rows[i].item.pid) { ProcessContextMenu(proc: p) }
@@ -334,7 +334,7 @@ struct ProcessesTab: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.cardFill))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             if !app.helper.isConnected && app.processes.restrictedCount > 0 {
-                HelperRequiredNote(feature: "Root süreçlerinin (🔒) işlemci ve bellek ölçümü")
+                HelperRequiredNote(feature: String(localized: "CPU and memory measurement of root processes (🔒)"))
             }
         }
     }
@@ -352,14 +352,14 @@ struct CPUTab: View {
                 HStack(alignment: .top, spacing: 14) {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "İşlemci yükü", symbol: "waveform.path.ecg", tint: .orange, subtitle: "Son 2 dakika · kullanıcı ve sistem")
+                            CardHeader(title: String(localized: "CPU load"), symbol: "waveform.path.ecg", tint: .orange, subtitle: String(localized: "Last 2 minutes · user and system"))
                             Chart(hist) { p in
-                                AreaMark(x: .value("Zaman", p.time), y: .value("Yük", p.a), stacking: .standard)
-                                    .foregroundStyle(by: .value("Tür", "Uygulamalar"))
-                                AreaMark(x: .value("Zaman", p.time), y: .value("Yük", p.b), stacking: .standard)
-                                    .foregroundStyle(by: .value("Tür", "Sistem (çekirdek)"))
+                                AreaMark(x: .value(String(localized: "Time"), p.time), y: .value(String(localized: "Load"), p.a), stacking: .standard)
+                                    .foregroundStyle(by: .value(String(localized: "Type"), String(localized: "Apps")))
+                                AreaMark(x: .value(String(localized: "Time"), p.time), y: .value(String(localized: "Load"), p.b), stacking: .standard)
+                                    .foregroundStyle(by: .value(String(localized: "Type"), String(localized: "System (kernel)")))
                             }
-                            .chartForegroundStyleScale(["Uygulamalar": Color.orange.gradient, "Sistem (çekirdek)": Color.red.gradient])
+                            .chartForegroundStyleScale([String(localized: "Apps"): Color.orange.gradient, String(localized: "System (kernel)"): Color.red.gradient])
                             .chartYScale(domain: 0...100)
                             .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("%\(Int(d))") } } } }
                             .chartXAxis(.hidden)
@@ -368,13 +368,13 @@ struct CPUTab: View {
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
-                            CardHeader(title: "Özet", symbol: "cpu", tint: .orange)
-                            KV(key: "Çip", value: app.system.chipName)
-                            KV(key: "Performans çekirdekleri", value: TR.percent(s.pCoreLoad))
-                            KV(key: "Verimlilik çekirdekleri", value: TR.percent(s.eCoreLoad))
-                            KV(key: "Yük ortalaması (1/5/15 dk)", value: String(format: "%.2f / %.2f / %.2f", s.loadAvg.0, s.loadAvg.1, s.loadAvg.2))
-                            KV(key: "Isı durumu", value: app.system.thermalText)
-                            KV(key: "Açık kalma", value: Fmt.duration(Date().timeIntervalSince(s.bootTime)))
+                            CardHeader(title: String(localized: "Summary"), symbol: "cpu", tint: .orange)
+                            KV(key: String(localized: "Chip"), value: app.system.chipName)
+                            KV(key: String(localized: "Performance cores"), value: TR.percent(s.pCoreLoad))
+                            KV(key: String(localized: "Efficiency cores"), value: TR.percent(s.eCoreLoad))
+                            KV(key: String(localized: "Load average (1/5/15 min)"), value: String(format: "%.2f / %.2f / %.2f", s.loadAvg.0, s.loadAvg.1, s.loadAvg.2))
+                            KV(key: String(localized: "Thermal state"), value: app.system.thermalText)
+                            KV(key: String(localized: "Uptime"), value: Fmt.duration(Date().timeIntervalSince(s.bootTime)))
                             Text(loadExplanation(s)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -382,7 +382,7 @@ struct CPUTab: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardHeader(title: "Çekirdekler", symbol: "square.grid.3x3.fill", tint: .orange, subtitle: "P = performans, E = verimlilik çekirdeği")
+                        CardHeader(title: String(localized: "Cores"), symbol: "square.grid.3x3.fill", tint: .orange, subtitle: String(localized: "P = performance, E = efficiency core"))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                             ForEach(Array(s.cores.enumerated()), id: \.offset) { i, c in
                                 VStack(alignment: .leading, spacing: 4) {
@@ -400,7 +400,7 @@ struct CPUTab: View {
                         }
                     }
                 }
-                TopList(title: "En çok işlemci kullananlar", symbol: "flame.fill", tint: .orange,
+                TopList(title: String(localized: "Top CPU users"), symbol: "flame.fill", tint: .orange,
                         groups: app.processes.groups.sorted { $0.cpu > $1.cpu }, value: { TR.percent($0.cpu) }, fraction: { min(1, $0.cpu / Double(max(1, s.cores.count) * 100)) })
             }
         }
@@ -409,9 +409,9 @@ struct CPUTab: View {
     func loadExplanation(_ s: SystemSnapshot) -> String {
         let n = Double(max(1, s.cores.count))
         let l = s.loadAvg.0
-        if l < n * 0.5 { return "İşlemci rahat: bekleyen iş, çekirdek sayısının yarısından az." }
-        if l < n { return "İşlemci meşgul ama yetişiyor." }
-        return "Çekirdek sayısından fazla iş sırada bekliyor; Mac yavaş hissettirebilir. Yoğun uygulamaları kapatmayı düşünün."
+        if l < n * 0.5 { return String(localized: "The CPU is relaxed: waiting work is less than half the number of cores.") }
+        if l < n { return String(localized: "The CPU is busy but keeping up.") }
+        return String(localized: "More work is waiting than there are cores; the Mac may feel slow. Consider quitting busy apps.")
     }
 }
 
@@ -459,55 +459,55 @@ struct MemoryTab: View {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            CardHeader(title: "Bellek nasıl kullanılıyor?", symbol: "memorychip", tint: .green, subtitle: "\(Fmt.memory(m.total, decimals: 0)) toplam")
+                            CardHeader(title: String(localized: "How is memory used?"), symbol: "memorychip", tint: .green, subtitle: String(localized: "\(Fmt.memory(m.total, decimals: 0)) total"))
                             Pill(text: app.system.memoryPressureText, color: m.pressureLevel >= 4 ? .red : (m.pressureLevel >= 2 ? .yellow : .green), symbol: "gauge.with.dots.needle.33percent")
                         }
                         SegmentedBar(segments: [
-                            .init(value: Double(m.app), color: .green, label: "Uygulamalar"),
-                            .init(value: Double(m.wired), color: .orange, label: "Sistem (sabit)"),
-                            .init(value: Double(m.compressed), color: .purple, label: "Sıkıştırılmış"),
-                            .init(value: Double(m.cached), color: .blue, label: "Önbellek (gerekirse boşalır)"),
-                            .init(value: Double(m.free), color: Color.white.opacity(0.15), label: "Boş")
+                            .init(value: Double(m.app), color: .green, label: String(localized: "Apps")),
+                            .init(value: Double(m.wired), color: .orange, label: String(localized: "System (wired)")),
+                            .init(value: Double(m.compressed), color: .purple, label: String(localized: "Compressed")),
+                            .init(value: Double(m.cached), color: .blue, label: String(localized: "Cache (freed when needed)")),
+                            .init(value: Double(m.free), color: Color.white.opacity(0.15), label: String(localized: "Free"))
                         ], height: 16, format: { Fmt.memory($0) })
                         Text(memoryExplanation(m)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         HStack {
-                            KVSmall("Takas (swap)", "\(Fmt.memory(m.swapUsed)) / \(Fmt.memory(m.swapTotal))")
-                            KVSmall("Diske takas (açılıştan beri)", "\(Fmt.count(m.swapouts)) sayfa")
-                            KVSmall("Sıkıştırma (açılıştan beri)", "\(Fmt.count(m.compressions)) sayfa")
+                            KVSmall(String(localized: "Swap"), "\(Fmt.memory(m.swapUsed)) / \(Fmt.memory(m.swapTotal))")
+                            KVSmall(String(localized: "Swapped to disk (since startup)"), String(localized: "\(Fmt.count(m.swapouts)) pages"))
+                            KVSmall(String(localized: "Compression (since startup)"), String(localized: "\(Fmt.count(m.compressions)) pages"))
                             Spacer()
                             Button {
                                 purging = true
-                                Task { if let e = await app.purgeMemory() { app.flash(e, ok: false) } else { app.flash("Disk önbelleği boşaltıldı") }; purging = false }
-                            } label: { purging ? AnyView(ProgressView().controlSize(.small)) : AnyView(Text("Önbelleği Boşalt")) }
+                                Task { if let e = await app.purgeMemory() { app.flash(e, ok: false) } else { app.flash(String(localized: "Disk cache freed")) }; purging = false }
+                            } label: { purging ? AnyView(ProgressView().controlSize(.small)) : AnyView(Text("Free Cache")) }
                             .disabled(!app.helper.isConnected || purging)
-                            .help(app.helper.isConnected ? "Disk önbelleğini boşaltır; çalışan uygulamalara dokunmaz." : "Yardımcı servis gerekli")
+                            .help(app.helper.isConnected ? String(localized: "Frees the disk cache; running apps are not touched.") : String(localized: "Helper service needed"))
                         }
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Son 2 dakika", symbol: "chart.xyaxis.line", tint: .green, subtitle: "Toplam belleğe oranla")
+                        CardHeader(title: String(localized: "Last 2 minutes"), symbol: "chart.xyaxis.line", tint: .green, subtitle: String(localized: "Relative to total memory"))
                         Chart(hist) { p in
-                            LineMark(x: .value("Zaman", p.time), y: .value("%", p.a)).foregroundStyle(by: .value("Tür", "Kullanılan bellek"))
-                            LineMark(x: .value("Zaman", p.time), y: .value("%", p.b)).foregroundStyle(by: .value("Tür", "Sıkıştırılmış"))
+                            LineMark(x: .value(String(localized: "Time"), p.time), y: .value("%", p.a)).foregroundStyle(by: .value(String(localized: "Type"), String(localized: "Memory used")))
+                            LineMark(x: .value(String(localized: "Time"), p.time), y: .value("%", p.b)).foregroundStyle(by: .value(String(localized: "Type"), String(localized: "Compressed")))
                         }
-                        .chartForegroundStyleScale(["Kullanılan bellek": Color.green, "Sıkıştırılmış": Color.purple])
+                        .chartForegroundStyleScale([String(localized: "Memory used"): Color.green, String(localized: "Compressed"): Color.purple])
                         .chartYScale(domain: 0...100)
                         .chartXAxis(.hidden)
                         .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("%\(Int(d))") } } } }
                         .frame(height: 140)
                     }
                 }
-                TopList(title: "En çok bellek kullananlar", symbol: "memorychip.fill", tint: .green,
+                TopList(title: String(localized: "Top memory users"), symbol: "memorychip.fill", tint: .green,
                         groups: app.processes.groups.sorted { $0.memory > $1.memory }, value: { Fmt.memory($0.memory) }, fraction: { Double($0.memory) / Double(max(1, m.total)) })
             }
         }
     }
 
     func memoryExplanation(_ m: MemoryStats) -> String {
-        if m.pressureLevel >= 4 { return "Bellek yetmiyor: macOS sürekli diske takas yapıyor, bu da her şeyi yavaşlatır. Aşağıdaki listeden büyük uygulamaları kapatın." }
-        if m.pressureLevel >= 2 { return "Bellek sıkışık: macOS verileri sıkıştırarak idare ediyor. Çok sekmeli tarayıcılar ve büyük uygulamalar asıl yükü oluşturur." }
-        return "Her şey yolunda. macOS boş belleği önbellek olarak kullanır; \"az boş bellek\" görmek normaldir — önemli olan baskı seviyesidir."
+        if m.pressureLevel >= 4 { return String(localized: "Out of memory: macOS keeps swapping to disk, which slows everything down. Quit big apps from the list below.") }
+        if m.pressureLevel >= 2 { return String(localized: "Memory is tight: macOS copes by compressing data. Browsers with many tabs and big apps make up most of the load.") }
+        return String(localized: "All good. macOS uses free memory as cache; seeing \"little free memory\" is normal — what matters is the pressure level.")
     }
 }
 
@@ -522,9 +522,9 @@ struct GPUTab: View {
                 HStack(alignment: .top, spacing: 14) {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            CardHeader(title: "Grafik işlemci kullanımı", symbol: "cube.transparent", tint: .purple, subtitle: "Son 2 dakika")
+                            CardHeader(title: String(localized: "GPU usage"), symbol: "cube.transparent", tint: .purple, subtitle: String(localized: "Last 2 minutes"))
                             Chart(app.system.gpuHistory) { p in
-                                AreaMark(x: .value("Zaman", p.time), y: .value("%", p.a))
+                                AreaMark(x: .value(String(localized: "Time"), p.time), y: .value("%", p.a))
                                     .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.6), Color.purple.opacity(0.05)], startPoint: .top, endPoint: .bottom))
                                     .interpolationMethod(.monotone)
                             }
@@ -538,21 +538,21 @@ struct GPUTab: View {
                         VStack(alignment: .leading, spacing: 10) {
                             CardHeader(title: g.model, symbol: "cpu.fill", tint: .purple)
                             HStack(spacing: 14) {
-                                RingGauge(value: g.utilization / 100, tint: .purple, lineWidth: 7, label: TR.percent(g.utilization), caption: "toplam").frame(width: 80, height: 80)
+                                RingGauge(value: g.utilization / 100, tint: .purple, lineWidth: 7, label: TR.percent(g.utilization), caption: String(localized: "total")).frame(width: 80, height: 80)
                                 VStack(alignment: .leading, spacing: 6) {
-                                    KV(key: "Çizim (renderer)", value: TR.percent(g.renderer))
-                                    KV(key: "Geometri (tiler)", value: TR.percent(g.tiler))
-                                    KV(key: "Grafik belleği", value: Fmt.memory(g.memoryInUse))
-                                    if g.coreCount > 0 { KV(key: "Çekirdek", value: "\(g.coreCount)") }
+                                    KV(key: String(localized: "Renderer"), value: TR.percent(g.renderer))
+                                    KV(key: String(localized: "Geometry (tiler)"), value: TR.percent(g.tiler))
+                                    KV(key: String(localized: "Graphics memory"), value: Fmt.memory(g.memoryInUse))
+                                    if g.coreCount > 0 { KV(key: String(localized: "Cores"), value: "\(g.coreCount)") }
                                 }
                             }
-                            Text("Apple çiplerinde grafik belleği ana bellekle paylaşılır. Oyunlar, video düzenleme, tarayıcı animasyonları ve ekran kaydı grafik işlemciyi kullanır.")
+                            Text("On Apple chips graphics memory is shared with main memory. Games, video editing, browser animations and screen recording use the GPU.")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(width: 340)
                 }
-                TopList(title: "Grafik işlemciyi kullanan uygulamalar", symbol: "sparkles.tv", tint: .purple,
+                TopList(title: String(localized: "Apps using the GPU"), symbol: "sparkles.tv", tint: .purple,
                         groups: app.processes.groups.filter { $0.gpu > 0.05 }.sorted { $0.gpu > $1.gpu }, value: { TR.percent($0.gpu) }, fraction: { min(1, $0.gpu / 100) })
             }
         }
@@ -572,13 +572,13 @@ struct EnergyTab: View {
                 if b.present {
                     Card {
                         HStack(spacing: 20) {
-                            RingGauge(value: b.percent / 100, tint: b.percent < 20 ? .red : .green, lineWidth: 9, label: "%\(Int(b.percent))", caption: b.isCharging ? "şarj oluyor" : (b.externalConnected ? "prizde" : "pilde"))
+                            RingGauge(value: b.percent / 100, tint: b.percent < 20 ? .red : .green, lineWidth: 9, label: "%\(Int(b.percent))", caption: b.isCharging ? String(localized: "charging") : (b.externalConnected ? "prizde" : "pilde"))
                                 .frame(width: 110, height: 110)
                             Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 8) {
-                                GridRow { Text("Pil sağlığı").foregroundStyle(.secondary); Text("%\(Int(b.healthPercent)) · \(b.condition)"); Text("Döngü").foregroundStyle(.secondary); Text("\(b.cycleCount)") }
-                                GridRow { Text("Sıcaklık").foregroundStyle(.secondary); Text(String(format: "%.1f °C", b.temperatureC)); Text("Güç").foregroundStyle(.secondary); Text(String(format: "%.1f W", abs(b.watts))) }
-                                GridRow { Text("Kalan süre").foregroundStyle(.secondary); Text(b.timeRemainingMinutes.map { "\($0 / 60) sa \($0 % 60) dk" } ?? "hesaplanıyor"); Text("Adaptör").foregroundStyle(.secondary); Text(b.adapterWatts.map { "\($0) W" } ?? "—") }
-                                GridRow { Text("Kapasite").foregroundStyle(.secondary); Text("\(b.maxCapacity) / \(b.designCapacity) mAh"); Text(""); Text("") }
+                                GridRow { Text("Battery health").foregroundStyle(.secondary); Text("%\(Int(b.healthPercent)) · \(b.condition)"); Text("Cycles").foregroundStyle(.secondary); Text("\(b.cycleCount)") }
+                                GridRow { Text("Temperature").foregroundStyle(.secondary); Text(String(format: "%.1f °C", b.temperatureC)); Text("Power").foregroundStyle(.secondary); Text(String(format: "%.1f W", abs(b.watts))) }
+                                GridRow { Text("Time left").foregroundStyle(.secondary); Text(b.timeRemainingMinutes.map { String(localized: "\($0 / 60) h \($0 % 60) min") } ?? String(localized: "calculating")); Text("Adapter").foregroundStyle(.secondary); Text(b.adapterWatts.map { "\($0) W" } ?? "—") }
+                                GridRow { Text("Capacity").foregroundStyle(.secondary); Text("\(b.maxCapacity) / \(b.designCapacity) mAh"); Text(""); Text("") }
                             }
                             .font(.callout)
                             Spacer()
@@ -586,13 +586,13 @@ struct EnergyTab: View {
                     }
                 } else {
                     Card(padding: 12) {
-                        Label("Bu Mac pil ile çalışmıyor; aşağıda uygulamaların enerji ve ısı üzerindeki etkisini görürsünüz.", systemImage: "powerplug.fill")
+                        Label("This Mac doesn't run on a battery; below you see the apps' impact on energy and heat.", systemImage: "powerplug.fill")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        CardHeader(title: "Enerji etkisi", symbol: "bolt.fill", tint: .yellow, subtitle: "macOS'un her uygulamaya yazdığı enerji · anlık")
+                        CardHeader(title: String(localized: "Energy impact"), symbol: "bolt.fill", tint: .yellow, subtitle: String(localized: "Energy macOS attributes to each app · right now"))
                         ForEach(groups.prefix(15)) { g in
                             Button { app.performanceTab = .apps; app.selectedGroup = g.id } label: {
                                 HStack(spacing: 10) {
@@ -602,13 +602,13 @@ struct EnergyTab: View {
                                     Text(g.power > 5 ? Fmt.power(milliwatts: g.power) : "—").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                         .frame(width: 60, alignment: .trailing)
                                     EnergyCell(mw: g.power).frame(width: 80, alignment: .trailing)
-                                    Text("\(Int(g.wakeups)) uyanma/sn").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 110, alignment: .trailing)
+                                    Text("\(Int(g.wakeups)) wakeups/s").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 110, alignment: .trailing)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
-                        Text("\"Uyanma\" sayısı yüksek uygulamalar işlemciyi uyumaktan alıkoyar; pil ömrünü ve ısıyı en çok bunlar etkiler.")
+                        Text("Apps with many \"wakeups\" keep the CPU from sleeping; they affect battery life and heat the most.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

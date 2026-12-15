@@ -14,7 +14,7 @@ struct PacketRow: View {
                 .foregroundStyle(p.direction == "in" ? Color.wtDown : Color.wtUp).font(.caption2)
             if readable {
                 let d = PacketDecoder.decode(p)
-                if d.encrypted { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).help("İçerik şifreli") }
+                if d.encrypted { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).help("Content encrypted") }
                 Text(d.summary).font(.caption).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(Fmt.bytes(Int64(p.length))).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
@@ -50,8 +50,8 @@ struct PacketInspector: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                AIExplainButton(kind: "ağ paketi", subject: d.summary, facts: { aiFacts(d) }, compact: true)
-                Button("Kapat") { dismiss() }.keyboardShortcut(.cancelAction)
+                AIExplainButton(kind: String(localized: "network packet"), subject: d.summary, facts: { aiFacts(d) }, compact: true)
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(16)
             Divider()
@@ -85,10 +85,10 @@ struct PacketInspector: View {
                     if let text = d.readableText {
                         Card(padding: 12) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Label("Okunabilir metin", systemImage: "text.alignleft").font(.callout.weight(.semibold))
+                                Label("Readable text", systemImage: "text.alignleft").font(.callout.weight(.semibold))
                                 Text(d.encrypted
-                                     ? "Şifreli veride rastgele harf dizileri de çıkabilir; anlamlı görünmeyenler şifrelemenin yan ürünüdür."
-                                     : "Paketin içinde açıkça okunabilen kısımlar:")
+                                     ? String(localized: "Random strings of letters can show up in encrypted data too; ones that don't look meaningful are a side effect of encryption.")
+                                     : String(localized: "Parts of the packet that can be read in the clear:"))
                                     .font(.caption).foregroundStyle(.secondary)
                                 Text(String(text.prefix(4000))).font(.caption.monospaced()).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,10 +99,10 @@ struct PacketInspector: View {
                     Card(padding: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Label("Ham baytlar", systemImage: "number").font(.callout.weight(.semibold))
-                                Text("\(String(d.capturedBytes)) bayt alındı (başlıklar + en fazla 1 KB içerik)").font(.caption).foregroundStyle(.secondary)
+                                Label("Raw bytes", systemImage: "number").font(.callout.weight(.semibold))
+                                Text("\(String(d.capturedBytes)) bytes received (headers + up to 1 KB of content)").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(showHex ? "Gizle" : "Göster") { showHex.toggle() }.controlSize(.small)
+                                Button(showHex ? String(localized: "Hide") : String(localized: "Show")) { showHex.toggle() }.controlSize(.small)
                             }
                             if showHex, let raw = packet.raw {
                                 Text(PacketDecoder.hexDump(raw)).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
@@ -119,10 +119,10 @@ struct PacketInspector: View {
 
     /// Metadata only (addresses, ports, protocol fields) — never the payload text.
     func aiFacts(_ d: DecodedPacket) -> [String: String] {
-        var f: [String: String] = ["özet": d.summary, "yön": packet.direction == "in" ? "gelen" : "giden", "süreç": packet.process,
-                                   "protokol": packet.proto, "uzak uç": packet.remote, "boyut": "\(packet.length) bayt",
-                                   "şifreli": d.encrypted ? "evet" : "hayır"]
-        if let h = PacketDecoder.hostName(packet.remoteAddress) { f["uzak ad"] = h }
+        var f: [String: String] = [String(localized: "summary"): d.summary, String(localized: "direction"): packet.direction == "in" ? String(localized: "incoming") : String(localized: "outgoing"), String(localized: "process"): packet.process,
+                                   String(localized: "protocol"): packet.proto, String(localized: "remote end"): packet.remote, String(localized: "size"): String(localized: "\(packet.length) bytes"),
+                                   String(localized: "encrypted"): d.encrypted ? String(localized: "yes") : String(localized: "no")]
+        if let h = PacketDecoder.hostName(packet.remoteAddress) { f[String(localized: "remote name")] = h }
         for layer in d.layers {
             f[layer.title] = layer.fields.prefix(10).map { "\($0.name): \($0.value)" }.joined(separator: "; ")
         }
@@ -151,9 +151,9 @@ struct ConnectionDetail: View {
                     details(f)
                     ConnectionPackets(flow: f, inspected: $inspected)
                     ConnectionRuleCard(flow: f)
-                    AIExplainButton(kind: "ağ bağlantısı", subject: "\(f.appName) → \(f.displayRemote)") { facts(f) }
+                    AIExplainButton(kind: String(localized: "network connection"), subject: "\(f.appName) → \(f.displayRemote)") { facts(f) }
                 } else {
-                    EmptyStateView(symbol: "point.3.connected.trianglepath.dotted", title: "Bağlantı bulunamadı", message: "Bu bağlantı kapanmış.") { EmptyView() }
+                    EmptyStateView(symbol: "point.3.connected.trianglepath.dotted", title: String(localized: "Connection not found"), message: String(localized: "This connection has closed.")) { EmptyView() }
                 }
             }
             .padding(.vertical, 4)
@@ -181,11 +181,11 @@ struct ConnectionDetail: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(f.displayRemote).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                 Text("\(f.appName)\(f.procName != f.appName ? " · \(f.procName)" : "") · PID \(String(f.pid))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if closed { Pill(text: "Bağlantı kapandı", color: .secondary, symbol: "xmark.circle") }
+                if closed { Pill(text: String(localized: "Connection closed"), color: .secondary, symbol: "xmark.circle") }
             }
             Spacer()
             Button(action: onClose) { Image(systemName: "xmark.circle.fill").font(.title3) }.buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("Kapat")
+                .accessibilityLabel("Close")
         }
     }
 
@@ -195,16 +195,16 @@ struct ConnectionDetail: View {
                 HStack {
                     RateLabel(down: closed ? 0 : f.inRate, up: closed ? 0 : f.outRate)
                     Spacer()
-                    Text("açık \(TR.ago(f.firstSeen).replacingOccurrences(of: " önce", with: ""))").font(.caption).foregroundStyle(.secondary)
+                    Text("open \(TR.ago(f.firstSeen).replacingOccurrences(of: String(localized: " ago"), with: ""))").font(.caption).foregroundStyle(.secondary)
                 }
                 if downHist.count > 2 {
                     Sparkline(values: downHist, tint: .wtDown, secondary: upHist, secondaryTint: .wtUp).frame(height: 40)
                 }
                 HStack {
-                    KVSmall("Gelen (toplam)", Fmt.bytes(f.bytesIn))
-                    KVSmall("Giden (toplam)", Fmt.bytes(f.bytesOut))
-                    KVSmall("Gecikme", f.displayRTT.map { String(format: "%.0f ms", $0) } ?? "—")
-                    KVSmall("Yeniden gönderim", String(f.retransmits))
+                    KVSmall(String(localized: "Incoming (total)"), Fmt.bytes(f.bytesIn))
+                    KVSmall(String(localized: "Outgoing (total)"), Fmt.bytes(f.bytesOut))
+                    KVSmall(String(localized: "Latency"), f.displayRTT.map { String(format: "%.0f ms", $0) } ?? "—")
+                    KVSmall(String(localized: "Retransmissions"), String(f.retransmits))
                 }
             }
         }
@@ -213,40 +213,40 @@ struct ConnectionDetail: View {
     func details(_ f: FlowInfo) -> some View {
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                CardHeader(title: "Ayrıntılar", symbol: "info.circle", tint: .blue) { EmptyView() }
-                KV(key: "Uzak adres", value: "\(f.remoteAddr) : \(String(f.remotePort))", mono: true)
-                if let h = f.host { KV(key: "Alan adı", value: h + (f.hostSource.map { " (\(sourceName($0)))" } ?? "")) }
-                if let o = f.org { KV(key: "Kuruluş", value: o) }
-                KV(key: "Hizmet", value: "\(f.proto.uppercased()) \(String(f.remotePort))\(f.service.map { " · \($0)" } ?? "")")
-                KV(key: "Ne için", value: f.label ?? f.category.title)
-                KV(key: "Yerel adres", value: "\(f.localAddr) : \(String(f.localPort))", mono: true)
-                KV(key: "Ağ yolu", value: f.iface + (f.viaVPN ? " · VPN tünelinden" : "") + (f.viaDPI ? " · DPI Bypass üzerinden" : "") + (f.bypassesVPN ? " · VPN'i atlıyor" : ""))
-                if !f.state.isEmpty { KV(key: "Durum", value: f.state) }
+                CardHeader(title: String(localized: "Details"), symbol: "info.circle", tint: .blue) { EmptyView() }
+                KV(key: String(localized: "Remote address"), value: "\(f.remoteAddr) : \(String(f.remotePort))", mono: true)
+                if let h = f.host { KV(key: String(localized: "Domain"), value: h + (f.hostSource.map { " (\(sourceName($0)))" } ?? "")) }
+                if let o = f.org { KV(key: String(localized: "Organization"), value: o) }
+                KV(key: String(localized: "Service"), value: "\(f.proto.uppercased()) \(String(f.remotePort))\(f.service.map { " · \($0)" } ?? "")")
+                KV(key: String(localized: "Purpose"), value: f.label ?? f.category.title)
+                KV(key: String(localized: "Local address"), value: "\(f.localAddr) : \(String(f.localPort))", mono: true)
+                KV(key: String(localized: "Network path"), value: f.iface + (f.viaVPN ? String(localized: " · through the VPN tunnel") : "") + (f.viaDPI ? String(localized: " · through DPI Bypass") : "") + (f.bypassesVPN ? String(localized: " · bypassing the VPN") : ""))
+                if !f.state.isEmpty { KV(key: String(localized: "Status"), value: f.state) }
             }
         }
     }
 
     func sourceName(_ s: String) -> String {
         switch s {
-        case "sni": return "TLS el sıkışmasından"
-        case "http": return "HTTP isteğinden"
-        case "dns": return "DNS yanıtından"
-        case "ptr": return "ters DNS'ten"
+        case "sni": return String(localized: "From the TLS handshake")
+        case "http": return String(localized: "From the HTTP request")
+        case "dns": return String(localized: "From the DNS answer")
+        case "ptr": return String(localized: "from reverse DNS")
         case "quic": return "QUIC'ten"
         default: return s
         }
     }
 
     func facts(_ f: FlowInfo) -> [String: String] {
-        var o: [String: String] = ["uygulama": f.appName, "süreç": f.procName, "uzak": "\(f.remoteAddr):\(f.remotePort)",
-                                   "protokol": f.proto, "arayüz": f.iface, "toplam gelen": Fmt.bytes(f.bytesIn), "toplam giden": Fmt.bytes(f.bytesOut),
-                                   "anlık": "↓\(Fmt.rate(f.inRate)) ↑\(Fmt.rate(f.outRate))", "kategori": f.label ?? f.category.title]
-        if let h = f.host { o["alan adı"] = h }
-        if let org = f.org { o["kuruluş"] = org }
-        if let s = f.service { o["hizmet"] = s }
-        if let r = f.displayRTT { o["gecikme"] = String(format: "%.0f ms", r) }
-        if f.viaVPN { o["vpn"] = "tünelden geçiyor" }
-        if f.bypassesVPN { o["vpn"] = "VPN'i atlıyor" }
+        var o: [String: String] = [String(localized: "app"): f.appName, String(localized: "process"): f.procName, String(localized: "remote"): "\(f.remoteAddr):\(f.remotePort)",
+                                   String(localized: "protocol"): f.proto, String(localized: "interface"): f.iface, String(localized: "total in"): Fmt.bytes(f.bytesIn), String(localized: "total out"): Fmt.bytes(f.bytesOut),
+                                   String(localized: "now"): "↓\(Fmt.rate(f.inRate)) ↑\(Fmt.rate(f.outRate))", "kategori": f.label ?? f.category.title]
+        if let h = f.host { o[String(localized: "domain")] = h }
+        if let org = f.org { o[String(localized: "organization")] = org }
+        if let s = f.service { o[String(localized: "service")] = s }
+        if let r = f.displayRTT { o[String(localized: "latency")] = String(format: "%.0f ms", r) }
+        if f.viaVPN { o["vpn"] = String(localized: "goes through the tunnel") }
+        if f.bypassesVPN { o["vpn"] = String(localized: "bypasses the VPN") }
         return o
     }
 }
@@ -263,12 +263,12 @@ private struct ConnectionPackets: View {
         let packets = watching ? h.packetLog.filter { $0.localPort == flow.localPort && $0.remotePort == flow.remotePort } : []
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Gelen ve giden paketler", symbol: "waveform.path.ecg", tint: .blue,
-                           subtitle: watching ? "\(String(packets.count)) paket · tıklayınca ayrıntı" : "Bu bağlantının trafiğini canlı izleyin") {
-                    Toggle("Okunabilir", isOn: Binding(get: { h.readablePackets }, set: { h.readablePackets = $0 })).toggleStyle(.switch).controlSize(.mini)
+                CardHeader(title: String(localized: "Incoming and outgoing packets"), symbol: "waveform.path.ecg", tint: .blue,
+                           subtitle: watching ? String(localized: "\(String(packets.count)) packets · click for details") : String(localized: "Watch this connection's traffic live")) {
+                    Toggle("Readable", isOn: Binding(get: { h.readablePackets }, set: { h.readablePackets = $0 })).toggleStyle(.switch).controlSize(.mini)
                 }
                 HStack {
-                    Button(watching ? "İzlemeyi durdur" : "Paketleri izle") {
+                    Button(watching ? String(localized: "Stop watching") : String(localized: "Watch packets")) {
                         Task {
                             if watching { await h.watchPackets(app: nil, pids: []) }
                             else { await h.watchPackets(app: flow.appKey, pids: app.network.app(flow.appKey)?.pids.nilIfEmpty ?? [flow.pid]) }
@@ -277,13 +277,13 @@ private struct ConnectionPackets: View {
                     .controlSize(.small)
                     .disabled(!h.isConnected)
                     if !watching, let other = h.watchingApp, let name = app.network.app(other)?.name {
-                        Text("Şu an \(name) izleniyor; bu bağlantıya geçer.").font(.caption2).foregroundStyle(.secondary)
+                        Text("\(name) is being watched right now; it will switch to this connection.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 if !h.isConnected {
-                    Text("Paket izlemek için yardımcı servis gerekiyor (Ayarlar › Yardımcı Servis).").font(.caption).foregroundStyle(.secondary)
+                    Text("The helper service is needed to watch packets (Settings › Helper Service).").font(.caption).foregroundStyle(.secondary)
                 } else if watching && packets.isEmpty {
-                    Text("Paket bekleniyor… Bağlantı boştaysa paket gelmeyebilir.").font(.caption).foregroundStyle(.secondary)
+                    Text("Waiting for packets… An idle connection may send none.").font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(packets.suffix(40).reversed()) { p in
@@ -315,9 +315,9 @@ private struct ConnectionRuleCard: View {
         if let h = flow.host?.lowercased(), !IPKit.isIPLiteral(h) {
             t.append(Target(host: h, ip: nil, title: h))
             let base = IPKit.baseDomain(h)
-            if base != h { t.append(Target(host: base, ip: nil, title: "\(base) (tüm alt adlar)")) }
+            if base != h { t.append(Target(host: base, ip: nil, title: String(localized: "\(base) (all subdomains)"))) }
         }
-        if IPKit.isIPLiteral(flow.remoteAddr) { t.append(Target(host: nil, ip: flow.remoteAddr.lowercased(), title: "Yalnız \(flow.remoteAddr) adresi")) }
+        if IPKit.isIPLiteral(flow.remoteAddr) { t.append(Target(host: nil, ip: flow.remoteAddr.lowercased(), title: String(localized: "Only the address \(flow.remoteAddr)"))) }
         return t
     }
 
@@ -326,29 +326,29 @@ private struct ConnectionRuleCard: View {
         let target = ts.indices.contains(scope) ? ts[scope] : ts.first
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: "Bu hedef için kural", symbol: "slider.horizontal.3", tint: .indigo,
-                           subtitle: "Yalnız \(flow.appName) uygulamasının bu hedefe giden trafiği") { EmptyView() }
+                CardHeader(title: String(localized: "Rule for this destination"), symbol: "slider.horizontal.3", tint: .indigo,
+                           subtitle: String(localized: "Only \(flow.appName)'s traffic to this destination")) { EmptyView() }
                 if let target {
                     if ts.count > 1 {
-                        Picker("Kapsam", selection: $scope) {
+                        Picker("Scope", selection: $scope) {
                             ForEach(ts.indices, id: \.self) { i in Text(ts[i].title).tag(i) }
                         }
                         .pickerStyle(.menu)
                     }
-                    SegPicker($mode, [(0, "Serbest"), (1, "Hız sınırı"), (2, "Engelli")]).labelsHidden()
+                    SegPicker($mode, [(0, String(localized: "Allowed")), (1, String(localized: "Speed limit")), (2, String(localized: "Blocked"))]).labelsHidden()
                     if mode == 1 { LimitEditor(down: $down, up: $up) }
                     if target.host != nil && flow.hostSource == "ptr" {
-                        Text("Bu ad ters DNS'ten tahmin edildi; kural tutmazsa IP adresi kapsamını seçin.").font(.caption2).foregroundStyle(.orange)
+                        Text("This name was guessed from reverse DNS; if the rule doesn't hold, choose the IP address scope.").font(.caption2).foregroundStyle(.orange)
                     }
                     HStack {
-                        Text(mode == 2 ? "Bu hedefe bağlanamaz; uygulamanın diğer trafiği sürer." : (mode == 1 ? "Bu hedefe giden bağlantılar seçilen hıza düşer." : "Bu hedef için kısıtlama yok."))
+                        Text(mode == 2 ? String(localized: "Can't connect to this destination; the app's other traffic continues.") : (mode == 1 ? String(localized: "Connections to this destination drop to the chosen speed.") : String(localized: "No restriction for this destination.")))
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Uygula") { apply(target) }.buttonStyle(.borderedProminent).controlSize(.small)
+                        Button("Apply") { apply(target) }.buttonStyle(.borderedProminent).controlSize(.small)
                     }
-                    HelperRequiredNote(feature: "Bağlantı bazında engel ve hız sınırı")
+                    HelperRequiredNote(feature: String(localized: "Per-connection block and speed limit"))
                 } else {
-                    Text("Bu bağlantının hedefi belirlenemedi.").font(.callout).foregroundStyle(.secondary)
+                    Text("This connection's destination could not be determined.").font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -376,6 +376,6 @@ private struct ConnectionRuleCard: View {
         let action: NetPolicyRule.Action? = mode == 2 ? .block : (mode == 1 ? .limit : nil)
         app.setTargetRule(name: flow.appName, paths: paths, host: t.host, ip: t.ip, action: action, downKbps: Int(down), upKbps: Int(up))
         let name = t.host ?? t.ip ?? ""
-        app.flash(mode == 0 ? "\(name) için kısıtlama kaldırıldı" : (mode == 1 ? "\(flow.appName) → \(name) hızı sınırlandı" : "\(flow.appName) → \(name) engellendi"))
+        app.flash(mode == 0 ? String(localized: "Restriction removed for \(name)") : (mode == 1 ? String(localized: "\(flow.appName) → \(name) speed limited") : String(localized: "\(flow.appName) → \(name) blocked")))
     }
 }

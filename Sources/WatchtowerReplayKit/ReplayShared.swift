@@ -11,7 +11,7 @@ public enum Replay {
     public static let label = "io.watchtower.replay"
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
-    /// Build of the service code. Raise it whenever the service changes: the app then offers "Güncelle".
+    /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
     public static let serviceBuild = 11
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
@@ -84,7 +84,7 @@ public struct ReplayHotkey: Codable, Hashable, Sendable {
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6", kVK_F7: "F7", kVK_F8: "F8",
         kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12", kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15",
         kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
-        kVK_Space: "Boşluk", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦", kVK_Escape: "⎋",
+        kVK_Space: String(localized: "Space"), kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦", kVK_Escape: "⎋",
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
         kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟", kVK_Help: "Help",
         kVK_ANSI_Keypad0: "Num0", kVK_ANSI_Keypad1: "Num1", kVK_ANSI_Keypad2: "Num2", kVK_ANSI_Keypad3: "Num3",
@@ -108,7 +108,7 @@ public struct ReplayHotkey: Codable, Hashable, Sendable {
             }
             if status == noErr, len > 0 {
                 let s = String(utf16CodeUnits: chars, count: len).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !s.isEmpty { return s.uppercased(with: Locale(identifier: "tr_TR")) }
+                if !s.isEmpty { return s.uppercased(with: Locale.current) }
             }
         }
         return "#\(code)"
@@ -132,7 +132,7 @@ public enum ReplayAppAction: String, Codable, Sendable, CaseIterable {
     case censor
     /// The app's windows are left out of the picture entirely, as if they were not there.
     case hide
-    public var title: String { self == .censor ? "Sansürle" : "Gizle" }
+    public var title: String { self == .censor ? String(localized: "Censor") : String(localized: "Hide") }
 }
 
 /// An app in one of the lists. Matched by bundle identifier (what ScreenCaptureKit reports); the path is for the icon.
@@ -169,9 +169,9 @@ public enum ReplayCensorStyle: String, Codable, Sendable, CaseIterable {
     case blur, pixelate, black
     public var title: String {
         switch self {
-        case .blur: return "Bulanık"
+        case .blur: return String(localized: "Blurred")
         case .pixelate: return "Pikselli"
-        case .black: return "Siyah"
+        case .black: return String(localized: "Black")
         }
     }
 }
@@ -180,7 +180,7 @@ public enum ReplayResolution: String, Codable, Sendable, CaseIterable {
     case native, p2160, p1440, p1080, p720, p480
     public var title: String {
         switch self {
-        case .native: return "Ekranın kendi çözünürlüğü"
+        case .native: return String(localized: "The display's own resolution")
         case .p2160: return "2160p (4K)"
         case .p1440: return "1440p"
         case .p1080: return "1080p"
@@ -208,10 +208,10 @@ public enum ReplayQuality: String, Codable, Sendable, CaseIterable {
     case low, medium, high, ultra
     public var title: String {
         switch self {
-        case .low: return "Düşük"
-        case .medium: return "Orta"
-        case .high: return "Yüksek"
-        case .ultra: return "En yüksek"
+        case .low: return String(localized: "Low")
+        case .medium: return String(localized: "Fair")
+        case .high: return String(localized: "High")
+        case .ultra: return String(localized: "Highest")
         }
     }
     /// Bits per pixel per frame for H.264 (HEVC needs about 35 % less for the same picture).
@@ -227,7 +227,7 @@ public enum ReplayQuality: String, Codable, Sendable, CaseIterable {
 
 public enum ReplayCodec: String, Codable, Sendable, CaseIterable {
     case hevc, h264
-    public var title: String { self == .hevc ? "HEVC (H.265) — daha küçük dosya" : "H.264 — en uyumlu" }
+    public var title: String { self == .hevc ? String(localized: "HEVC (H.265) — smaller file") : String(localized: "H.264 — most compatible") }
     public var avCodec: AVVideoCodecType { self == .hevc ? .hevc : .h264 }
 }
 
@@ -241,8 +241,8 @@ public enum ReplayNoise: String, Codable, Sendable, CaseIterable {
     case off, auto, manual
     public var title: String {
         switch self {
-        case .off: return "Kapalı"
-        case .auto: return "Otomatik"
+        case .off: return String(localized: "Off")
+        case .auto: return String(localized: "Automatic")
         case .manual: return "Elle"
         }
     }
@@ -443,14 +443,14 @@ public enum ReplayVideo {
 // MARK: - Durations
 
 public enum ReplayFormat {
-    /// "5 dk", "1 sa 30 dk", "45 sn".
+    /// "5 min", "1 h 30 min", "45 s".
     public static func duration(_ seconds: Int) -> String {
-        if seconds < 60 { return "\(seconds) sn" }
+        if seconds < 60 { return String(localized: "\(seconds) s") }
         let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
         var parts: [String] = []
-        if h > 0 { parts.append("\(h) sa") }
-        if m > 0 { parts.append("\(m) dk") }
-        if s > 0 && h == 0 { parts.append("\(s) sn") }
+        if h > 0 { parts.append(String(localized: "\(h) h")) }
+        if m > 0 { parts.append(String(localized: "\(m) min")) }
+        if s > 0 && h == 0 { parts.append(String(localized: "\(s) s")) }
         return parts.joined(separator: " ")
     }
 

@@ -15,7 +15,7 @@ enum AIPrivacy {
     static func text(_ t: String) -> String {
         var s = t.replacingOccurrences(of: NSHomeDirectory(), with: "~")
         let full = NSFullUserName()
-        if full.count >= 3 { s = s.replacingOccurrences(of: full, with: "<kullanıcı>") }
+        if full.count >= 3 { s = s.replacingOccurrences(of: full, with: String(localized: "<user>")) }
         return s
     }
 }
@@ -76,14 +76,13 @@ final class AIService {
         let fm = FileManager.default
         try? fm.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
         guard !fm.fileExists(atPath: keyFile.path) else { return }
-        let template = """
-        # Watchtower — DeepSeek API anahtarı
-        # Anahtarınızı bu satırların ALTINA, tek satır olarak yapıştırın ve kaydedin (ör. sk-xxxxxxxx).
-        # Anahtar eklendiği anda Watchtower'daki yapay zeka özellikleri kendiliğinden görünür.
-        # Anahtarı silerseniz yapay zeka özellikleri tamamen gizlenir.
-        # Bu dosya yalnızca sizin kullanıcı hesabınız tarafından okunabilir (izin 600).
-
-        """
+        let template = String(localized: """
+        # Watchtower — DeepSeek API key
+        # Paste your key BELOW these lines, on a single line, and save (e.g. sk-xxxxxxxx).
+        # As soon as a key is added, Watchtower's AI features appear on their own.
+        # If you delete the key, the AI features are hidden completely.
+        # Only your user account can read this file (permission 600).
+        """)
         fm.createFile(atPath: keyFile.path, contents: template.data(using: .utf8), attributes: [.posixPermissions: 0o600])
     }
 
@@ -119,7 +118,7 @@ final class AIService {
     }
 
     func complete(messages: [JSONValue], tools: [JSONValue]? = nil, json: Bool = false, temperature: Double = 0.2, maxTokens: Int = 4000) async throws -> Completion {
-        guard let key else { throw AIError(message: "DeepSeek API anahtarı bulunamadı.") }
+        guard let key else { throw AIError(message: String(localized: "DeepSeek API key not found.")) }
         var body: [String: JSONValue] = [
             "model": .string(model),
             "messages": .array(messages),
@@ -138,22 +137,22 @@ final class AIService {
         defer { busy -= 1 }
         let (data, resp): (Data, URLResponse)
         do { (data, resp) = try await URLSession.shared.data(for: req) }
-        catch { lastError = "Bağlantı hatası: \(error.localizedDescription)"; throw AIError(message: lastError!) }
+        catch { lastError = String(localized: "Connection error: \(error.localizedDescription)"); throw AIError(message: lastError!) }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             let msg: String
             switch status {
-            case 401: msg = "API anahtarı geçersiz (401). Anahtar dosyasını kontrol edin."
-            case 402: msg = "DeepSeek hesabınızda bakiye yok (402)."
-            case 429: msg = "Çok fazla istek gönderildi; biraz bekleyip tekrar deneyin (429)."
-            case 500, 502, 503: msg = "DeepSeek sunucuları şu anda yoğun (\(status)). Biraz sonra tekrar deneyin."
-            default: msg = "DeepSeek hatası \(status): " + String(decoding: data.prefix(300), as: UTF8.self)
+            case 401: msg = String(localized: "The API key is invalid (401). Check the key file.")
+            case 402: msg = String(localized: "Your DeepSeek account has no balance (402).")
+            case 429: msg = String(localized: "Too many requests; wait a little and try again (429).")
+            case 500, 502, 503: msg = String(localized: "DeepSeek servers are busy right now (\(status)). Try again a little later.")
+            default: msg = String(localized: "DeepSeek error \(status): ") + String(decoding: data.prefix(300), as: UTF8.self)
             }
             lastError = msg
             throw AIError(message: msg)
         }
         guard let j = JSONValue.parse(data), let choice = j["choices"]?[0], let msg = choice["message"] else {
-            throw AIError(message: "Yanıt anlaşılamadı.")
+            throw AIError(message: String(localized: "The response could not be understood."))
         }
         if let u = j["usage"] {
             totalPromptTokens += u["prompt_tokens"]?.intValue ?? 0
@@ -180,15 +179,15 @@ final class AIService {
         var hint: String?
     }
 
-    static let triageSystem = """
-    Sen Watchtower adlı macOS sistem yönetim uygulamasının depolama analistisin. Sana yalnızca dosya/klasör YOLLARI, boyutları ve tarihleri verilir; içerikleri asla verilmez ve istememelisin.
-    Her öğe için şunu değerlendir: macOS veya bir uygulama için ne kadar önemli, silinirse ne olur, kendini yeniden oluşturur mu, kullanıcının kişisel verisi olabilir mi.
-    YALNIZCA şu JSON'u döndür:
-    {"items":[{"id":"<verilen id>","importance":0-100,"deletable":0-100,"verdict":"sil"|"incele"|"koru","reason":"en fazla 2 kısa Türkçe cümle; ne olduğu ve neden","category":"önbellek|günlük|uygulama verisi|sistem|kişisel|geliştirici|indirme|yedek|medya|diğer"}],"summary":"genel değerlendirme, 1-3 cümle"}
-    Kurallar: importance = tutmanın önemi; deletable = silmenin güvenli ve faydalı olma derecesi (boyut büyükse ve risk yoksa yüksek).
-    Sistem dosyaları (/System, /usr, /Library/Apple, Keychains, Mail/Messages/Photos kütüphaneleri, iCloud Drive) için "koru" veya "incele" de. Kişisel belge/fotoğraf/video olabilecek şeylere asla "sil" deme; "incele" de ve nedenini yaz.
-    Emin değilsen "incele" de. Gerekirse "şunu kullanmıyorsanız silebilirsiniz" gibi koşullu öneriler yaz. Kullanıcının notu varsa ona öncelik ver.
-    """
+    static let triageSystem = String(localized: """
+    You are the storage analyst of Watchtower, a macOS system management app. You are only given file/folder PATHS, sizes and dates; never their contents, and you must not ask for them.
+    For each item judge: how important it is for macOS or an app, what happens if it is deleted, whether it recreates itself, whether it may be the user's personal data.
+    Return ONLY this JSON:
+    {"items":[{"id":"<given id>","importance":0-100,"deletable":0-100,"verdict":"delete"|"review"|"keep","reason":"at most 2 short sentences in English; what it is and why","category":"cache|log|app data|system|personal|developer|download|backup|media|other"}],"summary":"overall assessment, 1-3 sentences"}
+    Rules: importance = how important it is to keep; deletable = how safe and useful deleting it is (high when it is large and there is no risk).
+    For system files (/System, /usr, /Library/Apple, Keychains, Mail/Messages/Photos libraries, iCloud Drive) say "keep" or "review". Never say "delete" for anything that may be a personal document/photo/video; say "review" and give the reason.
+    If unsure, say "review". Where useful, give conditional advice such as "you can delete this if you don't use it". If the user left a note, it comes first.
+    """)
 
     func triage(_ items: [TriageInput], note: String?) async throws -> (verdicts: [String: AIVerdict], summary: String?) {
         var verdicts: [String: AIVerdict] = [:]
@@ -199,7 +198,7 @@ final class AIService {
             let chunk = Array(items[chunkStart..<min(items.count, chunkStart + 50)])
             var list: [JSONValue] = []
             for (n, it) in chunk.enumerated() {
-                var o: [String: JSONValue] = ["id": .string(String(n + 1)), "path": .string(AIPrivacy.path(it.path)), "type": .string(it.isDir ? "klasör" : "dosya")]
+                var o: [String: JSONValue] = ["id": .string(String(n + 1)), "path": .string(AIPrivacy.path(it.path)), "type": .string(it.isDir ? String(localized: "folder") : String(localized: "file"))]
                 o["size"] = .string(Fmt.bytes(it.size))
                 if let m = it.modified { o["modified"] = .string(iso.string(from: m)) }
                 if let a = it.accessed { o["last_used"] = .string(iso.string(from: a)) }
@@ -212,11 +211,11 @@ final class AIService {
             let userText = JSONValue.object(user).compactString()
             lastPayloadPreview = userText
             let c = try await complete(messages: [["role": "system", "content": .string(AIService.triageSystem)], ["role": "user", "content": .string(userText)]], json: true, maxTokens: 6000)
-            guard let text = c.content, let j = JSONValue.parse(text) else { throw AIError(message: "Yapay zeka yanıtı JSON değil.") }
+            guard let text = c.content, let j = JSONValue.parse(text) else { throw AIError(message: String(localized: "The AI response is not JSON.")) }
             for v in j["items"]?.arrayValue ?? [] {
                 guard let idStr = v["id"]?.stringValue ?? v["id"]?.intValue.map(String.init), let idx = Int(idStr), idx >= 1, idx <= chunk.count else { continue }
                 let verdict = AIVerdict(importance: v["importance"]?.intValue ?? 50, deletable: v["deletable"]?.intValue ?? 0,
-                                        verdict: v["verdict"]?.stringValue ?? "incele", reason: v["reason"]?.stringValue ?? "",
+                                        verdict: v["verdict"]?.stringValue ?? "review", reason: v["reason"]?.stringValue ?? "",
                                         category: v["category"]?.stringValue)
                 verdicts[chunk[idx - 1].path] = verdict
             }
@@ -227,13 +226,13 @@ final class AIService {
 
     // MARK: Generic explanation (process, connection, startup item, extension, device…)
 
-    static let explainSystem = """
-    Sen Watchtower adlı macOS izleme uygulamasının uzman yardımcısısın. Kullanıcı teknik değil; sade ve kısa Türkçe kullan.
-    Sana bir öğe (süreç, bağlantı, alan adı, başlangıç öğesi, uzantı, cihaz, uygulama…) hakkında yalnızca meta veriler verilir.
-    Ne olduğunu, neden çalıştığını/bağlandığını, zararlı olma ihtimalini ve kullanıcının ne yapabileceğini açıkla.
-    Hiçbir işlemi kendin yapmazsın; yalnızca öneri verirsin. YALNIZCA şu JSON'u döndür:
-    {"title":"kısa başlık","summary":"2-4 cümle açıklama","risk":"düşük"|"orta"|"yüksek","verdict":"tek cümlelik öneri","points":["önemli ayrıntı", "..."],"actions":["kullanıcının yapabileceği somut adım", "..."]}
-    """
+    static let explainSystem = String(localized: """
+    You are the expert helper of Watchtower, a macOS monitoring app. The user is not technical; use plain, short English.
+    You are given only metadata about one item (process, connection, domain, startup item, extension, device, app…).
+    Explain what it is, why it runs/connects, how likely it is to be harmful, and what the user can do.
+    You never act yourself; you only advise. Return ONLY this JSON:
+    {"title":"short title","summary":"2-4 sentence explanation","risk":"low"|"medium"|"high","verdict":"one-sentence advice","points":["important detail", "..."],"actions":["a concrete step the user can take", "..."]}
+    """)
 
     func explain(kind: String, facts: [String: String], note: String?) async throws -> AIExplanation {
         var o: [String: JSONValue] = ["kind": .string(kind)]
@@ -245,7 +244,7 @@ final class AIService {
         lastPayloadPreview = text
         let c = try await complete(messages: [["role": "system", "content": .string(AIService.explainSystem)], ["role": "user", "content": .string(text)]], json: true, maxTokens: 1500)
         guard let t = c.content, let data = t.data(using: .utf8), let e = try? JSONDecoder().decode(AIExplanation.self, from: data) else {
-            throw AIError(message: "Yapay zeka yanıtı anlaşılamadı.")
+            throw AIError(message: String(localized: "The AI response could not be understood."))
         }
         return e
     }

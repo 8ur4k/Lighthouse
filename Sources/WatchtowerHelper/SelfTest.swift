@@ -13,12 +13,12 @@ enum SelfTest {
         }
 
         // Protected paths
-        check("korunan: /System", Paths.isProtected("/System/Library/Kernels"))
-        check("korunan: ev klasörü", Paths.isProtected("/Users/someone"))
-        check("korunan: .. hilesi", Paths.isProtected("/Users/someone/../../etc"))
-        check("korunan: Data birimi takma adı", Paths.isProtected("/System/Volumes/Data/private/etc/hosts"))
-        check("silinebilir: kullanıcı önbelleği", !Paths.isProtected("/Users/someone/Library/Caches/com.example"))
-        check("silinebilir: sistem önbelleği", !Paths.isProtected("/Library/Caches/com.example.app"))
+        check("protected: /System", Paths.isProtected("/System/Library/Kernels"))
+        check("protected: home folder", Paths.isProtected("/Users/someone"))
+        check("protected: .. trick", Paths.isProtected("/Users/someone/../../etc"))
+        check("protected: Data volume alias", Paths.isProtected("/System/Volumes/Data/private/etc/hosts"))
+        check("deletable: user cache", !Paths.isProtected("/Users/someone/Library/Caches/com.example"))
+        check("deletable: system cache", !Paths.isProtected("/Library/Caches/com.example.app"))
 
         // pktap + Ethernet + IPv4 + UDP + DNS query (delegated by mDNSResponder for Discord)
         let query = dnsQuery("api.example.com", type: 1)
@@ -28,11 +28,11 @@ enum SelfTest {
         p1.withUnsafeBufferPointer { buf in
             let b = PacketBytes(p: buf.baseAddress!, count: buf.count)
             let pk = PacketParser.parse(b)
-            check("pktap/IPv4/UDP çözümleme", pk?.pid == 321 && pk?.appPid == 777 && pk?.appName == "Discord" && pk?.dport == 53 && pk?.outbound == true,
+            check("pktap/IPv4/UDP decoding", pk?.pid == 321 && pk?.appPid == 777 && pk?.appName == "Discord" && pk?.dport == 53 && pk?.outbound == true,
                   String(describing: pk))
             if let pk {
                 let m = DNS.parse(b, start: pk.payloadStart, end: pk.payloadEnd)
-                check("DNS sorgusu", m?.name == "api.example.com" && m?.response == false && m?.qtype == 1, String(describing: m))
+                check("DNS query", m?.name == "api.example.com" && m?.response == false && m?.qtype == 1, String(describing: m))
             }
         }
 
@@ -46,7 +46,7 @@ enum SelfTest {
             let pk = PacketParser.parse(b)
             let m = pk.flatMap { DNS.parse(b, start: $0.payloadStart, end: $0.payloadEnd) }
             let values = m?.answers.map(\.value) ?? []
-            check("DNS yanıtı (VPN tüneli, CNAME)", m?.response == true && m?.name == "www.example.com"
+            check("DNS answer (VPN tunnel, CNAME)", m?.response == true && m?.name == "www.example.com"
                   && values.contains("edge.example.net") && values.contains("93.184.216.34"), String(describing: m))
         }
 
@@ -75,19 +75,19 @@ enum SelfTest {
 
         // Hand-assembled kernel filter: valid, keeps DNS / ClientHello / HTTP, drops bulk traffic
         let program = BPFProgram.normal(snaplen: 2048)
-        check("BPF programı geçerli (\(program.count) komut)", program.count > 10 && BPFProgram.isValid(program))
-        check("BPF: DNS sorgusu geçer", BPFProgram.matches(program, p1))
-        check("BPF: DNS yanıtı (VPN) geçer", BPFProgram.matches(program, p2))
-        check("BPF: TLS ClientHello (IPv6) geçer", BPFProgram.matches(program, p3))
-        check("BPF: HTTP isteği geçer", BPFProgram.matches(program, p4))
+        check("BPF program valid (\(program.count) instructions)", program.count > 10 && BPFProgram.isValid(program))
+        check("BPF: DNS query passes", BPFProgram.matches(program, p1))
+        check("BPF: DNS answer (VPN) passes", BPFProgram.matches(program, p2))
+        check("BPF: TLS ClientHello (IPv6) passes", BPFProgram.matches(program, p3))
+        check("BPF: HTTP request passes", BPFProgram.matches(program, p4))
         let appData: [UInt8] = [0x17, 3, 3, 0, 32] + [UInt8](repeating: 0xAB, count: 32)
         let bulk = pktap(dlt: 1, outbound: false, pid: 777, comm: "Discord", epid: 0, ecomm: "")
             + ethernet(0x0800) + ipv4(proto: 6, src: [162, 159, 128, 233], dst: [192, 168, 1, 10], payload: 20 + appData.count)
             + tcp(443, 51_000, flags: 0x18) + appData
-        check("BPF: şifreli veri paketi çekirdekte kalır", !BPFProgram.matches(program, bulk))
+        check("BPF: encrypted data packet stays in the kernel", !BPFProgram.matches(program, bulk))
         let ack = pktap(dlt: 0, outbound: true, pid: 777, comm: "Discord", epid: 0, ecomm: "")
             + le32(30) + ipv6(next: 6, payload: 20) + tcp(51_000, 443, flags: 0x10)
-        check("BPF: boş ACK çekirdekte kalır", !BPFProgram.matches(program, ack))
+        check("BPF: empty ACK stays in the kernel", !BPFProgram.matches(program, ack))
 
         // pf rule syntax (pfctl -n parses without loading)
         let rules = Enforcer.render([
@@ -96,19 +96,19 @@ enum SelfTest {
             RuleSockets(action: .limit, tcp: [50_020], udp: [50_021], upPipe: nil, downPipe: 61_004, upBlocked: true, downBlocked: false),
             RuleSockets(action: .limit, tcp: [50_030], udp: [], upPipe: 61_005, downPipe: nil, upBlocked: false, downBlocked: true),
         ])
-        check("Hız sınırı kuralları quick (quick'siz dummynet macOS'ta yavaşlatmıyor)",
+        check("Speed limit rules are quick (dummynet without quick doesn't slow anything on macOS)",
               rules.split(separator: "\n").filter { $0.hasPrefix("dummynet") }.allSatisfy { $0.hasPrefix("dummynet out quick") || $0.hasPrefix("dummynet in quick") })
-        check("Sıfır hız yönü engel kuralına döner", rules.contains("block return out quick on ! lo0 proto tcp from any port 50020")
+        check("A zero-speed direction becomes a block rule", rules.contains("block return out quick on ! lo0 proto tcp from any port 50020")
               && rules.contains("block drop in quick on lo0 inet proto tcp from ! 127.0.0.0/8 to any port 50030"))
         let scoped = Enforcer.sanitize(NetPolicy(rules: [
             NetPolicyRule(appName: "x", matchPaths: ["/Applications/X.app"], action: .block, remoteAddrs: ["1.2.3.4", "bad;rule"]),
             NetPolicyRule(appName: "y", matchPaths: ["/Applications/Y.app"], action: .block, remoteAddrs: ["not-an-ip"]),
             NetPolicyRule(appName: "z", matchPaths: ["/Applications/Z.app"], action: .limit, downKbps: 0, upKbps: 3),
         ]))
-        check("Adres kapsamı temizlenir, geçersiz kapsam uygulama geneline yayılmaz",
+        check("The address scope is cleaned, an invalid scope doesn't spread to the whole app",
               scoped.rules.count == 2 && scoped.rules[0].remoteAddrs == ["1.2.3.4"] && scoped.rules[1].downKbps == 0 && scoped.rules[1].upKbps == 3)
         let r = WatchtowerHelper_run("/sbin/pfctl", ["-n", "-f", "-"], input: rules)
-        check("pf kural sözdizimi (pfctl -n)", r.status == 0, Enforcer.pfMessages(r.err))
+        check("pf rule syntax (pfctl -n)", r.status == 0, Enforcer.pfMessages(r.err))
 
         // fs_usage lines
         let l1 = "12:34:56.789012  WrData[A]       D=0x0123abcd  B=0x4000   /dev/disk3s1  /Users/someone/Library/Caches/foo.db                  0.000214 W kernel_task.1234"
@@ -117,14 +117,14 @@ enum SelfTest {
               String(describing: e1))
         let l2 = "12:34:56.800000  open              F=24       (R_____)  /Applications/Google Chrome.app/Contents/Info.plist         0.000031   Google Chrome H.98765"
         let e2 = FSUsageParser.parse(l2)
-        check("fs_usage boşluklu yol/süreç", e2?.path == "/Applications/Google Chrome.app/Contents/Info.plist" && e2?.process == "Google Chrome H",
+        check("fs_usage path/process with spaces", e2?.path == "/Applications/Google Chrome.app/Contents/Info.plist" && e2?.process == "Google Chrome H",
               String(describing: e2))
         let l3 = "12:34:56.810000  open              F=3        (_WC_T______)  /Users/someone/Library/Application Support/New/a.json   0.000040   sh.4321"
         let e3 = FSUsageParser.parse(l3)
-        check("fs_usage yazmak için açma = değişiklik", e3?.op == "open_c" && FSUsageParser.isImportant(e3?.op ?? "")
+        check("fs_usage open for writing = change", e3?.op == "open_c" && FSUsageParser.isImportant(e3?.op ?? "")
               && e3?.path == "/Users/someone/Library/Application Support/New/a.json", String(describing: e3))
-        check("fs_usage okumak için açma değişiklik değil", FSUsageParser.parse(l2).map { !FSUsageParser.isImportant($0.op) } ?? false)
-        check("fs_usage hatalı çağrı atlanır", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
+        check("fs_usage open for reading is not a change", FSUsageParser.parse(l2).map { !FSUsageParser.isImportant($0.op) } ?? false)
+        check("fs_usage failed call is skipped", FSUsageParser.parse("12:34:56.900000  lstat64    [  2]   /nope   0.000006   app.789") == nil)
 
         // A flood of output (like unfocused fs_usage): memory stays bounded, focused writes get through, stop is instant.
         do {
@@ -149,37 +149,37 @@ enum SelfTest {
             let t0 = Date()
             w.stop()
             let stopTime = Date().timeIntervalSince(t0)
-            check("fs akışı: odaklanan yazma iletilir, gürültü atılır", got.focused && got.total > 0, "\(got.total) olay")
-            check("fs akışı: durdurma beklemez", stopTime < 0.5 && !w.isRunning, String(format: "%.3f sn", stopTime))
-            check("fs akışı: bellek sınırlı", rss < 300_000_000, "\(rss / 1_000_000) MB")
+            check("fs stream: focused write passed on, noise dropped", got.focused && got.total > 0, "\(got.total) olay")
+            check("fs stream: stop doesn't wait", stopTime < 0.5 && !w.isRunning, String(format: "%.3f sn", stopTime))
+            check("fs stream: memory bounded", rss < 300_000_000, "\(rss / 1_000_000) MB")
             try? FileManager.default.removeItem(at: sample)
         }
 
-        check("alan adı doğrulama", validHostname("cdn.discordapp.com") && !validHostname("1.2.3.4") && !validHostname("bad host.com"))
+        check("domain validation", validHostname("cdn.discordapp.com") && !validHostname("1.2.3.4") && !validHostname("bad host.com"))
 
         // Root deletion rules (checked without deleting anything)
         func refused(_ p: String) -> Bool { DeletionCheck.resolve(p).path == nil }
-        check("silme: korunan sistem klasörü reddedilir", refused("/System/Library/CoreServices/Finder.app"))
-        check("silme: /etc reddedilir", refused("/private/etc/sudoers") && refused("/etc/hosts"))
-        check("silme: macOS bileşeni reddedilir", refused("/Library/LaunchDaemons/com.apple.example.plist"))
-        check("silme: listede olmayan konum reddedilir", refused("/Library/Keychains/System.keychain"))
-        check("silme: uygulama artığı kabul edilir", DeletionCheck.resolve("/Library/Application Support/Örnek Uygulama").path == "/Library/Application Support/Örnek Uygulama",
-              DeletionCheck.resolve("/Library/Application Support/Örnek Uygulama").reason ?? "")
-        check("silme: /Applications içindeki uygulama kabul edilir", DeletionCheck.resolve("/Applications/Örnek.app").path != nil,
-              DeletionCheck.resolve("/Applications/Örnek.app").reason ?? "")
+        check("delete: protected system folder refused", refused("/System/Library/CoreServices/Finder.app"))
+        check("delete: /etc refused", refused("/private/etc/sudoers") && refused("/etc/hosts"))
+        check("delete: macOS component refused", refused("/Library/LaunchDaemons/com.apple.example.plist"))
+        check("delete: location not on the list refused", refused("/Library/Keychains/System.keychain"))
+        check("delete: app leftover accepted", DeletionCheck.resolve("/Library/Application Support/Example App").path == "/Library/Application Support/Example App",
+              DeletionCheck.resolve("/Library/Application Support/Example App").reason ?? "")
+        check("delete: app in /Applications accepted", DeletionCheck.resolve("/Applications/Example.app").path != nil,
+              DeletionCheck.resolve("/Applications/Example.app").reason ?? "")
         let trap = "/private/tmp/wt-selftest-\(getpid())"
         try? FileManager.default.removeItem(atPath: trap)
         try? FileManager.default.createDirectory(atPath: trap, withIntermediateDirectories: false)
         symlink("/private/etc", trap + "/etc")
-        check("silme: sembolik bağlantı hilesi reddedilir", refused(trap + "/etc/hosts"), DeletionCheck.resolve(trap + "/etc/hosts").reason ?? "kabul edildi!")
-        check("silme: kullanıcıya ait klasör reddedilir", refused(trap + "/dosya"))
+        check("delete: symbolic link trick refused", refused(trap + "/etc/hosts"), DeletionCheck.resolve(trap + "/etc/hosts").reason ?? "accepted!")
+        check("delete: user-owned folder refused", refused(trap + "/file"))
         try? FileManager.default.removeItem(atPath: trap)
-        check("kritik süreçler korunur", CriticalProcesses.contains(path: "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow")
+        check("critical processes are protected", CriticalProcesses.contains(path: "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow")
               && CriticalProcesses.contains(path: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer")
               && !CriticalProcesses.contains(path: "/Applications/Safari.app/Contents/MacOS/Safari")
               && !CriticalProcesses.contains(path: "/usr/local/bin/logd"))
 
-        print(allOK ? "\nTüm testler geçti." : "\nBazı testler BAŞARISIZ.")
+        print(allOK ? String(localized: "\nAll tests passed.") : "\nSome tests FAILED.")
         return allOK
     }
 

@@ -7,9 +7,9 @@ struct NetworkView: View {
     var body: some View {
         @Bindable var app = app
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Ağ", subtitle: "Hangi uygulama, nereye, ne kadar — VPN arkasında bile", symbol: "network", tint: .blue) {
+            ScreenHeader(title: String(localized: "Network"), subtitle: String(localized: "Which app, where, how much — even behind a VPN"), symbol: "network", tint: .blue) {
                 if app.network.vpn.active {
-                    Pill(text: "VPN etkin · \(app.network.vpn.carrierName ?? app.network.vpn.interfaces.sorted().first ?? "")", color: .green, symbol: "lock.fill")
+                    Pill(text: String(localized: "VPN on · \(app.network.vpn.carrierName ?? app.network.vpn.interfaces.sorted().first ?? "")"), color: .green, symbol: "lock.fill")
                 }
             }
             ThroughputHeader()
@@ -41,18 +41,18 @@ private struct ThroughputHeader: View {
         Card(padding: 14) {
             HStack(spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
-                    bigRate("İndirme", n.snapshot.appsInRate, .wtDown, "arrow.down")
-                    bigRate("Yükleme", n.snapshot.appsOutRate, .wtUp, "arrow.up")
+                    bigRate(String(localized: "Download"), n.snapshot.appsInRate, .wtDown, "arrow.down")
+                    bigRate(String(localized: "Upload"), n.snapshot.appsOutRate, .wtUp, "arrow.up")
                 }
                 .frame(width: 170, alignment: .leading)
                 Chart {
                     ForEach(pts) { p in
-                        AreaMark(x: .value("Zaman", p.time), y: .value("Hız", p.down), series: .value("Yön", "İndirme"))
+                        AreaMark(x: .value(String(localized: "Time"), p.time), y: .value(String(localized: "Speed"), p.down), series: .value(String(localized: "Direction"), String(localized: "Download")))
                             .foregroundStyle(LinearGradient(colors: [Color.wtDown.opacity(0.5), Color.wtDown.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.monotone)
-                        LineMark(x: .value("Zaman", p.time), y: .value("Hız", p.down), series: .value("Yön", "İndirme"))
+                        LineMark(x: .value(String(localized: "Time"), p.time), y: .value(String(localized: "Speed"), p.down), series: .value(String(localized: "Direction"), String(localized: "Download")))
                             .foregroundStyle(Color.wtDown).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.5))
-                        LineMark(x: .value("Zaman", p.time), y: .value("Hız", p.up), series: .value("Yön", "Yükleme"))
+                        LineMark(x: .value(String(localized: "Time"), p.time), y: .value(String(localized: "Speed"), p.up), series: .value(String(localized: "Direction"), String(localized: "Upload")))
                             .foregroundStyle(Color.wtUp).interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 1.3))
                     }
                 }
@@ -72,14 +72,14 @@ private struct ThroughputHeader: View {
                 .frame(height: 110)
                 VStack(alignment: .leading, spacing: 8) {
                     Group {
-                        mini("Bugün indirilen", Fmt.bytes(n.snapshot.todayIn))
-                        mini("Bugün yüklenen", Fmt.bytes(n.snapshot.todayOut))
+                        mini(String(localized: "Downloaded today"), Fmt.bytes(n.snapshot.todayIn))
+                        mini(String(localized: "Uploaded today"), Fmt.bytes(n.snapshot.todayOut))
                     }
                     .help(n.snapshot.todayLocal >= 1_000_000
-                          ? "Yalnızca internet trafiği. Yerel ağda kalan aktarımlar (iPhone kamerası, AirDrop, yazıcı, NAS) bugün \(Fmt.bytes(n.snapshot.todayLocal)); internet kotanızdan düşmez."
-                          : "Yalnızca internet trafiği; yerel ağda kalan aktarımlar (iPhone kamerası, AirDrop, yazıcı, NAS) sayılmaz.")
-                    mini("Zirve (oturum)", "↓ \(Fmt.rate(n.peakDown)) · ↑ \(Fmt.rate(n.peakUp))")
-                    mini("Açık bağlantı", "\(n.flows.filter { !$0.isListening }.count) · \(n.apps.count) uygulama")
+                          ? String(localized: "Internet traffic only. Transfers that stay on the local network (iPhone camera, AirDrop, printer, NAS) today: \(Fmt.bytes(n.snapshot.todayLocal)); they don't count against your internet quota.")
+                          : String(localized: "Internet traffic only; transfers that stay on the local network (iPhone camera, AirDrop, printer, NAS) are not counted."))
+                    mini(String(localized: "Peak (session)"), "↓ \(Fmt.rate(n.peakDown)) · ↑ \(Fmt.rate(n.peakUp))")
+                    mini(String(localized: "Open connections"), String(localized: "\(n.flows.filter { !$0.isListening }.count) · \(n.apps.count) apps"))
                 }
                 .frame(width: 210, alignment: .leading)
             }
@@ -133,22 +133,22 @@ struct NetworkAppsTab: View {
         HStack(spacing: 14) {
             VStack(spacing: 8) {
                 HStack {
-                    TextField("Uygulama ara", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
-                    Toggle("Etkin olmayanları da göster", isOn: $showInactive).toggleStyle(.checkbox)
+                    TextField("Search apps", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                    Toggle("Show inactive ones too", isOn: $showInactive).toggleStyle(.checkbox)
                     SignatureFilterMenu(filter: $sigFilter, counts: counts)
                     Spacer()
-                    Text("\(rows.count) uygulama").font(.caption).foregroundStyle(.secondary)
+                    Text("\(rows.count) apps").font(.caption).foregroundStyle(.secondary)
                 }
                 Table(rows, selection: selection, sortOrder: $sort) {
-                    TableColumn("Uygulama", value: \.item.name) { r in let a = r.item;
+                    TableColumn(String(localized: "App"), value: \.item.name) { r in let a = r.item;
                         HStack(spacing: 8) {
                             AppIconView(path: a.path, size: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 5) {
                                     Text(a.name).lineLimit(1)
-                                    if a.isDPIRelay { Pill(text: "DPI aktarımı", color: .mint) } else if a.isVPNCarrier { Pill(text: "VPN tüneli", color: .green) }
-                                    if a.bypassFlows > 0 && app.network.vpn.active { Pill(text: "VPN dışı", color: .orange, symbol: "exclamationmark.triangle.fill") }
-                                    if let r = app.rules.rule(forApp: a.path ?? a.id) { Pill(text: r.action == .block ? "Engelli" : "Sınırlı", color: r.action == .block ? .red : .yellow) }
+                                    if a.isDPIRelay { Pill(text: String(localized: "DPI relay"), color: .mint) } else if a.isVPNCarrier { Pill(text: String(localized: "VPN tunnel"), color: .green) }
+                                    if a.bypassFlows > 0 && app.network.vpn.active { Pill(text: String(localized: "Outside VPN"), color: .orange, symbol: "exclamationmark.triangle.fill") }
+                                    if let r = app.rules.rule(forApp: a.path ?? a.id) { Pill(text: r.action == .block ? String(localized: "Blocked") : String(localized: "Limited"), color: r.action == .block ? .red : .yellow) }
                                 }
                                 // Always two lines: rows are positional (`Slot`) and must keep one height.
                                 Text(a.categories.first.map { c in c.category.title + (c.topLabel.map { " · \($0)" } ?? "") } ?? " ")
@@ -158,32 +158,32 @@ struct NetworkAppsTab: View {
                         .agentHighlight(a.id)
                     }
                     .width(min: 220, ideal: 280)
-                    TableColumn("İmza") { r in
+                    TableColumn(String(localized: "Signature")) { r in
                         if let p = r.item.path { SignatureBadge(info: SignatureCache.shared.cached(p)).lineLimit(1) } else { Text("—").foregroundStyle(.tertiary) }
                     }
                     .width(min: 90, ideal: 150)
-                    TableColumn("İndirme", value: \.item.inRate) { r in let a = r.item; Text(a.inRate > 0 ? Fmt.rate(a.inRate) : "—").monospacedDigit().foregroundStyle(a.inRate > 0 ? Color.wtDown : .secondary) }
+                    TableColumn(String(localized: "Download"), value: \.item.inRate) { r in let a = r.item; Text(a.inRate > 0 ? Fmt.rate(a.inRate) : "—").monospacedDigit().foregroundStyle(a.inRate > 0 ? Color.wtDown : .secondary) }
                         .width(90)
-                    TableColumn("Yükleme", value: \.item.outRate) { r in let a = r.item; Text(a.outRate > 0 ? Fmt.rate(a.outRate) : "—").monospacedDigit().foregroundStyle(a.outRate > 0 ? Color.wtUp : .secondary) }
+                    TableColumn(String(localized: "Upload"), value: \.item.outRate) { r in let a = r.item; Text(a.outRate > 0 ? Fmt.rate(a.outRate) : "—").monospacedDigit().foregroundStyle(a.outRate > 0 ? Color.wtUp : .secondary) }
                         .width(90)
-                    TableColumn("Bugün", value: \.item.todayTotal) { r in let a = r.item;
+                    TableColumn(String(localized: "Today"), value: \.item.todayTotal) { r in let a = r.item;
                         VStack(alignment: .leading, spacing: 1) {
                             Text(a.todayTotal > 0 ? Fmt.bytes(a.todayTotal) : "—").monospacedDigit().foregroundStyle(a.todayTotal > 0 ? .primary : .secondary)
                             if a.todayLocal >= 1_000_000 {
-                                Text("+\(Fmt.bytes(a.todayLocal)) yerel").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    .help("Yerel ağda kalan trafik (ör. iPhone ile Mac arası); internet kotanızdan düşmez.")
+                                Text("+\(Fmt.bytes(a.todayLocal)) local").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    .help("Traffic that stays on the local network (e.g. between iPhone and Mac); it doesn't count against your internet quota.")
                             }
                         }
                     }
                     .width(96)
-                    TableColumn("Pay") { r in let a = r.item;
+                    TableColumn("Share") { r in let a = r.item;
                         HStack(spacing: 6) {
                             UsageBar(fraction: a.isVPNCarrier ? 0 : Double(a.todayTotal) / total, tint: .blue, height: 5).frame(width: 60)
                             Text(a.isVPNCarrier ? "—" : TR.percent(Double(a.todayTotal) / total * 100)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
                     .width(110)
-                    TableColumn("Bağlantı", value: \.item.connectionCount) { r in let a = r.item; Text("\(a.connectionCount)").monospacedDigit().foregroundStyle(.secondary) }
+                    TableColumn(String(localized: "Connections"), value: \.item.connectionCount) { r in let a = r.item; Text("\(a.connectionCount)").monospacedDigit().foregroundStyle(.secondary) }
                         .width(64)
                 }
                 .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -225,17 +225,17 @@ struct NetAppDetail: View {
                         HStack {
                             RateLabel(down: a.inRate, up: a.outRate)
                             Spacer()
-                            Text("\(a.connectionCount) bağlantı").font(.caption).foregroundStyle(.secondary)
+                            Text("\(a.connectionCount) connections").font(.caption).foregroundStyle(.secondary)
                         }
                         if a.history.count > 2 { Sparkline(values: a.history, tint: .wtDown).frame(height: 40) }
                         HStack {
-                            KVSmall("Bugün", Fmt.bytes(a.todayTotal))
-                            KVSmall("↓ Bugün", Fmt.bytes(a.todayIn))
-                            KVSmall("↑ Bugün", Fmt.bytes(a.todayOut))
-                            KVSmall("Bu oturum", Fmt.bytes(a.sessionTotal))
+                            KVSmall(String(localized: "Today"), Fmt.bytes(a.todayTotal))
+                            KVSmall(String(localized: "↓ Today"), Fmt.bytes(a.todayIn))
+                            KVSmall(String(localized: "↑ Today"), Fmt.bytes(a.todayOut))
+                            KVSmall(String(localized: "This session"), Fmt.bytes(a.sessionTotal))
                         }
                         if a.todayLocal >= 1_000_000 {
-                            Label("Bugün \(Fmt.bytes(a.todayLocal)) yerel ağda kaldı (ör. iPhone ile Mac arası). Bu internet kotanızdan düşmez; yukarıdaki \"Bugün\" değerleri yalnızca interneti sayar.", systemImage: "house")
+                            Label("\(Fmt.bytes(a.todayLocal)) stayed on the local network today (e.g. between iPhone and Mac). It doesn't count against your internet quota; the \"Today\" figures above count only the internet.", systemImage: "house")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -247,11 +247,11 @@ struct NetAppDetail: View {
                 CategoryBreakdown(a: a)
                 HostsList(a: a)
                 LiveFlowsList(a: a)
-                AIExplainButton(kind: "ağ kullanımı", subject: a.name) {
-                    var f: [String: String] = ["uygulama": a.name, "bugün": Fmt.bytes(a.todayTotal), "anlık": "↓\(Fmt.rate(a.inRate)) ↑\(Fmt.rate(a.outRate))"]
+                AIExplainButton(kind: String(localized: "network usage"), subject: a.name) {
+                    var f: [String: String] = [String(localized: "app"): a.name, String(localized: "today"): Fmt.bytes(a.todayTotal), String(localized: "now"): "↓\(Fmt.rate(a.inRate)) ↑\(Fmt.rate(a.outRate))"]
                     f["kategoriler"] = a.categories.prefix(6).map { "\($0.category.title): \(Fmt.bytes($0.total))" }.joined(separator: ", ")
-                    f["hedefler"] = a.hosts.prefix(12).map { "\($0.host) (\(Fmt.bytes($0.total)))" }.joined(separator: ", ")
-                    if let p = a.path { f["konum"] = AIPrivacy.path(p) }
+                    f[String(localized: "destinations")] = a.hosts.prefix(12).map { "\($0.host) (\(Fmt.bytes($0.total)))" }.joined(separator: ", ")
+                    if let p = a.path { f[String(localized: "location")] = AIPrivacy.path(p) }
                     return f
                 }
             }
@@ -281,11 +281,11 @@ private struct VPNSplitCard: View {
                 Image(systemName: a.bypassFlows > 0 ? "lock.open.trianglebadge.exclamationmark" : "lock.fill")
                     .foregroundStyle(a.bypassFlows > 0 ? .orange : .green).font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(a.isDPIRelay ? "Bu, DPI Bypass servisinin kendisi" : a.isVPNCarrier ? "Bu uygulama VPN tünelinin kendisi" : (a.bypassFlows > 0 ? "\(a.bypassFlows) bağlantı VPN'i atlıyor" : "Tüm trafiği VPN tünelinden geçiyor"))
+                    Text(a.isDPIRelay ? String(localized: "This is the DPI Bypass service itself") : a.isVPNCarrier ? String(localized: "This app is the VPN tunnel itself") : (a.bypassFlows > 0 ? String(localized: "\(a.bypassFlows) connections bypass the VPN") : String(localized: "All its traffic goes through the VPN tunnel")))
                         .font(.callout.weight(.semibold))
-                    Text(a.isDPIRelay ? "Diğer uygulamaların web trafiğini onlar adına iletir; çift sayım olmaması için toplamlardan çıkarılır." :
-                            a.isVPNCarrier ? "Diğer uygulamaların şifreli trafiğini taşır; çift sayım olmaması için toplamlardan çıkarılır." :
-                            "VPN üzerinden: \(a.vpnFlows) · doğrudan: \(a.bypassFlows). Hedefler VPN içinden bile görülüyor.")
+                    Text(a.isDPIRelay ? String(localized: "It forwards other apps' web traffic for them; left out of the totals so nothing is counted twice.") :
+                            a.isVPNCarrier ? String(localized: "It carries other apps' encrypted traffic; left out of the totals so nothing is counted twice.") :
+                            String(localized: "Through the VPN: \(a.vpnFlows) · direct: \(a.bypassFlows). Destinations are visible even inside the VPN."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -306,8 +306,8 @@ private struct RuleControl: View {
     var body: some View {
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: "İnternet erişimi", symbol: "slider.horizontal.3", tint: .indigo)
-                SegPicker($mode, [(0, "Serbest"), (1, "Hız sınırı"), (2, "Engelli")])
+                CardHeader(title: String(localized: "Internet access"), symbol: "slider.horizontal.3", tint: .indigo)
+                SegPicker($mode, [(0, String(localized: "Allowed")), (1, String(localized: "Speed limit")), (2, String(localized: "Blocked"))])
                 .labelsHidden()
                 if mode == 1 {
                     LimitEditor(down: $down, up: $up)
@@ -315,9 +315,9 @@ private struct RuleControl: View {
                 HStack {
                     Text(explanation).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Uygula") { apply() }.buttonStyle(.borderedProminent).controlSize(.small)
+                    Button("Apply") { apply() }.buttonStyle(.borderedProminent).controlSize(.small)
                 }
-                HelperRequiredNote(feature: "Engelleme ve hız sınırı")
+                HelperRequiredNote(feature: String(localized: "Blocking and speed limit"))
             }
         }
         .onAppear(perform: load)
@@ -326,9 +326,9 @@ private struct RuleControl: View {
 
     var explanation: String {
         switch mode {
-        case 1: return "Bu uygulamanın tüm bağlantıları seçilen hıza düşürülür."
-        case 2: return "Uygulama internete hiç bağlanamaz."
-        default: return "Herhangi bir kısıtlama yok."
+        case 1: return String(localized: "All of this app's connections drop to the chosen speed.")
+        case 2: return String(localized: "The app can't connect to the internet at all.")
+        default: return String(localized: "No restrictions.")
         }
     }
 
@@ -352,7 +352,7 @@ private struct RuleControl: View {
         case 1: app.limitApp(key: a.id, name: a.name, paths: paths, downKbps: Int(down), upKbps: Int(up))
         default: app.removeRules(paths: paths, name: a.name)
         }
-        app.flash(mode == 0 ? "\(a.name) serbest bırakıldı" : (mode == 1 ? "\(a.name) hızı sınırlandı" : "\(a.name) internete erişemeyecek"))
+        app.flash(mode == 0 ? String(localized: "\(a.name) released") : (mode == 1 ? String(localized: "\(a.name) speed limited") : String(localized: "\(a.name) won't be able to reach the internet")))
     }
 }
 
@@ -362,13 +362,13 @@ private struct CategoryBreakdown: View {
         let cats = a.categories.filter { $0.total > 0 }
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: "Trafiğin nedeni", symbol: "chart.pie.fill", tint: .blue, subtitle: "Uygulamanın içinde neyin ne kadar kullandığı")
+                CardHeader(title: String(localized: "What the traffic is for"), symbol: "chart.pie.fill", tint: .blue, subtitle: String(localized: "What inside the app uses how much"))
                 if cats.isEmpty {
-                    Text("Henüz yeterli trafik yok.").font(.callout).foregroundStyle(.secondary)
+                    Text("Not enough traffic yet.").font(.callout).foregroundStyle(.secondary)
                 } else {
                     HStack(alignment: .center, spacing: 14) {
                         Chart(cats) { c in
-                            SectorMark(angle: .value("Bayt", c.total), innerRadius: .ratio(0.62), angularInset: 1.2)
+                            SectorMark(angle: .value(String(localized: "Bytes"), c.total), innerRadius: .ratio(0.62), angularInset: 1.2)
                                 .foregroundStyle(c.category.color)
                                 .cornerRadius(3)
                         }
@@ -402,8 +402,8 @@ private struct HostsList: View {
     var body: some View {
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Hedefler", symbol: "globe", tint: .teal, subtitle: "Bu oturumda bağlandığı adresler")
-                if a.hosts.isEmpty { Text("Henüz hedef yok.").font(.callout).foregroundStyle(.secondary) }
+                CardHeader(title: String(localized: "Destinations"), symbol: "globe", tint: .teal, subtitle: String(localized: "Addresses it connected to this session"))
+                if a.hosts.isEmpty { Text("No destinations yet.").font(.callout).foregroundStyle(.secondary) }
                 ForEach(a.hosts.prefix(14)) { h in
                     HStack(spacing: 8) {
                         Image(systemName: h.category.symbol).foregroundStyle(h.category.color).frame(width: 16)
@@ -416,9 +416,9 @@ private struct HostsList: View {
                     }
                     .contextMenu {
                         if !IPKit.isIPLiteral(h.host) {
-                            Button("Bu alan adını her yerde engelle") { app.rules.blockDomain(IPKit.baseDomain(h.host)); app.flash("\(IPKit.baseDomain(h.host)) engellendi") }
+                            Button("Block this domain everywhere") { app.rules.blockDomain(IPKit.baseDomain(h.host)); app.flash(String(localized: "\(IPKit.baseDomain(h.host)) blocked")) }
                         }
-                        Button("Kopyala") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(h.host, forType: .string) }
+                        Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(h.host, forType: .string) }
                     }
                 }
             }
@@ -433,7 +433,7 @@ private struct LiveFlowsList: View {
         let flows = app.network.flows(for: a.id).filter { !$0.isListening }.sorted { ($0.inRate + $0.outRate, $0.totalBytes) > ($1.inRate + $1.outRate, $1.totalBytes) }
         Card(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Canlı bağlantılar", symbol: "point.3.filled.connected.trianglepath.dotted", tint: .blue, subtitle: "\(flows.count) bağlantı")
+                CardHeader(title: String(localized: "Live connections"), symbol: "point.3.filled.connected.trianglepath.dotted", tint: .blue, subtitle: String(localized: "\(flows.count) connections"))
                 ForEach(flows.prefix(12)) { f in
                     HStack(spacing: 8) {
                         Image(systemName: f.viaVPN ? "lock.fill" : (f.bypassesVPN ? "lock.open.fill" : "circle.fill"))

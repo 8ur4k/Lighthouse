@@ -210,7 +210,7 @@ final class HelperServer: @unchecked Sendable {
         case HelperCmd.setPolicy:
             respond(c, id) {
                 try self.requireRoot()
-                guard let p = args["policy"]?.decode(NetPolicy.self) else { throw HelperFailure("Kural listesi okunamadı") }
+                guard let p = args["policy"]?.decode(NetPolicy.self) else { throw HelperFailure("The rule list could not be read") }
                 self.enforcer.setPolicy(p)
                 return ["rules": .num(p.rules.count), "domains": .num(p.blockedDomains.count)]
             }
@@ -226,7 +226,7 @@ final class HelperServer: @unchecked Sendable {
             respond(c, id, background: true) {
                 try self.requireRoot()
                 let r = run("/usr/sbin/purge", [], timeout: 180)
-                guard r.status == 0 else { throw HelperFailure("purge başarısız: \(r.err.trimmed)") }
+                guard r.status == 0 else { throw HelperFailure("purge failed: \(r.err.trimmed)") }
                 return ["ok": true]
             }
         case HelperCmd.flushDNS:
@@ -284,12 +284,12 @@ final class HelperServer: @unchecked Sendable {
         case HelperCmd.runDiagnostics:
             respond(c, id, background: true) { self.diagnostics() }
         default:
-            respond(c, id) { throw HelperFailure("Bilinmeyen komut: \(cmd)") }
+            respond(c, id) { throw HelperFailure("Unknown command: \(cmd)") }
         }
     }
 
     private func requireRoot() throws {
-        guard privileged else { throw HelperFailure("Bu işlem için yönetici servisinin kurulu olması gerekiyor") }
+        guard privileged else { throw HelperFailure("The administrator service must be installed for this action") }
     }
 
     private func helloInfo() -> JSONValue {
@@ -301,14 +301,14 @@ final class HelperServer: @unchecked Sendable {
 
     private func targetPid(_ args: JSONValue) throws -> Int32 {
         let pid = args["pid"]?.int32Value ?? 0
-        guard pid > 1, pid != getpid() else { throw HelperFailure("Bu süreç değiştirilemez") }
+        guard pid > 1, pid != getpid() else { throw HelperFailure("This process can't be changed") }
         return pid
     }
 
     /// Processes macOS cannot run without (the session, security and logging daemons) are never stopped or slowed.
     private func refuseCritical(_ pid: Int32) throws {
         if let path = ProcKit.path(of: pid), CriticalProcesses.contains(path: path) {
-            throw HelperFailure("Bu sistem süreci macOS'un çalışması için gerekli; değiştirilemez")
+            throw HelperFailure("This system process is needed for macOS to run; it can't be changed")
         }
     }
 
@@ -316,7 +316,7 @@ final class HelperServer: @unchecked Sendable {
         let pid = try targetPid(args)
         let sig = args["signal"]?.int32Value ?? SIGTERM
         let allowed: Set<Int32> = [SIGTERM, SIGKILL, SIGSTOP, SIGCONT, SIGINT, SIGHUP, SIGQUIT]
-        guard allowed.contains(sig) else { throw HelperFailure("Bu sinyale izin verilmiyor") }
+        guard allowed.contains(sig) else { throw HelperFailure("This signal is not allowed") }
         if sig != SIGCONT { try refuseCritical(pid) }
         guard kill(pid, sig) == 0 else { throw HelperFailure(errnoMessage()) }
         Log.write("signal \(sig) → pid \(pid) (\(ProcKit.path(of: pid) ?? "?"))")
@@ -366,7 +366,7 @@ final class HelperServer: @unchecked Sendable {
         for raw in (args["paths"]?.arrayValue ?? []).prefix(10_000).compactMap(\.stringValue) {
             let check = DeletionCheck.resolve(raw)
             guard let p = check.path else {
-                errors[raw] = .string(check.reason ?? "Silinmedi")
+                errors[raw] = .string(check.reason ?? "Not deleted")
                 continue
             }
             do {
@@ -417,9 +417,9 @@ final class HelperServer: @unchecked Sendable {
         if let stored = args["restore"]?.stringValue {
             guard let s = Paths.normalize(stored), s.hasPrefix(quarantineDir + "/"),
                   let dest = args["path"]?.stringValue.flatMap(Paths.normalize), Self.isLaunchPlist(dest) else {
-                throw HelperFailure("Geçersiz geri yükleme yolu")
+                throw HelperFailure("Invalid restore path")
             }
-            guard !fm.fileExists(atPath: dest) else { throw HelperFailure("Hedefte zaten bir dosya var") }
+            guard !fm.fileExists(atPath: dest) else { throw HelperFailure("A file already exists at the destination") }
             try fm.moveItem(atPath: s, toPath: dest)
             chown(dest, 0, 0)
             chmod(dest, 0o644)
@@ -429,11 +429,11 @@ final class HelperServer: @unchecked Sendable {
             return ["restored": .string(dest)]
         }
         guard let p = args["path"]?.stringValue.flatMap(Paths.normalize), Self.isLaunchPlist(p) else {
-            throw HelperFailure("Yalnızca /Library/LaunchDaemons ve /Library/LaunchAgents içindeki öğeler kapatılabilir")
+            throw HelperFailure("Only items in /Library/LaunchDaemons and /Library/LaunchAgents can be disabled")
         }
-        guard p != WT.helperPlistPath else { throw HelperFailure("Watchtower'ın kendi servisi bu yolla kapatılamaz") }
+        guard p != WT.helperPlistPath else { throw HelperFailure("Watchtower's own service can't be disabled this way") }
         var st = stat()
-        guard lstat(p, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { throw HelperFailure("Dosya bulunamadı") }
+        guard lstat(p, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { throw HelperFailure("File not found") }
         let label = args["label"]?.stringValue ?? ""
         let daemon = p.hasPrefix("/Library/LaunchDaemons/")
         if !label.isEmpty, label.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil {

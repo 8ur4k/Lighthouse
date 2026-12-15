@@ -4,7 +4,13 @@ import AppKit
 @main
 struct WatchtowerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    private let app = AppModel.shared
+    private let app: AppModel
+
+    init() {
+        // Before any text is loaded: the interface language is read from AppleLanguages.
+        AppLanguage.applyPreference()
+        app = AppModel.shared
+    }
 
     var body: some Scene {
         Window("Watchtower", id: "main") {
@@ -59,6 +65,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 LaunchIntro.renderVideo(to: URL(fileURLWithPath: args[i + 1]), window: URL(fileURLWithPath: args[i + 2]), fps: fps)
             }
+            exit(0)
+        }
+        if args.contains("--l10n-sample") {   // which language loaded, with a few sample texts (run the bundle)
+            print("loaded:", Bundle.main.preferredLocalizations.joined(separator: ","), "chosen:", AppLanguage.current.rawValue)
+            for s in [String(localized: "Overview"), String(localized: "Network"), String(localized: "Update and restart"),
+                      String(localized: "\(3) connections"), Fmt.duration(3725)] { print(" ", s) }
             exit(0)
         }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
@@ -131,12 +143,12 @@ struct WatchtowerCommands: Commands {
     var body: some Commands {
         let _ = registerOpener()
         CommandGroup(replacing: .newItem) {
-            Button("Watchtower Penceresini Aç") { openWindow(id: "main") }.keyboardShortcut("n")
+            Button("Open Watchtower Window") { openWindow(id: "main") }.keyboardShortcut("n")
         }
         CommandGroup(after: .appInfo) {
-            Button("Güncellemeleri Denetle…") { app.updater.check() }
+            Button("Check for Updates…") { app.updater.check() }
         }
-        CommandMenu("Git") {
+        CommandMenu("Go") {
             ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { i, s in
                 if s != .assistant || app.ai.isAvailable {
                     // ⌘1…⌘9: a tenth section gets no shortcut ("10" is not one key).
@@ -149,11 +161,11 @@ struct WatchtowerCommands: Commands {
             }
         }
         CommandGroup(replacing: .help) {
-            Button("Watchtower Veri Klasörünü Göster") {
+            Button("Show Watchtower Data Folder") {
                 try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
                 NSWorkspace.shared.activateFileViewerSelecting([WT.deepSeekKeyFile])
             }
-            Button("İzinler ve Kurulum…") { app.showOnboarding = true }
+            Button("Permissions & Setup…") { app.showOnboarding = true }
         }
     }
 }

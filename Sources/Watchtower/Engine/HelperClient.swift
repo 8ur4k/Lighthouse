@@ -68,12 +68,12 @@ final class HelperClient {
         case notInstalled, installing, connecting, connected, outdated, failed(String)
         var title: String {
             switch self {
-            case .notInstalled: return "Kurulu değil"
-            case .installing: return "Kuruluyor…"
-            case .connecting: return "Bağlanıyor…"
-            case .connected: return "Çalışıyor"
-            case .outdated: return "Güncelleme gerekiyor"
-            case .failed(let m): return "Hata: \(m)"
+            case .notInstalled: return String(localized: "Not installed")
+            case .installing: return String(localized: "Installing…")
+            case .connecting: return String(localized: "Connecting…")
+            case .connected: return String(localized: "Running")
+            case .outdated: return String(localized: "Update needed")
+            case .failed(let m): return String(localized: "Error: \(m)")
             }
         }
     }
@@ -137,7 +137,7 @@ final class HelperClient {
     func connect() {
         guard conn == nil || conn?.isClosed == true else { return }
         guard let fd = UnixSocket.connect(path: WT.helperSocketPath) else {
-            let next: Status = isInstalled ? .failed("servise ulaşılamadı") : .notInstalled
+            let next: Status = isInstalled ? .failed(String(localized: "the service could not be reached")) : .notInstalled
             if status != .installing && status != next { status = next }
             return
         }
@@ -150,7 +150,7 @@ final class HelperClient {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.conn = nil
-                for (_, w) in self.waiters { w.resume(throwing: HelperError(message: "Yardımcı bağlantısı kapandı")) }
+                for (_, w) in self.waiters { w.resume(throwing: HelperError(message: String(localized: "Helper connection closed"))) }
                 self.waiters.removeAll()
                 if self.status == .connected { self.status = .connecting }
             }
@@ -185,7 +185,7 @@ final class HelperClient {
             if msg["ok"]?.boolValue == true {
                 w.resume(returning: msg["result"] ?? .null)
             } else {
-                w.resume(throwing: HelperError(message: msg["error"]?.stringValue ?? "Bilinmeyen hata"))
+                w.resume(throwing: HelperError(message: msg["error"]?.stringValue ?? String(localized: "Unknown error")))
             }
             return
         }
@@ -242,7 +242,7 @@ final class HelperClient {
     }
 
     func request(_ cmd: String, _ args: JSONValue = [:], timeout: Double = 20) async throws -> JSONValue {
-        guard let conn, !conn.isClosed else { throw HelperError(message: "Yardımcı servis bağlı değil") }
+        guard let conn, !conn.isClosed else { throw HelperError(message: String(localized: "The helper service is not connected")) }
         let id = nextID
         nextID += 1
         let msg: JSONValue = ["id": .num(id), "cmd": .string(cmd), "args": args]
@@ -251,7 +251,7 @@ final class HelperClient {
             conn.send(json: msg)
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: HelperError(message: "Zaman aşımı (\(cmd))")) }
+                if let w = self?.waiters.removeValue(forKey: id) { w.resume(throwing: HelperError(message: String(localized: "Timed out (\(cmd))"))) }
             }
         }
     }
@@ -267,7 +267,7 @@ final class HelperClient {
     // MARK: Install / uninstall
     var bundledHelperPath: String { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/WatchtowerHelper").path }
 
-    static let installPrompt = "Watchtower, ağ güvenlik duvarı, paket analizi ve sistem süreçlerini yönetebilmek için yardımcı servisini kurmak istiyor."
+    static let installPrompt = String(localized: "Watchtower wants to install its helper service to manage the network firewall, packet analysis and system processes.")
 
     func install() async -> Bool {
         guard let script = await prepareInstall() else { return false }
@@ -280,20 +280,20 @@ final class HelperClient {
     func prepareInstall() async -> String? {
         guard status != .installing else { return nil }
         guard FileManager.default.fileExists(atPath: bundledHelperPath) else {
-            status = .failed("Uygulama paketinde yardımcı bulunamadı")
+            status = .failed(String(localized: "The helper was not found in the app bundle"))
             return nil
         }
         // Never install a helper build that does not report a compatible protocol version.
         let helperPath = bundledHelperPath
         let probe = await Task.detached { Shell.runFull(helperPath, ["--version"], timeout: 5) }.value
         guard (Int(probe.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) >= WT.helperVersion else {
-            status = .failed("Yönetici servisi bu sürümde henüz hazır değil")
+            status = .failed(String(localized: "The administrator service is not ready yet in this version"))
             return nil
         }
         // Root re-checks its own copy against our certificate before installing it, so a binary swapped inside the
         // (user-writable) app bundle in the meantime is never run as root.
         guard let leaf = CodeSign.ownLeafCertificateHash() else {
-            status = .failed("Watchtower'ın imzası okunamadı; servis kurulamaz")
+            status = .failed(String(localized: "Watchtower's signature could not be read; the service can't be installed"))
             return nil
         }
         let requirement = "identifier \"\(WT.helperLabel)\" and certificate leaf = H\"\(leaf)\""
@@ -329,7 +329,7 @@ final class HelperClient {
         chmod 755 '\(WT.helperInstallPath).new'
         if ! /usr/bin/codesign --verify --strict -R='\(requirement)' '\(WT.helperInstallPath).new'; then
           rm -f '\(WT.helperInstallPath).new'
-          echo "Watchtower: servis imzası doğrulanamadı" >&2
+          echo "Watchtower: the service signature could not be verified" >&2
           exit 3
         fi
         mv -f '\(WT.helperInstallPath).new' '\(WT.helperInstallPath)'
@@ -341,7 +341,7 @@ final class HelperClient {
         n=0
         until launchctl bootstrap system '\(WT.helperPlistPath)' 2>/dev/null; do
           n=$((n+1))
-          if [ $n -ge 8 ]; then echo "Watchtower: servis başlatılamadı" >&2; exit 5; fi
+          if [ $n -ge 8 ]; then echo "Watchtower: the service could not be started" >&2; exit 5; fi
           launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
           sleep 1
         done
@@ -358,9 +358,9 @@ final class HelperClient {
         if !ok {
             let cancelled = result.err.contains("-128")
             installError = cancelled ? nil
-                : (result.err.components(separatedBy: "Watchtower: ").last.map { String($0.prefix { !$0.isNewline }) } ?? "Kurulum tamamlanamadı")
-            status = cancelled ? (isInstalled ? .failed("Kurulum iptal edildi") : .notInstalled)
-                               : .failed(installError ?? "Kurulum tamamlanamadı")
+                : (result.err.components(separatedBy: "Watchtower: ").last.map { String($0.prefix { !$0.isNewline }) } ?? String(localized: "Installation could not be completed"))
+            status = cancelled ? (isInstalled ? .failed(String(localized: "Installation cancelled")) : .notInstalled)
+                               : .failed(installError ?? String(localized: "Installation could not be completed"))
             // The old helper is usually still running (always when the prompt was cancelled): keep working with it, so
             // its update stays offered instead of the helper looking broken.
             if let c = conn, !c.isClosed, helperVersion != nil {
@@ -389,7 +389,7 @@ final class HelperClient {
         rm -f '\(WT.helperPlistPath)' '\(WT.helperInstallPath)'
         rm -rf '\(WT.helperSocketDir)'
         """
-        let ok = await runPrivileged(script: script, prompt: "Watchtower yardımcı servisini kaldırmak istiyor.")
+        let ok = await runPrivileged(script: script, prompt: String(localized: "Watchtower wants to remove its helper service."))
         if ok { conn?.close(); conn = nil; status = .notInstalled }
         return ok
     }
@@ -412,7 +412,7 @@ final class HelperClient {
     func setPolicy(_ policy: NetPolicy) async throws {
         // An outdated helper does not know newer rule fields (e.g. `remoteAddrs`) and would read a rule for one
         // target as a rule for the whole app; it gets the policy once it has been updated and connects.
-        guard isConnected else { throw HelperError(message: "Yardımcı servis bağlı değil veya güncel değil") }
+        guard isConnected else { throw HelperError(message: String(localized: "The helper service is not connected or not up to date")) }
         _ = try await request(HelperCmd.setPolicy, ["policy": .from(policy)])
     }
 

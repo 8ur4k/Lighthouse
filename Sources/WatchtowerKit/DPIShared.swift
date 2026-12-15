@@ -6,7 +6,7 @@ public enum DPI {
     public static let label = "io.watchtower.dpi"
     /// Control protocol version. The app shows an older installed service as "outdated" (update needs the admin prompt).
     public static let version = 1
-    /// Build of the service code. Raise it whenever the service changes: the app then offers "Güncelle" for an older
+    /// Build of the service code. Raise it whenever the service changes: the app then offers "Update" for an older
     /// installed service (same protocol, so nothing breaks until the user updates).
     public static let serviceBuild = 5
 
@@ -15,7 +15,7 @@ public enum DPI {
     public static let socketDir = "/var/run/io.watchtower.dpi"
     public static let socketPath = "/var/run/io.watchtower.dpi/control.sock"
     public static let stateDir = "/Library/Application Support/Watchtower DPI"
-    /// Present while the service is switched off with "Devre dışı bırak" (files kept, launchd job disabled).
+    /// Present while the service is switched off with "Disable" (files kept, launchd job disabled).
     public static let disabledMarker = "/Library/Application Support/Watchtower DPI/service-disabled"
     public static let logPath = "/Library/Logs/Watchtower/dpi.log"
     /// launchd's StandardErrorPath for the daemon (crash messages).
@@ -62,7 +62,7 @@ public enum DPIDNSProvider: String, Codable, Sendable, CaseIterable, Identifiabl
         case .cloudflare: return "Cloudflare (1.1.1.1)"
         case .google: return "Google (8.8.8.8)"
         case .quad9: return "Quad9 (9.9.9.9)"
-        case .adguard: return "AdGuard (reklam engelli)"
+        case .adguard: return String(localized: "AdGuard (ad blocking)")
         case .yandex: return "Yandex (77.88.8.8)"
         }
     }
@@ -120,7 +120,7 @@ public struct DPIConfig: Codable, Equatable, Sendable {
     /// Sites the user listed by hand for the strong techniques (TLS record split, disorder, configured fake). Every other
     /// site gets the TCP split and the measured fake (`fakeEverySite`), which no server notices: many bank, government and
     /// operator sites and Microsoft's sign-in refuse a ClientHello split into TLS records (measured 2026-12: Ziraat,
-    /// İş Bankası, e-Devlet, Turkcell… reset it, login.live.com never answers). There is no built-in list and nothing is
+    /// Is Bankasi, e-Devlet, Turkcell… reset it, login.live.com never answers). There is no built-in list and nothing is
     /// added automatically (a guess from resets also caught ordinary servers, e.g. bilge.gov.tr).
     public var strongHosts: [String] = []
     /// Strong techniques for every site (the auto fallback then rescues the sites that refuse them, a little slower).
@@ -182,7 +182,7 @@ public struct DPIConfig: Codable, Equatable, Sendable {
     public func migrated() -> DPIConfig {
         var c = self
         if c.revision < 2 {
-            // Revision 1's "Standart" level only cut the ClientHello into TCP segments, which censors that reassemble
+            // Revision 1's "Standard" level only cut the ClientHello into TCP segments, which censors that reassemble
             // TCP streams see through (Discord and Roblox stayed blocked on Türk Telekom); it now splits the TLS record.
             if c.splitTLS && !c.tlsRecordSplit && !c.disorder && !c.fakeClientHello { c.tlsRecordSplit = true }
         }
@@ -243,24 +243,24 @@ public struct DPIConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// Ready-made strength levels; the individual switches stay available ("Özel" when they match none).
+/// Ready-made strength levels; the individual switches stay available ("Custom" when they match none).
 public enum DPIPreset: String, CaseIterable, Identifiable, Sendable {
     case standard, strong, strongest, custom
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .standard: return "Standart"
-        case .strong: return "Güçlü"
-        case .strongest: return "En güçlü"
-        case .custom: return "Özel"
+        case .standard: return String(localized: "Standard")
+        case .strong: return String(localized: "Strong")
+        case .strongest: return String(localized: "Strongest")
+        case .custom: return String(localized: "Custom")
         }
     }
     public var detail: String {
         switch self {
-        case .standard: return "Elle eklenen sitelerde ClientHello iki TLS kaydına ve TCP parçalarına bölünür; diğer siteler yalnızca parçalanır, böylece bozulmaz. HTTP isteği parçalanır."
-        case .strong: return "Elle eklenen sitelerde ek olarak ilk parça sırası bozularak gönderilir ve HTTP'de Host başlığı değiştirilir."
-        case .strongest: return "Elle eklenen sitelerde ek olarak sahte bir ClientHello (başka bir site adıyla) gönderilir: SNI aldatma. Deneyseldir."
-        case .custom: return "Yöntemleri aşağıdan tek tek seçtiniz."
+        case .standard: return String(localized: "For sites added by hand the ClientHello is split into two TLS records and TCP segments; other sites are only split, so they don't break. HTTP requests are split.")
+        case .strong: return String(localized: "For sites added by hand, the first segment is also sent out of order and the Host header is changed in HTTP.")
+        case .strongest: return String(localized: "For sites added by hand, a fake ClientHello (with another site name) is also sent: SNI decoy. Experimental.")
+        case .custom: return String(localized: "You chose the methods one by one below.")
         }
     }
 

@@ -79,7 +79,7 @@ public enum ReplayEditorWindows {
         }
     }
 
-    /// Closes the window of `url` (after "Kaydet": the clip is written in the background).
+    /// Closes the window of `url` (after "Save": the clip is written in the background).
     public static func close(_ url: URL) {
         windows[url.standardizedFileURL.path]?.close()
     }
@@ -118,15 +118,15 @@ public enum ReplayEditorWindows {
             m.setGain(1.5)
             m.clearSelection()
             try? await Task.sleep(for: .milliseconds(600))
-            shot("2-silindi-bosluk")
+            shot("2-deleted-gap")
             m.toggleAudioSplit()
             try? await Task.sleep(for: .milliseconds(600))
-            shot("3-sesler-ayri")
+            shot("3-sounds-split")
             if let g = m.openGaps.first { m.closeGap(index: g) }
             try? await Task.sleep(for: .milliseconds(600))
             shot("4-bosluk-kapandi")
             m.selectSegment(lane: ReplayEdit.video, at: d * 0.15, additive: false)
-            for (name, view) in [("5-efekt-paneli", AnyView(EffectsPanel(model: m))), ("6-ses-paneli", AnyView(VolumePanel(model: m))),
+            for (name, view) in [("5-effect-panel", AnyView(EffectsPanel(model: m))), ("6-sound-panel", AnyView(VolumePanel(model: m))),
                                 ("7-sag-tik", AnyView(PartMenu(model: m, lane: ReplayEdit.video, gap: nil, open: { _ in }, close: {}))),
                                 ("8-sag-tik-bosluk", AnyView(PartMenu(model: m, lane: ReplayEdit.video, gap: m.edit.lanes[ReplayEdit.video].firstIndex(where: \.removed), open: { _ in }, close: {})))] {
                 let host = NSHostingView(rootView: view.background(EdTheme.panel).preferredColorScheme(.dark))
@@ -139,7 +139,7 @@ public enum ReplayEditorWindows {
                     print("✓ \(name).png")
                 }
             }
-            print("sonuç \(String(format: "%.1f", m.resultDuration)) / kaynak \(String(format: "%.1f", d)), zaman çizelgesi \(String(format: "%.1f", m.edit.timeline.length))")
+            print("result \(String(format: "%.1f", m.resultDuration)) / source \(String(format: "%.1f", d)), timeline \(String(format: "%.1f", m.edit.timeline.length))")
             exit(0)
         }
     }
@@ -219,8 +219,8 @@ enum EdTheme {
         }
     }
 
-    static func percent(_ g: Double) -> String { g <= 0.001 ? "Sessiz" : "%" + String(Int((g * 100).rounded())) }
-    static func seconds(_ s: Double) -> String { s < 0.05 ? "Yok" : String(format: "%.1f sn", s) }
+    static func percent(_ g: Double) -> String { g <= 0.001 ? String(localized: "Muted") : "%" + String(Int((g * 100).rounded())) }
+    static func seconds(_ s: Double) -> String { s < 0.05 ? String(localized: "None") : String(format: "%.1f sn", s) }
 }
 
 /// Round icon button of the transport and the top bar.
@@ -294,7 +294,7 @@ struct EdCard<Content: View>: View {
 
 public struct ReplayEditorView: View {
     var model: ReplayEditorModel
-    /// The save settings sheet: nil hidden; `.remembered` changes what "Kaydet" uses, `.once` saves this clip once
+    /// The save settings sheet: nil hidden; `.remembered` changes what "Save" uses, `.once` saves this clip once
     /// with other settings (not remembered).
     @ViewState private var sheet: SaveSheetMode?
 
@@ -313,9 +313,9 @@ public struct ReplayEditorView: View {
                 // The window is there at once; the clip opens inside it.
                 VStack(spacing: 14) {
                     ProgressView().controlSize(.large)
-                    Text(model.preparing ? "Kayıt hazırlanıyor…" : "Kayıt açılıyor…").font(.system(size: 15, weight: .semibold))
+                    Text(model.preparing ? String(localized: "Preparing the clip…") : String(localized: "Opening the clip…")).font(.system(size: 15, weight: .semibold))
                     if model.preparing {
-                        Text("Kayıt arka planda yazılıyor; hazır olunca burada açılacak.").foregroundStyle(.secondary)
+                        Text("The clip is being written in the background; it opens here when ready.").foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -376,18 +376,18 @@ struct TopBar: View {
                 Text(model.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if model.loaded {
                     Text(model.isEdited
-                         ? "Kaynak \(ReplayFormat.clock(model.duration)) → sonuç \(ReplayFormat.clock(model.resultDuration))"
-                         : "\(ReplayFormat.clock(model.duration)) · henüz değişiklik yok")
+                         ? String(localized: "Source \(ReplayFormat.clock(model.duration)) → result \(ReplayFormat.clock(model.resultDuration))")
+                         : String(localized: "\(ReplayFormat.clock(model.duration)) · no changes yet"))
                         .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 20)
-            EdIconButton(symbol: "arrow.uturn.backward", size: 30, help: "Geri al (⌘Z)") { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
-            EdIconButton(symbol: "arrow.uturn.forward", size: 30, help: "Yinele (⇧⌘Z)") { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
+            EdIconButton(symbol: "arrow.uturn.backward", size: 30, help: String(localized: "Undo (⌘Z)")) { model.undo() }.disabled(!model.canUndo).opacity(model.canUndo ? 1 : 0.4)
+            EdIconButton(symbol: "arrow.uturn.forward", size: 30, help: String(localized: "Redo (⇧⌘Z)")) { model.redo() }.disabled(!model.canRedo).opacity(model.canRedo ? 1 : 0.4)
             if model.isEdited {
-                EdToolButton(title: "Sıfırla", symbol: "arrow.counterclockwise", help: "Tüm düzenlemeleri kaldır") { model.resetAll() }
+                EdToolButton(title: String(localized: "Reset"), symbol: "arrow.counterclockwise", help: String(localized: "Remove all edits")) { model.resetAll() }
             }
-            EdIconButton(symbol: "gearshape", size: 30, help: "Kaydetme ayarları (hatırlanır)") { sheet = .remembered }
+            EdIconButton(symbol: "gearshape", size: 30, help: String(localized: "Save settings (remembered)")) { sheet = .remembered }
                 .disabled(!model.loaded).opacity(model.loaded ? 1 : 0.4)
             SaveButton(model: model, sheet: $sheet)
             ExitButton()
@@ -409,7 +409,7 @@ struct ExitButton: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
-                Text("Çık").font(.system(size: 12, weight: .semibold))
+                Text("Quit").font(.system(size: 12, weight: .semibold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12).frame(height: 30)
@@ -418,7 +418,7 @@ struct ExitButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("Düzenleyiciyi kapat")
+        .help("Close the editor")
     }
 }
 
@@ -459,14 +459,14 @@ struct CutBadge: View {
     var body: some View {
         if model.edit.isBlank(at: model.currentTime) {
             if !model.isPlaying {
-                Label("Boşluk: kayıtta siyah ve sessiz görünür", systemImage: "rectangle.dashed")
+                Label("Gap: shows as black and silent in the clip", systemImage: "rectangle.dashed")
                     .font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().fill(Color.white.opacity(0.18)))
                     .padding(12)
             }
         } else if model.edit.isRemoved(at: model.currentTime) {
-            Label("Bu bölüm videodan çıkarıldı", systemImage: "scissors")
+            Label("This part was removed from the video", systemImage: "scissors")
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(EdTheme.danger.opacity(0.9)))
@@ -489,8 +489,8 @@ struct TransportBar: View {
             .frame(width: 190, alignment: .leading)
             Spacer()
             HStack(spacing: 16) {
-                EdIconButton(symbol: "backward.end.fill", help: "Başa git") { model.seek(model.edit.trimStart) }
-                EdIconButton(symbol: "gobackward.5", help: "5 saniye geri (⇧←: 1 sn, ←: 1 kare)") { model.skip(-5) }
+                EdIconButton(symbol: "backward.end.fill", help: String(localized: "Go to start")) { model.seek(model.edit.trimStart) }
+                EdIconButton(symbol: "gobackward.5", help: String(localized: "Back 5 seconds (⇧←: 1 s, ←: 1 frame)")) { model.skip(-5) }
                 Button { model.togglePlay() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 22, weight: .bold))
@@ -504,13 +504,13 @@ struct TransportBar: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { playHover = $0 }
-                .help("Oynat / duraklat (Boşluk)")
-                EdIconButton(symbol: "goforward.5", help: "5 saniye ileri (⇧→: 1 sn, →: 1 kare)") { model.skip(5) }
-                EdIconButton(symbol: "forward.end.fill", help: "Sona git") { model.seek(model.edit.trimEnd) }
+                .help("Play / pause (Space)")
+                EdIconButton(symbol: "goforward.5", help: String(localized: "Forward 5 seconds (⇧→: 1 s, →: 1 frame)")) { model.skip(5) }
+                EdIconButton(symbol: "forward.end.fill", help: String(localized: "Go to end")) { model.seek(model.edit.trimEnd) }
             }
             Spacer()
             HStack(spacing: 8) {
-                EdIconButton(symbol: "camera", help: "Bu kareyi PNG olarak kaydet") {
+                EdIconButton(symbol: "camera", help: String(localized: "Save this frame as PNG")) {
                     Task {
                         if let u = await model.saveFrame() { NSWorkspace.shared.activateFileViewerSelecting([u]) }
                     }
@@ -549,7 +549,7 @@ struct PanelTitle: View {
     }
 }
 
-/// Picture effect of the selected parts: four choices, a fade at each end, and "Kaldır".
+/// Picture effect of the selected parts: four choices, a fade at each end, and "Remove".
 struct EffectsPanel: View {
     var model: ReplayEditorModel
     var body: some View {
@@ -558,7 +558,7 @@ struct EffectsPanel: View {
         let fadeIn = segs.first?.fadeIn ?? 0, fadeOut = segs.first?.fadeOut ?? 0
         let maxFade = min(5, segs.map(\.length).min() ?? 5)
         VStack(alignment: .leading, spacing: 12) {
-            PanelTitle(title: "Efekt", symbol: "wand.and.stars", tint: EdTheme.lane(ReplayEdit.video))
+            PanelTitle(title: String(localized: "Effect"), symbol: "wand.and.stars", tint: EdTheme.lane(ReplayEdit.video))
             HStack(spacing: 8) {
                 ForEach(ReplayLook.allCases) { l in
                     Button { model.setLook(l) } label: {
@@ -574,10 +574,10 @@ struct EffectsPanel: View {
                     .buttonStyle(.plain)
                 }
             }
-            FadeSlider(title: "Siyahtan aç", value: fadeIn, maxValue: maxFade) { model.setFade(audio: false, fadeIn: $0, record: false) } began: { model.checkpoint() }
-            FadeSlider(title: "Siyaha kapat", value: fadeOut, maxValue: maxFade) { model.setFade(audio: false, fadeOut: $0, record: false) } began: { model.checkpoint() }
+            FadeSlider(title: String(localized: "Fade in from black"), value: fadeIn, maxValue: maxFade) { model.setFade(audio: false, fadeIn: $0, record: false) } began: { model.checkpoint() }
+            FadeSlider(title: String(localized: "Fade out to black"), value: fadeOut, maxValue: maxFade) { model.setFade(audio: false, fadeOut: $0, record: false) } began: { model.checkpoint() }
             if look != .none || fadeIn > 0 || fadeOut > 0 {
-                EdToolButton(title: "Efekti kaldır", symbol: "xmark.circle", tint: EdTheme.danger) {
+                EdToolButton(title: String(localized: "Remove effect"), symbol: "xmark.circle", tint: EdTheme.danger) {
                     model.setLook(.none)
                     model.setFade(audio: false, fadeIn: 0, fadeOut: 0)
                 }
@@ -598,7 +598,7 @@ struct VolumePanel: View {
         let maxFade = min(5, segs.map(\.length).min() ?? 5)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                PanelTitle(title: "Ses seviyesi", symbol: "speaker.wave.2.fill", tint: EdTheme.lane(ReplayEdit.system))
+                PanelTitle(title: String(localized: "Volume"), symbol: "speaker.wave.2.fill", tint: EdTheme.lane(ReplayEdit.system))
                 Text(EdTheme.percent(gain)).font(.system(size: 20, weight: .bold).monospacedDigit())
                     .foregroundStyle(gain == 0 ? EdTheme.danger : gain > 1 ? .orange : .primary)
                     .fixedSize()
@@ -610,7 +610,7 @@ struct VolumePanel: View {
             HStack(spacing: 6) {
                 ForEach([0.0, 0.5, 1, 1.5, 2], id: \.self) { v in
                     Button { model.setGain(v) } label: {
-                        Text(v == 0 ? "Sessiz" : EdTheme.percent(v))
+                        Text(v == 0 ? String(localized: "Muted") : EdTheme.percent(v))
                             .font(.system(size: 11, weight: .semibold))
                             .frame(maxWidth: .infinity).frame(height: 26)
                             .background(RoundedRectangle(cornerRadius: 7).fill(abs(gain - v) < 0.001 ? EdTheme.accent : Color.white.opacity(0.07)))
@@ -619,8 +619,8 @@ struct VolumePanel: View {
                     .buttonStyle(.plain)
                 }
             }
-            FadeSlider(title: "Yavaşça aç", value: fadeIn, maxValue: maxFade) { model.setFade(audio: true, fadeIn: $0, record: false) } began: { model.checkpoint() }
-            FadeSlider(title: "Yavaşça kapat", value: fadeOut, maxValue: maxFade) { model.setFade(audio: true, fadeOut: $0, record: false) } began: { model.checkpoint() }
+            FadeSlider(title: String(localized: "Fade in"), value: fadeIn, maxValue: maxFade) { model.setFade(audio: true, fadeIn: $0, record: false) } began: { model.checkpoint() }
+            FadeSlider(title: String(localized: "Fade out"), value: fadeOut, maxValue: maxFade) { model.setFade(audio: true, fadeOut: $0, record: false) } began: { model.checkpoint() }
         }
         .padding(16)
         .frame(width: 330)
@@ -649,17 +649,17 @@ struct FadeSlider: View {
 struct HelpButton: View {
     @ViewState private var open = false
     var body: some View {
-        EdIconButton(symbol: "questionmark", size: 28, help: "Kısayollar") { open.toggle() }
+        EdIconButton(symbol: "questionmark", size: 28, help: String(localized: "Shortcuts")) { open.toggle() }
             .popover(isPresented: $open, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 8) {
-                    tip("Sağ tık", "parçanın efekti ve ses seviyesi")
-                    tip("Tık / sürükle", "parça ya da alan seç (Shift: ekle)")
-                    tip("Üst cetvel", "oynatma çizgisini taşı")
-                    tip("S · ⌫ · M", "böl · sil · sessize al")
-                    tip("Boşluk", "oynat / duraklat")
-                    tip("Shift + kaydır", "ileri / geri")
-                    tip("Ctrl + kaydır", "yakınlaştır / uzaklaştır")
-                    tip("⌘Z · ⌘S", "geri al · dışa aktar")
+                    tip(String(localized: "Right click"), String(localized: "the part's effect and volume"))
+                    tip(String(localized: "Click / drag"), String(localized: "select a part or a range (Shift: add)"))
+                    tip(String(localized: "Top ruler"), String(localized: "move the playhead"))
+                    tip("S · ⌫ · M", String(localized: "cut · delete · mute"))
+                    tip(String(localized: "Space"), String(localized: "play / pause"))
+                    tip(String(localized: "Shift + scroll"), String(localized: "forward / back"))
+                    tip(String(localized: "Ctrl + scroll"), String(localized: "zoom in / out"))
+                    tip("⌘Z · ⌘S", String(localized: "undo · export"))
                 }
                 .padding(16)
             }
@@ -719,23 +719,23 @@ struct PartMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let gap {
-                row("Videoya geri ekle", "Silinen bölüm geri gelir", "arrow.uturn.backward", EdTheme.accent) {
+                row(String(localized: "Add back to the video"), String(localized: "The deleted part comes back"), "arrow.uturn.backward", EdTheme.accent) {
                     close(); model.setRemoved(false)
                 }
                 if model.openGaps.contains(gap) {
-                    row("Boşluğu kapat", "Sağdaki parçalar sola kayar", "arrow.left.to.line", EdTheme.lane(ReplayEdit.system)) {
+                    row(String(localized: "Close the gap"), String(localized: "The parts on the right slide left"), "arrow.left.to.line", EdTheme.lane(ReplayEdit.system)) {
                         close(); model.closeGap(index: gap)
                     }
                 }
             } else {
                 if lane == ReplayEdit.video {
-                    row("Efektler", "Bulanıklaştır, karart, pikselle…", "wand.and.stars", EdTheme.lane(ReplayEdit.video)) { open(.effects) }
+                    row(String(localized: "Effects"), String(localized: "Blur, darken, pixelate…"), "wand.and.stars", EdTheme.lane(ReplayEdit.video)) { open(.effects) }
                 }
                 if model.hasAudioSelection {
-                    row("Ses seviyesi", "Kıs, yükselt ya da sessize al", "speaker.wave.2.fill", EdTheme.lane(ReplayEdit.system)) { open(.volume) }
+                    row(String(localized: "Volume"), String(localized: "Lower, raise or mute"), "speaker.wave.2.fill", EdTheme.lane(ReplayEdit.system)) { open(.volume) }
                 }
                 Divider().overlay(EdTheme.line).padding(.vertical, 4).padding(.horizontal, 8)
-                row("Sil", lane == ReplayEdit.video ? "Yerinde boşluk kalır" : "Bu bölüm sessize alınır", "trash.fill", EdTheme.danger, danger: true) {
+                row(String(localized: "Delete"), lane == ReplayEdit.video ? String(localized: "A gap stays in its place") : String(localized: "This part is muted"), "trash.fill", EdTheme.danger, danger: true) {
                     close(); model.deleteSelection()
                 }
             }
@@ -950,23 +950,23 @@ struct TimelinePanel: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            EdToolButton(title: "Kes", symbol: "scissors", help: "Oynatma çizgisinden ikiye kes (S)") { model.splitAtPlayhead() }
-            EdToolButton(title: "Sil", symbol: "trash", tint: EdTheme.danger, help: "Seçili parçayı sil (⌫)") { model.deleteSelection() }
+            EdToolButton(title: String(localized: "Cut"), symbol: "scissors", help: String(localized: "Cut in two at the playhead (S)")) { model.splitAtPlayhead() }
+            EdToolButton(title: String(localized: "Delete"), symbol: "trash", tint: EdTheme.danger, help: String(localized: "Delete the selected part (⌫)")) { model.deleteSelection() }
                 .disabled(model.selection.isEmpty)
             if model.hasAudio {
-                EdToolButton(title: model.audioSplit ? "Sesleri birleştir" : "Sesleri ayır",
+                EdToolButton(title: model.audioSplit ? String(localized: "Join sounds") : String(localized: "Split sounds"),
                              symbol: model.audioSplit ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
                              tint: model.audioSplit ? EdTheme.accent : .white,
-                             help: model.audioSplit ? "Sistem sesi ve mikrofonu yeniden videonun içinde göster"
-                                                    : "Sistem sesini ve mikrofonu ayrı satırlarda düzenle") { model.toggleAudioSplit() }
+                             help: model.audioSplit ? String(localized: "Show system sound and the microphone inside the video again")
+                                                    : String(localized: "Edit system sound and the microphone on separate rows")) { model.toggleAudioSplit() }
             }
-            Text("Sağ tık: efekt ve ses").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.leading, 6)
+            Text("Right click: effect and sound").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.leading, 6)
             Spacer(minLength: 8)
-            Text("Sonuç \(ReplayFormat.clock(model.resultDuration))").font(.system(size: 12, weight: .semibold).monospacedDigit())
+            Text("Result \(ReplayFormat.clock(model.resultDuration))").font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.secondary).padding(.trailing, 6)
-            EdIconButton(symbol: "minus.magnifyingglass", size: 28, help: "Uzaklaştır (Ctrl+kaydır)") { zoom = max(1, zoom / 1.5) }
-            EdIconButton(symbol: "plus.magnifyingglass", size: 28, help: "Yakınlaştır (Ctrl+kaydır)") { zoom = min(maxZoom, zoom * 1.5) }
-            EdIconButton(symbol: "arrow.left.and.right", size: 28, help: "Tüm videoyu göster") { zoom = 1 }
+            EdIconButton(symbol: "minus.magnifyingglass", size: 28, help: String(localized: "Zoom out (Ctrl+scroll)")) { zoom = max(1, zoom / 1.5) }
+            EdIconButton(symbol: "plus.magnifyingglass", size: 28, help: String(localized: "Zoom in (Ctrl+scroll)")) { zoom = min(maxZoom, zoom * 1.5) }
+            EdIconButton(symbol: "arrow.left.and.right", size: 28, help: String(localized: "Show the whole video")) { zoom = 1 }
             HelpButton()
         }
         .padding(.horizontal, 14).frame(height: 48)
@@ -1004,7 +1004,7 @@ struct LaneHeader: View {
                 Text(lane == ReplayEdit.video && !model.audioSplit && model.hasAudio ? "Video" : ReplayEditorModel.laneName(lane))
                     .font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 if lane == ReplayEdit.video && !model.audioSplit && model.hasAudio {
-                    Text("görüntü + ses").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("picture + sound").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -1017,7 +1017,7 @@ struct LaneHeader: View {
                         .background(RoundedRectangle(cornerRadius: 6).fill(muted ? EdTheme.danger.opacity(0.2) : Color.white.opacity(0.06)))
                 }
                 .buttonStyle(.plain)
-                .help(muted ? "Katmanın sesini aç" : "Katmanı tamamen sessize al")
+                .help(muted ? String(localized: "Unmute the layer") : String(localized: "Mute the whole layer"))
             }
         }
         .padding(.horizontal, 10)
@@ -1032,7 +1032,7 @@ struct LaneHeader: View {
                 model.selectAll(lane: lane)
             }
         }
-        .help("Tıklayın: bu katmanın tamamını seç")
+        .help("Click: select this whole layer")
     }
 }
 
@@ -1143,17 +1143,17 @@ struct TimelineTracks: View {
                 if wide > 34 && !(lane == ReplayEdit.video && s.removed) && !(lane != ReplayEdit.video && edit.isRemoved(at: (s.start + s.end) / 2)) {
                     HStack(spacing: 4) {
                         if lane == ReplayEdit.video && (s.look != .none || s.fadeIn > 0.01 || s.fadeOut > 0.01) {
-                            let label = s.look != .none ? s.look.title : "Geçiş"
+                            let label = s.look != .none ? s.look.title : String(localized: "Fade")
                             PartChip(text: wide > 120 ? label : nil, symbol: s.look != .none ? s.look.symbol : "circle.lefthalf.filled",
-                                     help: "Efekt: \(label) — değiştirmek ya da kaldırmak için tıklayın") {
+                                     help: String(localized: "Effect: \(label) — click to change or remove it")) {
                                 open(.effects, lane: lane, at: s, x: x0 + 10, y: y0 + 20)
                             }
                         }
                         if let g = soundLevel(edit: edit, lane: lane, seg: s, combined: combined) {
-                            PartChip(text: wide > 90 ? (g <= 0.001 ? "Sessiz" : EdTheme.percent(g)) : nil,
+                            PartChip(text: wide > 90 ? (g <= 0.001 ? String(localized: "Muted") : EdTheme.percent(g)) : nil,
                                      symbol: g <= 0.001 ? "speaker.slash.fill" : g > 1 ? "speaker.wave.3.fill" : "speaker.wave.1.fill",
                                      tint: g <= 0.001 ? EdTheme.danger : g > 1 ? .orange : .white,
-                                     help: "Ses seviyesi — değiştirmek için tıklayın") {
+                                     help: String(localized: "Volume — click to change it")) {
                                 open(.volume, lane: lane, at: s, x: x0 + 10, y: y0 + 20)
                             }
                         }
@@ -1470,7 +1470,7 @@ struct GapButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("Boşluğu kapat: sağdaki parçalar sola kayıp öncekine yapışır (solda bir şey yoksa başa gelir)")
+        .help("Close the gap: the parts on the right slide left and stick to the previous one (to the start if there's nothing on the left)")
     }
 }
 
@@ -1504,7 +1504,7 @@ func saveAndClose(_ model: ReplayEditorModel, _ settings: ReplayEditorModel.Expo
     ReplayEditorWindows.close(model.url)
 }
 
-/// "Kaydet" with the remembered settings, and a small arrow beside it: save this clip once with other settings.
+/// "Save" with the remembered settings, and a small arrow beside it: save this clip once with other settings.
 struct SaveButton: View {
     var model: ReplayEditorModel
     @Binding var sheet: SaveSheetMode?
@@ -1517,7 +1517,7 @@ struct SaveButton: View {
             Button { saveAndClose(model, model.exportSettings) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.and.arrow.down").font(.system(size: 12, weight: .semibold))
-                    Text("Kaydet").font(.system(size: 12, weight: .semibold))
+                    Text("Save").font(.system(size: 12, weight: .semibold))
                 }
                 .padding(.leading, 12).padding(.trailing, 10).frame(height: 30)
                 .background(Color.white.opacity(hoverMain && enabled ? 0.12 : 0))
@@ -1525,7 +1525,7 @@ struct SaveButton: View {
             }
             .buttonStyle(.plain)
             .onHover { hoverMain = $0 }
-            .help("Ayarlardaki seçeneklerle kaydet ve kapat (⌘S)")
+            .help("Save with the options in settings and close (⌘S)")
             Rectangle().fill(Color.white.opacity(0.28)).frame(width: 1, height: 18)
             Button { showMenu = true } label: {
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
@@ -1535,16 +1535,16 @@ struct SaveButton: View {
             }
             .buttonStyle(.plain)
             .onHover { hoverArrow = $0 }
-            .help("Bu kayda özel ayarlarla kaydet")
+            .help("Save with settings just for this clip")
             .popover(isPresented: $showMenu, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    SaveMenuRow(symbol: "slider.horizontal.3", tint: EdTheme.accent, title: "Bu kayda özel ayarlarla kaydet…",
-                            detail: "Ayarlar sorulur; yalnızca bu kayıt için geçerli, hatırlanmaz") {
+                    SaveMenuRow(symbol: "slider.horizontal.3", tint: EdTheme.accent, title: String(localized: "Save with settings just for this clip…"),
+                            detail: String(localized: "Settings are asked; they apply only to this clip and aren't remembered")) {
                         showMenu = false
                         sheet = .once
                     }
-                    SaveMenuRow(symbol: "gearshape", tint: .white.opacity(0.8), title: "Kaydetme ayarları…",
-                            detail: "Kaydet düğmesinin her seferinde kullandığı ayarlar") {
+                    SaveMenuRow(symbol: "gearshape", tint: .white.opacity(0.8), title: String(localized: "Save settings…"),
+                            detail: String(localized: "The settings the Save button uses every time")) {
                         showMenu = false
                         sheet = .remembered
                     }
@@ -1587,7 +1587,7 @@ private struct SaveMenuRow: View {
     }
 }
 
-/// The save settings: remembered (gear button; every "Kaydet" uses them) or for this one save only.
+/// The save settings: remembered (gear button; every "Save" uses them) or for this one save only.
 struct SaveSettingsSheet: View {
     var model: ReplayEditorModel
     var mode: SaveSheetMode
@@ -1598,76 +1598,76 @@ struct SaveSettingsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(mode == .remembered ? "Kaydetme ayarları" : "Bu kaydı şu ayarlarla kaydet").font(.title2.weight(.semibold))
+                Text(mode == .remembered ? String(localized: "Save settings") : String(localized: "Save this clip with these settings")).font(.title2.weight(.semibold))
                 Text(mode == .remembered
-                     ? "Kaydet düğmesi her seferinde bu ayarlarla kaydeder. Değişiklikler hatırlanır."
-                     : "Bu ayarlar yalnızca bu kayıt için kullanılır; hatırlanmaz. Sonraki kayıtlar yine ayarlardakiyle kaydedilir.")
+                     ? String(localized: "The Save button saves with these settings every time. Changes are remembered.")
+                     : String(localized: "These settings are used only for this clip; they aren't remembered. Later clips are saved with the ones in settings again."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Form {
-                Picker("Kaydetme şekli", selection: $draft.replaceOriginal) {
-                    Text("Kopya olarak kaydet").tag(false)
-                    Text("Orijinal kaydın yerine kaydet").tag(true)
+                Picker("How to save", selection: $draft.replaceOriginal) {
+                    Text("Save as a copy").tag(false)
+                    Text("Replace the original clip").tag(true)
                 }
                 .pickerStyle(.radioGroup)
-                Picker("Dosya biçimi", selection: $draft.container) {
-                    Text("MP4 (her yerde açılır)").tag(ReplayContainer.mp4)
+                Picker("File format", selection: $draft.container) {
+                    Text("MP4 (opens everywhere)").tag(ReplayContainer.mp4)
                     Text("MOV (QuickTime)").tag(ReplayContainer.mov)
                 }
                 Picker("Codec", selection: $draft.codec) {
                     ForEach(ReplayCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("Kalite", selection: $draft.quality) {
+                Picker("Quality", selection: $draft.quality) {
                     ForEach(ReplayEditorModel.ExportSettings.Quality.allCases) { Text($0.title).tag($0) }
                 }
-                Picker("Çözünürlük", selection: $draft.resolution) {
-                    Text(mode == .remembered ? "Kaynakla aynı" : "Kaynakla aynı (\(String(Int(model.videoSize.width)))×\(String(Int(model.videoSize.height))))").tag(ReplayResolution.native)
+                Picker("Resolution", selection: $draft.resolution) {
+                    Text(mode == .remembered ? String(localized: "Same as source") : String(localized: "Same as source (\(String(Int(model.videoSize.width)))×\(String(Int(model.videoSize.height))))")).tag(ReplayResolution.native)
                     ForEach([ReplayResolution.p1440, .p1080, .p720, .p480], id: \.self) { r in
                         // Remembered settings serve every clip: all sizes are offered (a bigger one keeps the source size).
                         if mode == .remembered || r == draft.resolution || (r.maxHeight.map { Double($0) < model.videoSize.height } ?? false) { Text(r.title).tag(r) }
                     }
                 }
-                Picker("Kare hızı", selection: $draft.maxFPS) {
-                    Text(mode == .remembered ? "Kaynakla aynı" : "Kaynakla aynı (\(String(Int(model.sourceFPS.rounded()))) FPS)").tag(Int?.none)
+                Picker("Frame rate", selection: $draft.maxFPS) {
+                    Text(mode == .remembered ? String(localized: "Same as source") : String(localized: "Same as source (\(String(Int(model.sourceFPS.rounded()))) FPS)")).tag(Int?.none)
                     ForEach([60, 30, 24], id: \.self) { f in
                         if mode == .remembered || f == draft.maxFPS || Double(f) < model.sourceFPS - 1 { Text("\(String(f)) FPS").tag(Int?.some(f)) }
                     }
                 }
-                Toggle("Sistem sesi ve mikrofonu ayrı izler olarak da sakla (sonradan yeniden düzenlemek için)", isOn: $draft.keepLanes)
+                Toggle("Also keep system sound and the microphone as separate tracks (to edit again later)", isOn: $draft.keepLanes)
                 if VoiceIsolation.isAvailable && (mode == .remembered || model.hasMic) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Toggle("Mikrofonu yapay zekâ ile temizle (Apple ses ayrıştırma)", isOn: $draft.cleanMic)
-                        Text("Konuşmanızı ayırır; klavye, fan, oda sesini siler. Yalnızca kaydederken çalışır (1 dakikalık klip için birkaç saniye).")
+                        Toggle("Clean the microphone with AI (Apple voice isolation)", isOn: $draft.cleanMic)
+                        Text("Separates your voice; removes keyboard, fan and room sound. Runs only while saving (a few seconds for a 1-minute clip).")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
             .formStyle(.grouped)
             if mode == .once {
-                Text("Süre \(ReplayFormat.clock(model.resultDuration)) · tahmini boyut ~\(ByteCountFormatter.string(fromByteCount: Int64(model.estimatedBytes(draft)), countStyle: .file))")
+                Text("Length \(ReplayFormat.clock(model.resultDuration)) · estimated size ~\(ByteCountFormatter.string(fromByteCount: Int64(model.estimatedBytes(draft)), countStyle: .file))")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if draft.replaceOriginal {
                 Label(mode == .remembered
-                      ? "Kaydet her seferinde orijinal kaydı düzenlenmiş haliyle değiştirir; bu geri alınamaz."
-                      : "Orijinal kayıt düzenlenmiş haliyle değiştirilir; bu geri alınamaz.", systemImage: "exclamationmark.triangle.fill")
+                      ? String(localized: "Save replaces the original clip with the edited version every time; this can't be undone.")
+                      : String(localized: "The original clip is replaced with the edited version; this can't be undone."), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
             HStack {
                 if mode == .remembered {
-                    Button("Varsayılanlara dön") { draft = ReplayEditorModel.ExportSettings() }
+                    Button("Back to defaults") { draft = ReplayEditorModel.ExportSettings() }
                 }
                 Spacer()
-                Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 if mode == .remembered {
-                    Button("Tamam") {
+                    Button("OK") {
                         model.exportSettings = draft
                         dismiss()
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Kaydet") {
+                    Button("Save") {
                         let s = draft
                         dismiss()
                         // After the sheet is gone, so the window (not the sheet) is closed.

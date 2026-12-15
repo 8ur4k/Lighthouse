@@ -3,7 +3,7 @@ import Charts
 import AppKit
 import UniformTypeIdentifiers
 
-/// Kurulum Dedektifi: the live recording, the start buttons and the saved reports.
+/// Install Detective: the live recording, the start buttons and the saved reports.
 struct InstallsView: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var selected: UUID?
@@ -16,9 +16,9 @@ struct InstallsView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        ScreenHeader(title: "Kurulum Dedektifi", subtitle: "Bir kurulumun Mac'inize eklediği, değiştirdiği ve sildiği her şey.",
+                        ScreenHeader(title: String(localized: "Install Detective"), subtitle: String(localized: "Everything an installation added to, changed on and deleted from your Mac."),
                                      symbol: AppSection.installs.symbol, tint: AppSection.installs.tint) {
-                            Toggle("Kurulumları otomatik algıla", isOn: Binding(get: { d.autoDetect }, set: { d.autoDetect = $0 }))
+                            Toggle("Detect installations automatically", isOn: Binding(get: { d.autoDetect }, set: { d.autoDetect = $0 }))
                                 .toggleStyle(.switch).controlSize(.small)
                         }
                         if let live = d.live {
@@ -52,46 +52,46 @@ private struct StartCard: View {
                         Image(systemName: "magnifyingglass").font(.system(size: 26, weight: .semibold)).foregroundStyle(.brown)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Bir kurulumu kayda alın").font(.title3.weight(.semibold))
+                        Text("Record an installation").font(.title3.weight(.semibold))
                         Text(d.autoDetect
-                             ? "Otomatik algılama açık: bir disk görüntüsü (.dmg) açtığınızda, bir kurulum paketi (.pkg) çalıştığında ya da Uygulamalar klasörüne yeni bir uygulama geldiğinde kayıt kendiliğinden başlar, kurulum bitince rapor hazırlanır. Yeni uygulamayı ilk açtığınızda yaptıkları da aynı rapora eklenir."
-                             : "Otomatik algılama kapalı. Kurmadan önce aşağıdan kaydı başlatın ya da kuracağınız dosyayı seçin.")
+                             ? String(localized: "Automatic detection is on: when you open a disk image (.dmg), an installer package (.pkg) runs or a new app arrives in the Applications folder, recording starts on its own and a report is made when the installation ends. What the new app does on its first launch is added to the same report.")
+                             : String(localized: "Automatic detection is off. Start recording below before installing, or choose the file you'll install."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Text("Beklerken işlemci kullanmaz: yalnızca macOS'un \"disk takıldı / uygulama açıldı\" bildirimleri dinlenir. Ayrıntılı dosya kaydı sadece bir kurulum sürerken çalışır.")
+                        Text("It uses no CPU while waiting: it only listens to macOS's \"disk mounted / app launched\" notices. Detailed file recording runs only while an installation is going on.")
                             .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 HStack(spacing: 10) {
                     Button {
-                        d.startRecording(trigger: .manual, title: "Elle başlatılan kayıt", detail: nil, auto: false)
+                        d.startRecording(trigger: .manual, title: String(localized: "Recording started by hand"), detail: nil, auto: false)
                     } label: {
-                        Label("Kaydı Başlat", systemImage: "record.circle.fill")
+                        Label("Start Recording", systemImage: "record.circle.fill")
                     }
                     .buttonStyle(.borderedProminent).tint(.red)
                     Button {
                         let p = NSOpenPanel()
-                        p.message = "Kuracağınız dosyayı seçin (disk görüntüsü, paket, uygulama ya da arşiv). Watchtower onu açar ve yaptıklarını kaydeder."
-                        p.prompt = "İzleyerek Aç"
+                        p.message = String(localized: "Choose the file you'll install (disk image, package, app or archive). Watchtower opens it and records what it does.")
+                        p.prompt = String(localized: "Open While Watching")
                         p.allowsMultipleSelection = false
                         p.canChooseDirectories = false
                         p.treatsFilePackagesAsDirectories = false
                         p.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                         if p.runModal() == .OK, let u = p.url { d.openAndRecord(u) }
                     } label: {
-                        Label("Dosya Seç ve İzleyerek Aç…", systemImage: "doc.viewfinder")
+                        Label("Choose a File and Open While Watching…", systemImage: "doc.viewfinder")
                     }
                     Spacer()
                     let failed: Bool = { if case .failed = app.helper.status { return true }; return false }()
                     if app.helper.status == .outdated || app.helper.status == .installing || (failed && app.helper.isInstalled) {
-                        Label(failed ? "Yardımcı servis yanıt vermiyor; yeniden kurmak düzeltir." : "Canlı dosya kaydı için yardımcı servisin güncellenmesi gerekiyor.",
+                        Label(failed ? String(localized: "The helper service is not responding; reinstalling fixes it.") : String(localized: "The helper service needs an update for live file recording."),
                               systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.orange).lineLimit(2)
-                        Button(app.helper.status == .installing ? "Kuruluyor…" : (failed ? "Yardımcıyı Yeniden Kur" : "Yardımcıyı Güncelle")) {
+                        Button(app.helper.status == .installing ? String(localized: "Installing…") : (failed ? String(localized: "Reinstall Helper") : String(localized: "Update Helper"))) {
                             Task { _ = await app.helper.install() }
                         }
                         .disabled(app.helper.status == .installing)
                     } else if !app.helper.isConnected {
-                        Label("Yardımcı servis kurulu değil: canlı dosya kaydı olmadan, yalnızca önce/sonra karşılaştırması yapılır.", systemImage: "exclamationmark.triangle")
+                        Label("The helper service is not installed: without live file recording, only a before/after comparison is made.", systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.orange).lineLimit(2)
                     }
                 }
@@ -124,7 +124,7 @@ private struct LiveRecordingView: View {
                         .onAppear { pulse = true }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            Text(d.finalizing ? "Rapor hazırlanıyor…" : "Kaydediliyor").font(.headline).foregroundStyle(.red)
+                            Text(d.finalizing ? String(localized: "Preparing the report…") : String(localized: "Recording")).font(.headline).foregroundStyle(.red)
                             Text(r.title).font(.headline)
                         }
                         HStack(spacing: 8) {
@@ -139,31 +139,31 @@ private struct LiveRecordingView: View {
                     if d.finalizing {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("Vazgeç") { d.discard() }
-                        Button { d.finish(reason: "Kaydı siz bitirdiniz; rapor hazır.") } label: {
-                            Label("Bitir ve Raporla", systemImage: "stop.circle.fill")
+                        Button("Cancel") { d.discard() }
+                        Button { d.finish(reason: String(localized: "You ended the recording; the report is ready.")) } label: {
+                            Label("Finish and Report", systemImage: "stop.circle.fill")
                         }
                         .buttonStyle(.borderedProminent)
                     }
                 }
             }
             if d.quietFor > 20 && !d.finalizing {
-                Label("\(Int(d.quietFor)) saniyedir yeni bir değişiklik yok. Kurulum bittiyse \"Bitir ve Raporla\"ya basabilirsiniz\(r.trigger == .manual || r.trigger == .openedFile ? "" : "; birazdan kendiliğinden de bitecek").",
+                Label("No new change for \(Int(d.quietFor)) seconds. If the installation is done, you can press \"Finish and Report\"\(r.trigger == .manual || r.trigger == .openedFile ? "" : String(localized: "; it will also finish on its own shortly")).",
                       systemImage: "hourglass")
                     .font(.callout).foregroundStyle(.secondary)
             }
             if r.fileWatchMissing {
-                Label("Yardımcı servis bağlı değil: canlı dosya akışı yok. Kayıt bitince önemli konumların önce/sonra karşılaştırması yine raporlanacak.",
+                Label("The helper service is not connected: no live file stream. When recording ends, a before/after comparison of important locations is still reported.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange)
             }
             HStack(spacing: 12) {
-                StatTile(title: "Eklenen", value: String(created), symbol: "plus.circle.fill", tint: .green)
-                StatTile(title: "Değişen", value: String(modified), symbol: "pencil.circle.fill", tint: .yellow)
-                StatTile(title: "Silinen", value: String(deleted), symbol: "minus.circle.fill", tint: .red)
-                StatTile(title: "Dosya işlemi", value: String(r.eventCount), subtitle: r.otherEventCount > 0 ? "\(r.otherEventCount) ilgisiz işlem ayıklandı" : nil,
+                StatTile(title: String(localized: "Added"), value: String(created), symbol: "plus.circle.fill", tint: .green)
+                StatTile(title: String(localized: "Changed"), value: String(modified), symbol: "pencil.circle.fill", tint: .yellow)
+                StatTile(title: String(localized: "Deleted"), value: String(deleted), symbol: "minus.circle.fill", tint: .red)
+                StatTile(title: String(localized: "File operations"), value: String(r.eventCount), subtitle: r.otherEventCount > 0 ? String(localized: "\(r.otherEventCount) unrelated operations filtered out") : nil,
                          symbol: "doc.on.doc.fill", tint: .blue)
-                StatTile(title: "Dikkat", value: String(r.riskyItems.count), subtitle: "açılışa / sisteme dokunan", symbol: "exclamationmark.shield.fill",
+                StatTile(title: String(localized: "Attention"), value: String(r.riskyItems.count), subtitle: String(localized: "touching startup / the system"), symbol: "exclamationmark.shield.fill",
                          tint: r.riskyItems.isEmpty ? .secondary : .orange)
             }
             InstallActivityChart(report: r).frame(height: 150)
@@ -173,9 +173,9 @@ private struct LiveRecordingView: View {
             }
             Card {
                 VStack(alignment: .leading, spacing: 8) {
-                    CardHeader(title: "Canlı akış", symbol: "waveform.path.ecg", tint: .red, subtitle: "Son işlemler en üstte")
+                    CardHeader(title: String(localized: "Live stream"), symbol: "waveform.path.ecg", tint: .red, subtitle: String(localized: "Latest operations at the top"))
                     if r.events.isEmpty {
-                        Text(r.fileWatchMissing ? "Canlı akış için yardımcı servis gerekiyor." : "Henüz bir değişiklik yok. Kurulumu şimdi başlatabilirsiniz.")
+                        Text(r.fileWatchMissing ? String(localized: "The helper service is needed for the live stream.") : String(localized: "No changes yet. You can start the installation now."))
                             .font(.callout).foregroundStyle(.secondary).padding(.vertical, 12)
                     } else {
                         LazyVStack(alignment: .leading, spacing: 0) {
@@ -236,7 +236,7 @@ struct InstallActivityChart: View {
         var counts: [String: Int] = [:]
         for e in events {
             let b = Int(e.t.timeIntervalSince(first) / step)
-            let p = top.contains(e.process) ? e.process : "Diğer"
+            let p = top.contains(e.process) ? e.process : String(localized: "Other")
             counts["\(b)|\(p)", default: 0] += 1
         }
         return counts.map { k, v in
@@ -249,14 +249,14 @@ struct InstallActivityChart: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Etkinlik zaman çizelgesi", symbol: "chart.bar.xaxis", tint: .blue, subtitle: "Hangi süreç ne zaman dosya işledi")
+                CardHeader(title: String(localized: "Activity timeline"), symbol: "chart.bar.xaxis", tint: .blue, subtitle: String(localized: "Which process touched files when"))
                 let data = buckets
                 if data.isEmpty {
-                    Text("Henüz etkinlik yok").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 80)
+                    Text("No activity yet").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 80)
                 } else {
                     Chart(data) { b in
-                        BarMark(x: .value("Zaman", b.t), y: .value("İşlem", b.count))
-                            .foregroundStyle(by: .value("Süreç", b.process))
+                        BarMark(x: .value(String(localized: "Time"), b.t), y: .value(String(localized: "Operation"), b.count))
+                            .foregroundStyle(by: .value(String(localized: "Process"), b.process))
                     }
                     .chartLegend(position: .trailing)
                     .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisValueLabel(format: .dateTime.hour().minute().second()) } }
@@ -273,15 +273,15 @@ struct InstallCategoryBreakdown: View {
             .sorted { a, b in a.key.risk != b.key.risk ? a.key.risk > b.key.risk : a.value.count > b.value.count }
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Nereye ne gitti", symbol: "map.fill", tint: .teal)
+                CardHeader(title: String(localized: "What went where"), symbol: "map.fill", tint: .teal)
                 if groups.isEmpty {
-                    Text("Henüz yok").font(.callout).foregroundStyle(.secondary)
+                    Text("None yet").font(.callout).foregroundStyle(.secondary)
                 }
                 ForEach(groups, id: \.key) { cat, items in
                     HStack(spacing: 8) {
                         Image(systemName: cat.symbol).foregroundStyle(cat.color).frame(width: 18)
                         Text(cat.title).font(.callout).lineLimit(1)
-                        if cat.risk >= 2 { Pill(text: "dikkat", color: .orange) }
+                        if cat.risk >= 2 { Pill(text: String(localized: "attention"), color: .orange) }
                         Spacer()
                         Text(String(items.count)).font(.callout.monospacedDigit().weight(.semibold))
                     }
@@ -299,8 +299,8 @@ struct InstallProcessBreakdown: View {
         let maxV = Double(top.first?.value ?? 1)
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Kim yaptı", symbol: "person.2.fill", tint: .purple)
-                if top.isEmpty { Text("Henüz yok").font(.callout).foregroundStyle(.secondary) }
+                CardHeader(title: String(localized: "Who did it"), symbol: "person.2.fill", tint: .purple)
+                if top.isEmpty { Text("None yet").font(.callout).foregroundStyle(.secondary) }
                 ForEach(Array(top), id: \.key) { name, n in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
@@ -330,21 +330,21 @@ private struct ReportList: View {
         let d = app.installs
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: "Raporlar", symbol: "doc.text.magnifyingglass", tint: .brown,
-                           subtitle: d.retentionDays > 0 ? "\(d.retentionDays) günden eski raporlar silinir (sabitlenenler hariç)" : "Siz silene kadar saklanır") {
-                    Picker("Saklama", selection: Binding(get: { d.retentionDays }, set: { d.retentionDays = $0 })) {
-                        Text("7 gün").tag(7)
-                        Text("30 gün").tag(30)
-                        Text("90 gün").tag(90)
-                        Text("Ben silene kadar").tag(0)
+                CardHeader(title: String(localized: "Reports"), symbol: "doc.text.magnifyingglass", tint: .brown,
+                           subtitle: d.retentionDays > 0 ? String(localized: "Reports older than \(d.retentionDays) days are deleted (except pinned ones)") : String(localized: "Kept until you delete them")) {
+                    Picker("Retention", selection: Binding(get: { d.retentionDays }, set: { d.retentionDays = $0 })) {
+                        Text("7 days").tag(7)
+                        Text("30 days").tag(30)
+                        Text("90 days").tag(90)
+                        Text("Until I delete them").tag(0)
                     }
                     .labelsHidden().fixedSize()
                     if !d.reports.isEmpty {
-                        Button("Tümünü Sil") { confirmDeleteAll = true }.controlSize(.small)
+                        Button("Delete All") { confirmDeleteAll = true }.controlSize(.small)
                     }
                 }
                 if d.reports.isEmpty {
-                    Text("Henüz rapor yok. Bir kurulum kaydedildiğinde burada görünür.")
+                    Text("No reports yet. They appear here when an installation is recorded.")
                         .font(.callout).foregroundStyle(.secondary).padding(.vertical, 10)
                 } else {
                     ForEach(d.reports) { r in
@@ -354,8 +354,8 @@ private struct ReportList: View {
                 }
             }
         }
-        .confirmationDialog("Sabitlenmemiş tüm raporlar silinsin mi?", isPresented: $confirmDeleteAll) {
-            Button("Sil", role: .destructive) { d.deleteAll() }
+        .confirmationDialog("Delete all unpinned reports?", isPresented: $confirmDeleteAll) {
+            Button("Delete", role: .destructive) { d.deleteAll() }
         }
     }
 }
@@ -375,15 +375,15 @@ private struct ReportRow: View {
                 HStack(spacing: 6) {
                     Text(r.title).font(.body.weight(.semibold)).lineLimit(1)
                     if r.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
-                    if r.uninstalledAt != nil { Pill(text: "Kaldırıldı", color: .secondary, symbol: "trash") }
+                    if r.uninstalledAt != nil { Pill(text: String(localized: "Removed"), color: .secondary, symbol: "trash") }
                 }
                 Text("\(TR.date(r.started)) · \(r.trigger.title) · \(InstallReportView.durationText(r.duration))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Pill(text: "\(r.created.count) eklendi", color: .green, symbol: "plus")
+            Pill(text: String(localized: "\(r.created.count) added"), color: .green, symbol: "plus")
             if !r.riskyItems.isEmpty || !r.loginItems.isEmpty {
-                Pill(text: "\(r.riskyItems.count + r.loginItems.count) dikkat", color: .orange, symbol: "exclamationmark.shield.fill")
+                Pill(text: String(localized: "\(r.riskyItems.count + r.loginItems.count) attention"), color: .orange, symbol: "exclamationmark.shield.fill")
             }
             Text(Fmt.bytes(r.addedSize)).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)

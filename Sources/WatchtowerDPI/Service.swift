@@ -72,7 +72,7 @@ final class DPIService: @unchecked Sendable {
         ensureDir(DPI.stateDir, mode: 0o755)
         ensureDir(DPI.socketDir, mode: 0o755)
         if FileManager.default.fileExists(atPath: DPI.disabledMarker) {
-            // Switched off with "Devre dışı bırak": nothing to do until the app enables the service again.
+            // Switched off with "Disable": nothing to do until the app enables the service again.
             Log.write("service is disabled (marker present); exiting")
             pf.flush()
             pf.releaseStale()
@@ -101,7 +101,7 @@ final class DPIService: @unchecked Sendable {
         state.cleanExit = false
         if state.starts.count >= 5 {
             safeMode = true
-            safeReason = "Servis kısa sürede art arda yeniden başladı. İnternetiniz etkilenmesin diye DPI Bypass güvenli modda (kapalı) başlatıldı."
+            safeReason = "The service restarted several times in a short while. DPI Bypass was started in safe mode (off) so your internet isn't affected."
             Log.write("crash loop (\(state.starts.count) starts in 2 minutes): safe mode, rules not loaded")
         }
         saveState()
@@ -119,7 +119,7 @@ final class DPIService: @unchecked Sendable {
         if r.start(preferred: DPI.defaultProxyPort) != nil {
             relay = r
         } else {
-            lastError = "Yerel aktarıcı açılamadı (port \(DPI.defaultProxyPort) ve sonrası dolu)."
+            lastError = "The local relay could not be opened (port \(DPI.defaultProxyPort) and the following ones are busy)."
             Log.write("relay could not listen near port \(DPI.defaultProxyPort)")
         }
         let d = DNSForwarder(nat: nat)
@@ -311,7 +311,7 @@ final class DPIService: @unchecked Sendable {
         if let completion { verifyWaiters.append(completion) }
         guard !verifying else { return }
         guard active, let relay else {
-            verification = (nil, safeMode ? (safeReason ?? "Güvenli mod.") : "DPI Bypass kapalı; doğrulanacak bir şey yok.", Date())
+            verification = (nil, safeMode ? (safeReason ?? "Safe mode.") : "DPI Bypass is off; nothing to verify.", Date())
             finishVerification()
             return
         }
@@ -342,15 +342,15 @@ final class DPIService: @unchecked Sendable {
         if status == 0 && routed {
             verifyRetried = false
             verification = (true, o.hasPrefix("fallback")
-                ? "Doğrulandı: trafik DPI Bypass üzerinden geçiyor (hedefler süreç tablosundan bulunuyor)."
-                : "Doğrulandı: trafik DPI Bypass üzerinden geçiyor.", Date())
+                ? "Verified: traffic goes through DPI Bypass (destinations are found from the process table)."
+                : "Verified: traffic goes through DPI Bypass.", Date())
         } else if status == 0 {
-            verification = (false, "Yönlendirme çalışmıyor: deneme bağlantısı DPI Bypass'a uğramadan gitti. Kurallar yeniden yüklendi.", Date())
+            verification = (false, "Redirection isn't working: the test connection went out without passing DPI Bypass. The rules were reloaded.", Date())
             pf.rescanMainRuleset()
             pf.reloadCurrent()
         } else if o.hasPrefix("nodst") {
             safeMode = true
-            safeReason = "Yönlendirilen bağlantıların asıl hedefi bulunamadı. İnternetiniz bozulmasın diye DPI Bypass durduruldu."
+            safeReason = "The real destination of redirected connections could not be found. DPI Bypass was stopped so your internet doesn't break."
             reconcile(old: config)
             verification = (false, safeReason ?? "", Date())
         } else if direct == true {
@@ -360,23 +360,23 @@ final class DPIService: @unchecked Sendable {
                 verifyRetried = false
                 safeMode = true
                 safeReason = o.isEmpty
-                    ? "Yönlendirilen bağlantılar DPI Bypass'a ulaşmıyor. İnternetiniz bozulmasın diye DPI Bypass durduruldu."
-                    : "DPI Bypass sunuculara bağlanamıyor. İnternetiniz bozulmasın diye DPI Bypass durduruldu."
+                    ? "Redirected connections don't reach DPI Bypass. DPI Bypass was stopped so your internet doesn't break."
+                    : "DPI Bypass can't connect to servers. DPI Bypass was stopped so your internet doesn't break."
                 reconcile(old: config)
                 verification = (false, safeReason ?? "", Date())
             } else {
                 verifyRetried = true
                 pf.rescanMainRuleset()
                 pf.reloadCurrent()
-                verification = (nil, "Deneme bağlantısı DPI Bypass üzerinden geçemedi; kurallar yenilendi, yeniden sınanıyor…", Date())
+                verification = (nil, "The test connection could not pass through DPI Bypass; the rules were renewed, testing again…", Date())
                 again = true
             }
         } else if o.contains("+up") {
-            verification = (false, "Deneme bağlantısı kuruldu ama sunucudan yanıt gelmedi. Seçili yöntem bu ağda bağlantıyı bozuyor olabilir; “Standart” seviyesini deneyin.", Date())
+            verification = (false, "The test connection was made but the server didn't answer. The chosen method may break connections on this network; try the “Standard” level.", Date())
         } else if status == 4 {
-            verification = (nil, "Doğrulama başlatılamadı.", Date())
+            verification = (nil, "Verification could not be started.", Date())
         } else {
-            verification = (nil, "İnternete ulaşılamadı; doğrulama yapılamadı.", Date())
+            verification = (nil, "The internet could not be reached; verification could not run.", Date())
         }
         Log.write("self-check: \(verification?.message ?? "") [probe \(status), \(o.isEmpty ? "not seen" : o)\(direct.map { $0 ? ", direct ok" : ", direct failed" } ?? "")]")
         finishVerification()
@@ -411,13 +411,13 @@ final class DPIService: @unchecked Sendable {
              "method": .string(e.method)]
         }
         var warnings: [JSONValue] = []
-        if active && nat == nil { warnings.append("pf hedef sorgusu kullanılamıyor; bağlantıların hedefi süreç tablosundan bulunuyor.") }
+        if active && nat == nil { warnings.append("The pf destination lookup can't be used; connection destinations are found from the process table.") }
         if active && config.secureDNS && d.degraded {
-            warnings.append(.string("Güvenli DNS sunucusuna ulaşılamıyor (\(d.lastError ?? "bilinmeyen hata")); sorgular geçici olarak normal DNS'e gidiyor."))
+            warnings.append(.string("The secure DNS server can't be reached (\(d.lastError ?? "unknown error")); lookups temporarily go to normal DNS."))
         }
-        if active && config.secureDNS && dns == nil { warnings.append("DNS yönlendirici başlatılamadı; Güvenli DNS çalışmıyor.") }
+        if active && config.secureDNS && dns == nil { warnings.append("The DNS forwarder could not be started; Secure DNS isn't working.") }
         if active && config.fakeClientHello && r.fakeErrors > 0 && r.fakeSent == 0 {
-            warnings.append(.string("Sahte ClientHello gönderilemiyor: \(r.lastFakeError ?? "bilinmeyen hata")."))
+            warnings.append(.string("A fake ClientHello can't be sent: \(r.lastFakeError ?? "unknown error")."))
         }
         return [
             "version": .num(DPI.version), "pid": .num(getpid()), "startedAt": .num(startedAt.timeIntervalSince1970),
@@ -527,7 +527,7 @@ final class DPIService: @unchecked Sendable {
         case DPICmd.getConfig:
             reply(q.sync { JSONValue.from(config) })
         case DPICmd.setConfig:
-            guard let new = args["config"]?.decode(DPIConfig.self) else { fail("Ayarlar okunamadı."); return }
+            guard let new = args["config"]?.decode(DPIConfig.self) else { fail("Settings could not be read."); return }
             q.async {
                 let old = self.config
                 // An older app sends settings of revision 1: they get the same update as a saved file.
@@ -563,14 +563,14 @@ final class DPIService: @unchecked Sendable {
         case DPICmd.forgetSite:
             var host: String?
             if let raw = args["host"]?.stringValue {
-                guard let h = DPIConfig.siteName(raw) else { fail("Geçersiz site adı."); return }
+                guard let h = DPIConfig.siteName(raw) else { fail("Invalid site name."); return }
                 host = h
             }
             relay?.forgetSite(host)
             Log.write(host.map { "forgot what was learned about \($0)" } ?? "forgot everything learned about sites")
             reply(true)
         default:
-            fail("Bilinmeyen komut: \(cmd)")
+            fail("Unknown command: \(cmd)")
         }
     }
 

@@ -21,7 +21,7 @@ struct DecodedPacket {
     }
 
     var layers: [Layer] = []
-    /// One plain sentence for the live list ("Şifreli veri alındı · 1,2 KB").
+    /// One plain sentence for the live list ("Encrypted data received · 1.2 KB").
     var summary: String = ""
     /// A short paragraph about what this packet is and what can / cannot be seen in it.
     var explanation: String = ""
@@ -58,7 +58,7 @@ enum PacketDecoder {
 
         guard let raw = p.raw, !raw.isEmpty else {
             out.summary = fallbackSummary(p, toward: toward)
-            out.explanation = "Bu paketin içeriği alınmadı (yardımcı servis eski sürüm olabilir). Yalnızca başlık özeti görünüyor: \(p.info.isEmpty ? p.proto : p.info)"
+            out.explanation = String(localized: "This packet's content was not received (the helper service may be an old version). Only the header summary is shown: \(p.info.isEmpty ? p.proto : p.info)")
             return out
         }
         let b = [UInt8](raw)
@@ -79,18 +79,18 @@ enum PacketDecoder {
             l4 = ihl
             ipEnd = min(b.count, max(ihl, total))
             let ttl = r.u8(8) ?? 0
-            out.layers.append(.init(title: "IPv4 (adresleme)", symbol: "point.3.connected.trianglepath.dotted", fields: [
-                .init(name: "Kaynak", value: r.ipv4(12) ?? "?", note: outbound ? "bu Mac" : hostName(r.ipv4(12) ?? "")),
-                .init(name: "Hedef", value: r.ipv4(16) ?? "?", note: outbound ? hostName(r.ipv4(16) ?? "") : "bu Mac"),
-                .init(name: "Toplam uzunluk", value: "\(String(total)) bayt"),
-                .init(name: "TTL (yaşam süresi)", value: String(ttl), note: ttlNote(ttl, outbound: outbound)),
-                .init(name: "Protokol", value: protoName(proto)),
-                .init(name: "Kimlik", value: String(format: "0x%04X", r.be16(4) ?? 0)),
-                .init(name: "Bayraklar", value: [flags & 0x2 != 0 ? "Bölme (DF)" : nil, flags & 0x1 != 0 ? "Devamı var (MF)" : nil].compactMap { $0 }.joined(separator: ", ").ifEmpty("—"),
-                      note: flags & 0x2 != 0 ? "paket yolda bölünmesin" : nil),
-                .init(name: "Parça konumu", value: String(frag * 8)),
+            out.layers.append(.init(title: String(localized: "IPv4 (addressing)"), symbol: "point.3.connected.trianglepath.dotted", fields: [
+                .init(name: String(localized: "Source"), value: r.ipv4(12) ?? "?", note: outbound ? "bu Mac" : hostName(r.ipv4(12) ?? "")),
+                .init(name: String(localized: "Destination"), value: r.ipv4(16) ?? "?", note: outbound ? hostName(r.ipv4(16) ?? "") : "bu Mac"),
+                .init(name: String(localized: "Total length"), value: String(localized: "\(String(total)) bytes")),
+                .init(name: String(localized: "TTL (time to live)"), value: String(ttl), note: ttlNote(ttl, outbound: outbound)),
+                .init(name: String(localized: "Protocol"), value: protoName(proto)),
+                .init(name: String(localized: "Identification"), value: String(format: "0x%04X", r.be16(4) ?? 0)),
+                .init(name: "Bayraklar", value: [flags & 0x2 != 0 ? String(localized: "Don't fragment (DF)") : nil, flags & 0x1 != 0 ? String(localized: "More fragments (MF)") : nil].compactMap { $0 }.joined(separator: ", ").ifEmpty("—"),
+                      note: flags & 0x2 != 0 ? String(localized: "the packet must not be split on the way") : nil),
+                .init(name: String(localized: "Fragment offset"), value: String(frag * 8)),
                 .init(name: "DSCP / ECN", value: "\(String((r.u8(1) ?? 0) >> 2)) / \(String((r.u8(1) ?? 0) & 3))"),
-                .init(name: "Sağlama toplamı", value: String(format: "0x%04X", r.be16(10) ?? 0)),
+                .init(name: String(localized: "Checksum"), value: String(format: "0x%04X", r.be16(10) ?? 0)),
             ]))
             if frag > 0 { l4 = -1 }
         } else if version == 6 {
@@ -109,18 +109,18 @@ enum PacketDecoder {
             let hl = r.u8(7) ?? 0
             let tc = ((r.be16(0) ?? 0) >> 4) & 0xff
             let flow = ((r.u8(1) ?? 0) & 0x0f) << 16 | (r.be16(2) ?? 0)
-            out.layers.append(.init(title: "IPv6 (adresleme)", symbol: "point.3.connected.trianglepath.dotted", fields: [
-                .init(name: "Kaynak", value: r.ipv6(8) ?? "?", note: outbound ? "bu Mac" : hostName(r.ipv6(8) ?? "")),
-                .init(name: "Hedef", value: r.ipv6(24) ?? "?", note: outbound ? hostName(r.ipv6(24) ?? "") : "bu Mac"),
-                .init(name: "Yük uzunluğu", value: "\(String(plen)) bayt"),
-                .init(name: "Atlama sınırı", value: String(hl), note: ttlNote(hl, outbound: outbound)),
-                .init(name: "Sonraki başlık", value: protoName(proto)),
-                .init(name: "Trafik sınıfı", value: String(tc)),
-                .init(name: "Akış etiketi", value: String(format: "0x%05X", flow)),
+            out.layers.append(.init(title: String(localized: "IPv6 (addressing)"), symbol: "point.3.connected.trianglepath.dotted", fields: [
+                .init(name: String(localized: "Source"), value: r.ipv6(8) ?? "?", note: outbound ? "bu Mac" : hostName(r.ipv6(8) ?? "")),
+                .init(name: String(localized: "Destination"), value: r.ipv6(24) ?? "?", note: outbound ? hostName(r.ipv6(24) ?? "") : "bu Mac"),
+                .init(name: String(localized: "Payload length"), value: String(localized: "\(String(plen)) bytes")),
+                .init(name: String(localized: "Hop limit"), value: String(hl), note: ttlNote(hl, outbound: outbound)),
+                .init(name: String(localized: "Next header"), value: protoName(proto)),
+                .init(name: String(localized: "Traffic class"), value: String(tc)),
+                .init(name: String(localized: "Flow label"), value: String(format: "0x%05X", flow)),
             ]))
         } else {
             out.summary = fallbackSummary(p, toward: toward)
-            out.explanation = "Paket IPv4 ya da IPv6 olarak tanınmadı."
+            out.explanation = String(localized: "The packet was not recognized as IPv4 or IPv6.")
             out.payload = raw
             return out
         }
@@ -136,33 +136,33 @@ enum PacketDecoder {
             let win = r.be16(l4 + 14) ?? 0
             payloadStart = min(ipEnd, l4 + doff)
             var fields: [DecodedPacket.Field] = [
-                .init(name: "Kaynak port", value: String(sp), note: PortNames.name(sp, udp: false)),
-                .init(name: "Hedef port", value: String(dp), note: PortNames.name(dp, udp: false)),
+                .init(name: String(localized: "Source port"), value: String(sp), note: PortNames.name(sp, udp: false)),
+                .init(name: String(localized: "Destination port"), value: String(dp), note: PortNames.name(dp, udp: false)),
                 .init(name: "Bayraklar", value: tcpFlagNames(tcpFlags), note: tcpFlagNote(tcpFlags)),
-                .init(name: "Sıra no", value: String(seq), note: "gönderenin bu paketteki ilk baytının numarası"),
-                .init(name: "Onay no", value: tcpFlags & 0x10 != 0 ? String(ack) : "—", note: tcpFlags & 0x10 != 0 ? "karşı taraftan buraya kadar her şey alındı" : nil),
-                .init(name: "Pencere", value: "\(String(win))", note: "alıcının şu an kabul edebileceği veri (ölçek çarpanından önce)"),
-                .init(name: "Başlık boyu", value: "\(String(doff)) bayt"),
+                .init(name: String(localized: "Sequence no."), value: String(seq), note: String(localized: "number of the sender's first byte in this packet")),
+                .init(name: String(localized: "Ack no."), value: tcpFlags & 0x10 != 0 ? String(ack) : "—", note: tcpFlags & 0x10 != 0 ? String(localized: "everything up to here was received from the other side") : nil),
+                .init(name: String(localized: "Window"), value: "\(String(win))", note: String(localized: "data the receiver can accept right now (before the scale factor)")),
+                .init(name: String(localized: "Header length"), value: String(localized: "\(String(doff)) bytes")),
             ]
             let opts = tcpOptions(r, from: l4 + 20, to: min(ipEnd, l4 + doff))
-            if !opts.isEmpty { fields.append(.init(name: "Seçenekler", value: opts.joined(separator: ", "))) }
-            out.layers.append(.init(title: "TCP (güvenilir akış)", symbol: "arrow.left.arrow.right", fields: fields))
+            if !opts.isEmpty { fields.append(.init(name: String(localized: "Options"), value: opts.joined(separator: ", "))) }
+            out.layers.append(.init(title: String(localized: "TCP (reliable stream)"), symbol: "arrow.left.arrow.right", fields: fields))
         } else if l4 >= 0, proto == 17, let sp = r.be16(l4), let dp = r.be16(l4 + 2) {
             sport = sp; dport = dp
             payloadStart = min(ipEnd, l4 + 8)
-            out.layers.append(.init(title: "UDP (hızlı, bağlantısız)", symbol: "paperplane", fields: [
-                .init(name: "Kaynak port", value: String(sp), note: PortNames.name(sp, udp: true)),
-                .init(name: "Hedef port", value: String(dp), note: PortNames.name(dp, udp: true)),
-                .init(name: "Uzunluk", value: "\(String(r.be16(l4 + 4) ?? 0)) bayt"),
+            out.layers.append(.init(title: String(localized: "UDP (fast, connectionless)"), symbol: "paperplane", fields: [
+                .init(name: String(localized: "Source port"), value: String(sp), note: PortNames.name(sp, udp: true)),
+                .init(name: String(localized: "Destination port"), value: String(dp), note: PortNames.name(dp, udp: true)),
+                .init(name: String(localized: "Length"), value: String(localized: "\(String(r.be16(l4 + 4) ?? 0)) bytes")),
             ]))
         } else if l4 >= 0, proto == 1 || proto == 58, let t = r.u8(l4), let c = r.u8(l4 + 1) {
             payloadStart = min(ipEnd, l4 + 8)
             let name = icmpName(type: t, code: c, v6: proto == 58)
-            out.layers.append(.init(title: proto == 58 ? "ICMPv6 (ağ mesajı)" : "ICMP (ağ mesajı)", symbol: "dot.radiowaves.left.and.right", fields: [
-                .init(name: "Tür", value: "\(String(t)) / \(String(c))", note: name),
+            out.layers.append(.init(title: proto == 58 ? String(localized: "ICMPv6 (network message)") : String(localized: "ICMP (network message)"), symbol: "dot.radiowaves.left.and.right", fields: [
+                .init(name: String(localized: "Type"), value: "\(String(t)) / \(String(c))", note: name),
             ]))
             out.summary = "\(name) \(toward)"
-            out.explanation = "Ağın kendi kontrol mesajı (ping, \"ulaşılamıyor\" bildirimleri gibi). Uygulama verisi taşımaz."
+            out.explanation = String(localized: "The network's own control message (like ping or \"unreachable\" notices). It carries no app data.")
         }
 
         let payloadEnd = max(payloadStart, min(ipEnd, b.count))
@@ -176,11 +176,11 @@ enum PacketDecoder {
         if proto == 17 && (sport == 53 || dport == 53 || sport == 5353 || dport == 5353), let dns = DNSInfo.parse(pl, from: 0) {
             out.layers.append(dns.layer(mdns: sport == 5353 || dport == 5353))
             out.summary = dns.summary
-            out.explanation = "DNS, adres defteri gibidir: uygulama bir alan adının IP adresini sorar. DNS çoğu zaman şifresiz gider; bu yüzden hangi siteye gidileceği buradan okunabilir."
+            out.explanation = String(localized: "DNS is like an address book: the app asks for the IP address of a domain name. DNS usually travels unencrypted, so the site being visited can be read from it.")
         } else if proto == 6 && (sport == 53 || dport == 53), payload.count > 2, let dns = DNSInfo.parse(pl, from: 2) {
             out.layers.append(dns.layer(mdns: false))
             out.summary = dns.summary
-            out.explanation = "TCP üzerinden DNS sorgusu/yanıtı."
+            out.explanation = String(localized: "DNS query/answer over TCP.")
         } else if proto == 6, !payload.isEmpty, let tls = TLSInfo.parse(pl) {
             out.layers.append(tls.layer)
             out.encrypted = tls.hasAppData
@@ -189,14 +189,14 @@ enum PacketDecoder {
         } else if proto == 6, !payload.isEmpty, let http = HTTPInfo.parse(payload) {
             out.layers.append(http.layer)
             out.summary = http.summary(outbound: outbound, remote: remoteName)
-            out.explanation = "Şifresiz HTTP: içerik ağ üzerinde açıkça gider, bu yüzden tamamı okunabilir. Aynı ağdaki biri de görebilir."
+            out.explanation = String(localized: "Unencrypted HTTP: the content travels openly on the network, so all of it can be read. Someone on the same network can see it too.")
         } else if proto == 17 && (sport == 443 || dport == 443), !payload.isEmpty {
             let q = QUICInfo.parse(pl)
             out.layers.append(q.layer)
             out.encrypted = true
-            out.summary = (outbound ? "Şifreli HTTP/3 verisi gönderildi" : "Şifreli HTTP/3 verisi alındı") + " · \(sizeText) \(toward)"
+            out.summary = (outbound ? String(localized: "Encrypted HTTP/3 data sent") : String(localized: "Encrypted HTTP/3 data received")) + " · \(sizeText) \(toward)"
             if q.longHeader { out.summary = "HTTP/3 (QUIC) \(q.typeName) \(toward)" }
-            out.explanation = "QUIC, HTTP/3'ün taşıyıcısıdır ve neredeyse her şeyi şifreler; yalnızca bağlantı kimlikleri ve sürüm açıkta. İçerik bu Mac'te bile anahtar olmadan çözülemez."
+            out.explanation = String(localized: "QUIC carries HTTP/3 and encrypts almost everything; only connection IDs and the version are visible. Even on this Mac the content can't be decrypted without the keys.")
         } else if proto == 6 {
             if payload.isEmpty {
                 out.summary = tcpSummary(tcpFlags, outbound: outbound, toward: toward)
@@ -205,25 +205,25 @@ enum PacketDecoder {
                 let encryptedLooking = looksEncrypted(payload)
                 out.encrypted = encryptedLooking && (sport == 443 || dport == 443 || sport == 993 || dport == 993 || sport == 5223 || dport == 5223)
                 if out.encrypted {
-                    out.summary = (outbound ? "Şifreli veri gönderildi" : "Şifreli veri alındı") + " · \(sizeText) \(toward)"
-                    out.explanation = "Önceki bir TLS kaydının devamı: içerik şifreli. Bir kayıt birden çok pakete bölünür; başlığı ilk pakettedir."
+                    out.summary = (outbound ? String(localized: "Encrypted data sent") : String(localized: "Encrypted data received")) + " · \(sizeText) \(toward)"
+                    out.explanation = String(localized: "Continuation of an earlier TLS record: the content is encrypted. A record is split across several packets; its header is in the first one.")
                 } else {
-                    out.summary = (outbound ? "Veri gönderildi" : "Veri alındı") + " · \(sizeText) \(toward)"
+                    out.summary = (outbound ? String(localized: "Data sent") : String(localized: "Data received")) + " · \(sizeText) \(toward)"
                     out.explanation = encryptedLooking
-                        ? "Veri rastgele görünüyor; büyük olasılıkla şifreli ya da sıkıştırılmış."
-                        : "Şifresiz görünen veri: aşağıdaki okunabilir metne bakın."
+                        ? String(localized: "The data looks random; most likely encrypted or compressed.")
+                        : String(localized: "Data that looks unencrypted: see the readable text below.")
                 }
             }
         } else if proto == 17, out.summary.isEmpty {
             let svc = PortNames.name(outbound ? dport : sport, udp: true)
-            out.summary = (outbound ? "UDP gönderildi" : "UDP alındı") + "\(svc.map { " (\($0))" } ?? "") · \(sizeText) \(toward)"
-            out.explanation = looksEncrypted(payload) ? "Veri rastgele görünüyor; büyük olasılıkla şifreli (ör. VPN, sesli/görüntülü arama)." : "Şifresiz görünen UDP verisi."
+            out.summary = (outbound ? String(localized: "UDP sent") : String(localized: "UDP received")) + "\(svc.map { " (\($0))" } ?? "") · \(sizeText) \(toward)"
+            out.explanation = looksEncrypted(payload) ? String(localized: "The data looks random; most likely encrypted (e.g. VPN, voice/video call).") : String(localized: "UDP data that looks unencrypted.")
         }
         if out.summary.isEmpty { out.summary = fallbackSummary(p, toward: toward) }
 
         out.readableText = readableStrings(payload)
         if out.encrypted && fullPayload > payload.count {
-            out.explanation += " Paketin ilk \(Fmt.bytes(Int64(payload.count))) kadarı alındı."
+            out.explanation += String(localized: " The first \(Fmt.bytes(Int64(payload.count))) of the packet was received.")
         }
         return out
     }
@@ -231,7 +231,7 @@ enum PacketDecoder {
     // MARK: Helpers
 
     static func fallbackSummary(_ p: PacketEvent, toward: String) -> String {
-        let base = p.info.isEmpty ? (p.direction == "in" ? "\(p.proto) alındı" : "\(p.proto) gönderildi") : p.info
+        let base = p.info.isEmpty ? (p.direction == "in" ? String(localized: "\(p.proto) received") : String(localized: "\(p.proto) sent")) : p.info
         return "\(base) \(toward)"
     }
 
@@ -248,9 +248,9 @@ enum PacketDecoder {
     }
 
     static func ttlNote(_ ttl: Int, outbound: Bool) -> String {
-        if outbound { return "kaç yönlendiriciden geçebileceği" }
+        if outbound { return String(localized: "how many routers it may pass") }
         let start = ttl <= 64 ? 64 : (ttl <= 128 ? 128 : 255)
-        return "yaklaşık \(start - ttl) yönlendirici uzaktan geldi"
+        return String(localized: "came from about \(start - ttl) routers away")
     }
 
     static func tcpFlagNames(_ f: Int) -> String {
@@ -267,26 +267,26 @@ enum PacketDecoder {
     }
 
     static func tcpFlagNote(_ f: Int) -> String? {
-        if f & 0x04 != 0 { return "bağlantı aniden kesiliyor" }
-        if f & 0x02 != 0 { return f & 0x10 != 0 ? "sunucu bağlantıyı kabul ediyor" : "bağlantı açma isteği" }
-        if f & 0x01 != 0 { return "gönderecek verisi bitti, kapatıyor" }
-        if f & 0x08 != 0 { return "veriyi hemen uygulamaya ilet" }
+        if f & 0x04 != 0 { return String(localized: "the connection is cut abruptly") }
+        if f & 0x02 != 0 { return f & 0x10 != 0 ? String(localized: "the server accepts the connection") : String(localized: "request to open a connection") }
+        if f & 0x01 != 0 { return String(localized: "it has no more data to send, closing") }
+        if f & 0x08 != 0 { return String(localized: "pass the data to the app right away") }
         return nil
     }
 
     static func tcpSummary(_ f: Int, outbound: Bool, toward: String) -> String {
-        if f & 0x04 != 0 { return (outbound ? "Bağlantıyı aniden kesti (RST)" : "Karşı taraf bağlantıyı kesti (RST)") + " \(toward)" }
-        if f & 0x02 != 0 && f & 0x10 != 0 { return (outbound ? "Bağlantı kabul edildi (SYN-ACK)" : "Sunucu bağlantıyı kabul etti (SYN-ACK)") + " \(toward)" }
-        if f & 0x02 != 0 { return (outbound ? "Bağlantı açılıyor (SYN)" : "Gelen bağlantı isteği (SYN)") + " \(toward)" }
-        if f & 0x01 != 0 { return (outbound ? "Bağlantıyı kapatıyor (FIN)" : "Karşı taraf kapatıyor (FIN)") + " \(toward)" }
-        return (outbound ? "Alındı onayı gönderdi" : "Alındı onayı geldi") + " \(toward)"
+        if f & 0x04 != 0 { return (outbound ? String(localized: "Cut the connection abruptly (RST)") : String(localized: "The other side cut the connection (RST)")) + " \(toward)" }
+        if f & 0x02 != 0 && f & 0x10 != 0 { return (outbound ? String(localized: "Connection accepted (SYN-ACK)") : String(localized: "The server accepted the connection (SYN-ACK)")) + " \(toward)" }
+        if f & 0x02 != 0 { return (outbound ? String(localized: "Opening a connection (SYN)") : String(localized: "Incoming connection request (SYN)")) + " \(toward)" }
+        if f & 0x01 != 0 { return (outbound ? String(localized: "Closing the connection (FIN)") : String(localized: "The other side is closing (FIN)")) + " \(toward)" }
+        return (outbound ? String(localized: "Sent an acknowledgement") : String(localized: "Acknowledgement received")) + " \(toward)"
     }
 
     static func tcpExplanation(_ f: Int) -> String {
-        if f & 0x04 != 0 { return "RST, bağlantının hemen kapatıldığını söyler: sunucu reddetti, bir güvenlik duvarı kesti ya da uygulama vazgeçti." }
-        if f & 0x02 != 0 { return "TCP bağlantısı üç adımda açılır: SYN (istek), SYN-ACK (kabul), ACK (onay). Bu paket o el sıkışmanın parçası; veri taşımaz." }
-        if f & 0x01 != 0 { return "FIN, bu yönde gönderilecek verinin bittiğini bildirir; bağlantı düzgünce kapanıyor." }
-        return "Boş onay paketi: karşı tarafa \"buraya kadar her şey geldi\" der. TCP'nin güvenilirliği bu onaylarla sağlanır; veri taşımaz."
+        if f & 0x04 != 0 { return String(localized: "RST says the connection was closed at once: the server refused, a firewall cut it or the app gave up.") }
+        if f & 0x02 != 0 { return String(localized: "A TCP connection opens in three steps: SYN (request), SYN-ACK (accept), ACK (confirm). This packet is part of that handshake; it carries no data.") }
+        if f & 0x01 != 0 { return String(localized: "FIN says there is no more data to send in this direction; the connection is closing cleanly.") }
+        return String(localized: "An empty acknowledgement packet: it tells the other side \"everything up to here arrived\". TCP's reliability comes from these acknowledgements; it carries no data.")
     }
 
     static func tcpOptions(_ r: Bytes, from: Int, to: Int) -> [String] {
@@ -298,13 +298,13 @@ enum PacketDecoder {
             guard let len = r.u8(i + 1), len >= 2 else { break }
             switch kind {
             case 2: out.append("MSS \(String(r.be16(i + 2) ?? 0))")
-            case 3: out.append("Pencere ölçeği ×\(String(1 << min(14, r.u8(i + 2) ?? 0)))")
-            case 4: out.append("SACK izinli")
+            case 3: out.append(String(localized: "Window scale ×\(String(1 << min(14, r.u8(i + 2) ?? 0)))"))
+            case 4: out.append(String(localized: "SACK permitted"))
             case 5: out.append("SACK")
-            case 8: out.append("Zaman damgası")
+            case 8: out.append(String(localized: "Timestamp"))
             case 30: out.append("MPTCP")
             case 34: out.append("TCP Fast Open")
-            default: out.append("seçenek \(String(kind))")
+            default: out.append(String(localized: "option \(String(kind))"))
             }
             i += len
         }
@@ -314,23 +314,23 @@ enum PacketDecoder {
     static func icmpName(type t: Int, code c: Int, v6: Bool) -> String {
         if v6 {
             switch t {
-            case 1: return "Hedefe ulaşılamıyor"
-            case 2: return "Paket çok büyük"
-            case 3: return "Süre aşıldı"
-            case 128: return "Ping isteği"
-            case 129: return "Ping yanıtı"
-            case 133: return "Yönlendirici arama"
-            case 134: return "Yönlendirici duyurusu"
-            case 135: return "Komşu arama"
-            case 136: return "Komşu duyurusu"
+            case 1: return String(localized: "Destination unreachable")
+            case 2: return String(localized: "Packet too big")
+            case 3: return String(localized: "Time exceeded")
+            case 128: return String(localized: "Ping request")
+            case 129: return String(localized: "Ping reply")
+            case 133: return String(localized: "Router solicitation")
+            case 134: return String(localized: "Router advertisement")
+            case 135: return String(localized: "Neighbor solicitation")
+            case 136: return String(localized: "Neighbor advertisement")
             default: return "ICMPv6 \(String(t))"
             }
         }
         switch t {
-        case 0: return "Ping yanıtı"
-        case 3: return c == 3 ? "Port kapalı" : "Hedefe ulaşılamıyor"
-        case 8: return "Ping isteği"
-        case 11: return "Süre aşıldı (TTL bitti)"
+        case 0: return String(localized: "Ping reply")
+        case 3: return c == 3 ? String(localized: "Port closed") : String(localized: "Destination unreachable")
+        case 8: return String(localized: "Ping request")
+        case 11: return String(localized: "Time exceeded (TTL ran out)")
         default: return "ICMP \(String(t))"
         }
     }
@@ -453,7 +453,7 @@ struct DNSInfo {
         case 33: return "SRV"
         case 64: return "SVCB"
         case 65: return "HTTPS"
-        default: return "tür \(String(t))"
+        default: return String(localized: "type \(String(t))")
         }
     }
 
@@ -472,7 +472,7 @@ struct DNSInfo {
             guard let (name, next) = readName(r, pos, base: base), let t = r.be16(next), let ttl = r.be32(next + 4),
                   let rdlen = r.be16(next + 8) else { break }
             let rd = next + 10
-            var data = "\(String(rdlen)) bayt"
+            var data = String(localized: "\(String(rdlen)) bytes")
             if t == 1, rdlen == 4 { data = r.ipv4(rd) ?? data }
             else if t == 28, rdlen == 16 { data = r.ipv6(rd) ?? data }
             else if [5, 2, 12].contains(t) { data = readName(r, rd, base: base)?.0 ?? data }
@@ -505,22 +505,22 @@ struct DNSInfo {
 
     var summary: String {
         let q = questions.first
-        if !response { return "DNS sorusu: \(q?.name ?? "?") adresi nedir? (\(q?.type ?? ""))" }
-        if rcode == 3 { return "DNS yanıtı: \(q?.name ?? "?") diye bir ad yok" }
+        if !response { return String(localized: "DNS question: what is the address of \(q?.name ?? "?")? (\(q?.type ?? ""))") }
+        if rcode == 3 { return String(localized: "DNS answer: no such name \(q?.name ?? "?")") }
         let ips = answers.filter { $0.type == "A" || $0.type == "AAAA" }.map(\.data)
-        if ips.isEmpty { return "DNS yanıtı: \(q?.name ?? "?") (\(String(answers.count)) kayıt)" }
-        return "DNS yanıtı: \(q?.name ?? "?") → \(ips.prefix(2).joined(separator: ", "))\(ips.count > 2 ? " …" : "")"
+        if ips.isEmpty { return String(localized: "DNS answer: \(q?.name ?? "?") (\(String(answers.count)) records)") }
+        return String(localized: "DNS answer: \(q?.name ?? "?") → \(ips.prefix(2).joined(separator: ", "))\(ips.count > 2 ? " …" : "")")
     }
 
     func layer(mdns: Bool) -> DecodedPacket.Layer {
         var f: [DecodedPacket.Field] = [
-            .init(name: "Tür", value: response ? "Yanıt" : "Soru", note: mdns ? "yerel ağda cihaz arama (Bonjour)" : nil),
-            .init(name: "Kimlik", value: String(format: "0x%04X", id)),
+            .init(name: String(localized: "Type"), value: response ? String(localized: "Answer") : String(localized: "Question"), note: mdns ? String(localized: "looking for devices on the local network (Bonjour)") : nil),
+            .init(name: String(localized: "Identification"), value: String(format: "0x%04X", id)),
         ]
-        if response { f.append(.init(name: "Sonuç", value: rcode == 0 ? "Başarılı" : (rcode == 3 ? "Böyle bir ad yok" : "Hata \(String(rcode))"))) }
-        for q in questions { f.append(.init(name: "Soru", value: q.name, note: q.type)) }
-        for a in answers.prefix(16) { f.append(.init(name: a.type, value: a.data, note: "\(a.name) · \(String(a.ttl)) sn geçerli")) }
-        return .init(title: mdns ? "mDNS (yerel ad çözümleme)" : "DNS (alan adı sorgusu)", symbol: "signpost.right.and.left", fields: f)
+        if response { f.append(.init(name: String(localized: "Result"), value: rcode == 0 ? String(localized: "Success") : (rcode == 3 ? String(localized: "No such name") : String(localized: "Error \(String(rcode))")))) }
+        for q in questions { f.append(.init(name: String(localized: "Question"), value: q.name, note: q.type)) }
+        for a in answers.prefix(16) { f.append(.init(name: a.type, value: a.data, note: String(localized: "\(a.name) · valid for \(String(a.ttl)) s"))) }
+        return .init(title: mdns ? String(localized: "mDNS (local name lookup)") : String(localized: "DNS (domain name lookup)"), symbol: "signpost.right.and.left", fields: f)
     }
 }
 
@@ -567,10 +567,10 @@ struct TLSInfo {
 
     static func typeName(_ t: Int) -> String {
         switch t {
-        case 20: return "Şifre değişimi"
-        case 21: return "Uyarı"
-        case 22: return "El sıkışma"
-        case 23: return "Şifreli uygulama verisi"
+        case 20: return String(localized: "Change cipher spec")
+        case 21: return String(localized: "Alert")
+        case 22: return String(localized: "Handshake")
+        case 23: return String(localized: "Encrypted application data")
         default: return String(t)
         }
     }
@@ -584,7 +584,7 @@ struct TLSInfo {
             info.records.append(Record(type: type, version: ver, length: len, complete: complete))
             if type == 22 { info.parseHandshake(r, pos + 5, min(r.count, pos + 5 + len)) }
             if type == 21, let level = r.u8(pos + 5), let desc = r.u8(pos + 6), len == 2 {
-                info.alert = "\(level == 2 ? "ölümcül" : "uyarı") · kod \(String(desc))\(desc == 0 ? " (kapanış)" : "")"
+                info.alert = String(localized: "\(level == 2 ? String(localized: "fatal") : String(localized: "warning")) · code \(String(desc))\(desc == 0 ? String(localized: " (close)") : "")")
             }
             pos += 5 + len
         }
@@ -645,48 +645,48 @@ struct TLSInfo {
                 }
             }
             if offeredVersions.isEmpty, let v = r.be16(start + 4) { offeredVersions = [Self.versionName(v)] }
-        case 11: handshake = "Sertifika"
-        case 12: handshake = "Sunucu anahtar değişimi"
-        case 14: handshake = "Sunucu el sıkışmayı bitirdi"
-        case 16: handshake = "İstemci anahtar değişimi"
-        case 4: handshake = "Oturum bileti"
-        default: handshake = "El sıkışma (\(String(ht)))"
+        case 11: handshake = String(localized: "Certificate")
+        case 12: handshake = String(localized: "Server key exchange")
+        case 14: handshake = String(localized: "Server finished the handshake")
+        case 16: handshake = String(localized: "Client key exchange")
+        case 4: handshake = String(localized: "Session ticket")
+        default: handshake = String(localized: "Handshake (\(String(ht)))")
         }
     }
 
     func summary(outbound: Bool, remote: String, size: String) -> String {
-        if handshake == "ClientHello" { return "Şifreli oturum başlatılıyor → \(sni ?? remote)" }
-        if handshake == "ServerHello" { return "Sunucu şifrelemeyi seçti: \(offeredVersions.first ?? "TLS")\(cipher.map { ", \($0)" } ?? "") ← \(remote)" }
-        if let alert { return "TLS uyarısı (\(alert)) \(outbound ? "→" : "←") \(remote)" }
-        if let handshake { return "TLS el sıkışması: \(handshake) \(outbound ? "→" : "←") \(remote)" }
-        if hasAppData { return (outbound ? "Şifreli veri gönderildi" : "Şifreli veri alındı") + " · \(size) \(outbound ? "→" : "←") \(remote)" }
+        if handshake == "ClientHello" { return String(localized: "Starting an encrypted session → \(sni ?? remote)") }
+        if handshake == "ServerHello" { return String(localized: "The server chose the encryption: \(offeredVersions.first ?? "TLS")\(cipher.map { ", \($0)" } ?? "") ← \(remote)") }
+        if let alert { return String(localized: "TLS alert (\(alert)) \(outbound ? "→" : "←") \(remote)") }
+        if let handshake { return String(localized: "TLS handshake: \(handshake) \(outbound ? "→" : "←") \(remote)") }
+        if hasAppData { return (outbound ? String(localized: "Encrypted data sent") : String(localized: "Encrypted data received")) + " · \(size) \(outbound ? "→" : "←") \(remote)" }
         return "TLS \(records.map { Self.typeName($0.type) }.joined(separator: ", ")) \(outbound ? "→" : "←") \(remote)"
     }
 
     var explanation: String {
         if handshake == "ClientHello" {
-            return "Uygulama sunucuyla şifreli bir oturum açıyor. Bu ilk mesaj şifresizdir: hangi siteye (SNI), hangi protokolle (ALPN) bağlanmak istendiği buradan okunur. Bundan sonraki her şey şifreli olacak."
+            return String(localized: "The app is opening an encrypted session with the server. This first message is unencrypted: it shows which site (SNI) and which protocol (ALPN) it wants. Everything after it will be encrypted.")
         }
-        if handshake == "ServerHello" { return "Sunucu şifreleme yöntemini seçti. Bundan sonra gelen veri bu oturumun anahtarlarıyla şifreli; anahtarlar yalnızca uygulamanın ve sunucunun belleğinde." }
+        if handshake == "ServerHello" { return String(localized: "The server chose the encryption method. Data from now on is encrypted with this session's keys; the keys exist only in the memory of the app and the server.") }
         if hasAppData {
-            return "Bu, HTTPS gibi şifreli bir bağlantının asıl içeriği. Anahtarlar yalnızca uygulamanın içinde olduğu için Watchtower dahil kimse ağdan okuyamaz; görünen yalnızca boyut, zaman ve hedef."
+            return String(localized: "This is the actual content of an encrypted connection such as HTTPS. The keys live only inside the app, so nobody, Watchtower included, can read it from the network; only the size, time and destination are visible.")
         }
-        return "TLS (HTTPS'in şifreleme katmanı) mesajı."
+        return String(localized: "A TLS (HTTPS's encryption layer) message.")
     }
 
     var layer: DecodedPacket.Layer {
         var f: [DecodedPacket.Field] = []
         for rec in records {
-            f.append(.init(name: "Kayıt", value: Self.typeName(rec.type), note: "\(Fmt.bytes(Int64(rec.length)))\(rec.complete ? "" : " · devamı sonraki paketlerde")"))
+            f.append(.init(name: String(localized: "Record"), value: Self.typeName(rec.type), note: "\(Fmt.bytes(Int64(rec.length)))\(rec.complete ? "" : String(localized: " · continues in the next packets"))"))
         }
-        if let handshake { f.append(.init(name: "El sıkışma", value: handshake)) }
-        if let sni { f.append(.init(name: "Hedef site (SNI)", value: sni, note: "şifresiz gönderilir")) }
-        if !alpn.isEmpty { f.append(.init(name: "Protokol (ALPN)", value: alpn.joined(separator: ", "), note: alpn.contains("h2") ? "h2 = HTTP/2" : nil)) }
-        if !offeredVersions.isEmpty { f.append(.init(name: handshake == "ServerHello" ? "Seçilen sürüm" : "Desteklenen sürümler", value: offeredVersions.joined(separator: ", "))) }
-        if let cipher { f.append(.init(name: "Şifre takımı", value: cipher)) }
-        if cipherCount > 0 { f.append(.init(name: "Önerilen şifre takımı", value: "\(String(cipherCount)) adet")) }
-        if let alert { f.append(.init(name: "Uyarı", value: alert)) }
-        return .init(title: "TLS (şifreleme katmanı)", symbol: "lock.fill", fields: f)
+        if let handshake { f.append(.init(name: String(localized: "Handshake"), value: handshake)) }
+        if let sni { f.append(.init(name: String(localized: "Target site (SNI)"), value: sni, note: String(localized: "sent unencrypted"))) }
+        if !alpn.isEmpty { f.append(.init(name: String(localized: "Protocol (ALPN)"), value: alpn.joined(separator: ", "), note: alpn.contains("h2") ? "h2 = HTTP/2" : nil)) }
+        if !offeredVersions.isEmpty { f.append(.init(name: handshake == "ServerHello" ? String(localized: "Chosen version") : String(localized: "Supported versions"), value: offeredVersions.joined(separator: ", "))) }
+        if let cipher { f.append(.init(name: String(localized: "Cipher suite"), value: cipher)) }
+        if cipherCount > 0 { f.append(.init(name: String(localized: "Offered cipher suites"), value: "\(String(cipherCount)) adet")) }
+        if let alert { f.append(.init(name: String(localized: "Alert"), value: alert)) }
+        return .init(title: String(localized: "TLS (encryption layer)"), symbol: "lock.fill", fields: f)
     }
 }
 
@@ -720,15 +720,15 @@ struct HTTPInfo {
     func summary(outbound: Bool, remote: String) -> String {
         if isRequest {
             let parts = firstLine.split(separator: " ")
-            return "Şifresiz web isteği: \(parts.first ?? "") \(header("Host") ?? remote)\(parts.count > 1 ? String(parts[1]) : "")"
+            return String(localized: "Unencrypted web request: \(parts.first ?? "") \(header("Host") ?? remote)\(parts.count > 1 ? String(parts[1]) : "")")
         }
-        return "Şifresiz web yanıtı: \(firstLine.dropFirst(9)) ← \(remote)"
+        return String(localized: "Unencrypted web response: \(firstLine.dropFirst(9)) ← \(remote)")
     }
 
     var layer: DecodedPacket.Layer {
-        var f: [DecodedPacket.Field] = [.init(name: isRequest ? "İstek" : "Yanıt", value: firstLine)]
+        var f: [DecodedPacket.Field] = [.init(name: isRequest ? String(localized: "Request") : String(localized: "Answer"), value: firstLine)]
         for (k, v) in headers { f.append(.init(name: k, value: v)) }
-        return .init(title: "HTTP (şifresiz web)", symbol: "globe", fields: f)
+        return .init(title: String(localized: "HTTP (unencrypted web)"), symbol: "globe", fields: f)
     }
 }
 
@@ -743,27 +743,27 @@ struct QUICInfo {
         guard let first = r.u8(0) else { return QUICInfo(longHeader: false, typeName: "", fields: []) }
         if first & 0x80 == 0 {
             return QUICInfo(longHeader: false, typeName: "1-RTT", fields: [
-                .init(name: "Başlık", value: "Kısa (1-RTT)", note: "bağlantı kurulmuş, içerik şifreli"),
+                .init(name: String(localized: "Header"), value: String(localized: "Short (1-RTT)"), note: String(localized: "connection established, content encrypted")),
             ])
         }
         let version = r.be32(1) ?? 0
         let t = (first >> 4) & 0x3
-        let name = version == 0 ? "sürüm görüşmesi" : (["Initial (başlangıç)", "0-RTT", "Handshake (el sıkışma)", "Retry"][t])
+        let name = version == 0 ? String(localized: "version negotiation") : ([String(localized: "Initial"), "0-RTT", String(localized: "Handshake"), "Retry"][t])
         var f: [DecodedPacket.Field] = [
-            .init(name: "Başlık", value: "Uzun", note: "bağlantı kuruluyor"),
-            .init(name: "Paket türü", value: name),
-            .init(name: "Sürüm", value: version == 1 ? "QUIC v1" : (version == 0x6b3343cf ? "QUIC v2" : String(format: "0x%08X", version))),
+            .init(name: String(localized: "Header"), value: String(localized: "Long"), note: String(localized: "connection being set up")),
+            .init(name: String(localized: "Packet type"), value: name),
+            .init(name: String(localized: "Version"), value: version == 1 ? "QUIC v1" : (version == 0x6b3343cf ? "QUIC v2" : String(format: "0x%08X", version))),
         ]
         if let dl = r.u8(5), let dcid = r.slice(6, dl) {
-            f.append(.init(name: "Hedef bağlantı kimliği", value: dcid.map { String(format: "%02x", $0) }.joined()))
+            f.append(.init(name: String(localized: "Destination connection ID"), value: dcid.map { String(format: "%02x", $0) }.joined()))
             if let sl = r.u8(6 + dl), let scid = r.slice(7 + dl, sl) {
-                f.append(.init(name: "Kaynak bağlantı kimliği", value: scid.isEmpty ? "—" : scid.map { String(format: "%02x", $0) }.joined()))
+                f.append(.init(name: String(localized: "Source connection ID"), value: scid.isEmpty ? "—" : scid.map { String(format: "%02x", $0) }.joined()))
             }
         }
         return QUICInfo(longHeader: true, typeName: name, fields: f)
     }
 
-    var layer: DecodedPacket.Layer { .init(title: "QUIC (HTTP/3 taşıyıcısı)", symbol: "bolt.horizontal", fields: fields) }
+    var layer: DecodedPacket.Layer { .init(title: String(localized: "QUIC (HTTP/3 carrier)"), symbol: "bolt.horizontal", fields: fields) }
 }
 
 // MARK: - Self test (`Watchtower --packet-selftest`, no permissions needed)
@@ -817,34 +817,34 @@ enum PacketDecoderSelfTest {
                         "out", "192.168.1.20:50000", "93.184.216.34:443", "TCP")
         let tls = ch.layers.first { $0.title.hasPrefix("TLS") }
         check("TLS ClientHello: SNI", tls?.fields.contains { $0.value == "www.example.com" } == true && ch.summary.contains("www.example.com"), ch.summary)
-        check("TLS ClientHello: ALPN + sürümler", tls?.fields.contains { $0.value == "h2, http/1.1" } == true
+        check(String(localized: "TLS ClientHello: ALPN + versions"), tls?.fields.contains { $0.value == "h2, http/1.1" } == true
               && tls?.fields.contains { $0.value == "TLS 1.3, TLS 1.2" } == true)
 
         let app = decode(ipv4(proto: 6, src: srv, dst: me, l4: tcp(443, 50_000, flags: 0x18, payload: [23, 3, 3, 0, 40] + [UInt8](repeating: 0xa5, count: 40))),
                          "in", "93.184.216.34:443", "192.168.1.20:50000", "TCP")
-        check("TLS uygulama verisi şifreli sayılır", app.encrypted && app.summary.hasPrefix("Şifreli veri alındı"), app.summary)
+        check(String(localized: "TLS application data counts as encrypted"), app.encrypted && app.summary.hasPrefix(String(localized: "Encrypted data received")), app.summary)
 
         let syn = decode(ipv4(proto: 6, src: me, dst: srv, l4: tcp(50_001, 443, flags: 0x02)), "out", "192.168.1.20:50001", "93.184.216.34:443", "TCP")
-        check("TCP SYN sade dille", syn.summary.hasPrefix("Bağlantı açılıyor (SYN)"), syn.summary)
+        check("TCP SYN in plain words", syn.summary.hasPrefix(String(localized: "Opening a connection (SYN)")), syn.summary)
         let rst = decode(ipv4(proto: 6, src: srv, dst: me, l4: tcp(443, 50_001, flags: 0x14)), "in", "93.184.216.34:443", "192.168.1.20:50001", "TCP")
-        check("TCP RST sade dille", rst.summary.hasPrefix("Karşı taraf bağlantıyı kesti"), rst.summary)
+        check("TCP RST in plain words", rst.summary.hasPrefix(String(localized: "The other side cut the connection")), rst.summary)
 
         let dns = decode(ipv4(proto: 17, src: dnsSrv, dst: me, l4: udp(53, 60_000, payload: dnsResponse())), "in", "1.1.1.1:53", "192.168.1.20:60000", "UDP")
-        check("DNS yanıtı çözülür", dns.summary == "DNS yanıtı: example.com → 93.184.216.34", dns.summary)
+        check(String(localized: "DNS answer is decoded"), dns.summary == String(localized: "DNS answer: example.com → 93.184.216.34"), dns.summary)
 
         let http = Array("GET /index.html HTTP/1.1\r\nHost: example.com\r\nUser-Agent: test\r\n\r\n".utf8)
         let h = decode(ipv4(proto: 6, src: me, dst: srv, l4: tcp(50_002, 80, flags: 0x18, payload: http)), "out", "192.168.1.20:50002", "93.184.216.34:80", "TCP")
-        check("Şifresiz HTTP okunur", h.summary == "Şifresiz web isteği: GET example.com/index.html" && h.readableText?.contains("User-Agent: test") == true, h.summary)
+        check(String(localized: "Unencrypted HTTP is read"), h.summary == String(localized: "Unencrypted web request: GET example.com/index.html") && h.readableText?.contains("User-Agent: test") == true, h.summary)
 
         let quic: [UInt8] = [0xc3, 0, 0, 0, 1, 8] + [UInt8](repeating: 0xab, count: 8) + [0] + [UInt8](repeating: 0x11, count: 30)
         let q = decode(ipv4(proto: 17, src: me, dst: srv, l4: udp(50_003, 443, payload: quic)), "out", "192.168.1.20:50003", "93.184.216.34:443", "QUIC")
-        check("QUIC Initial tanınır", q.summary.hasPrefix("HTTP/3 (QUIC) Initial") && q.encrypted, q.summary)
+        check(String(localized: "QUIC Initial is recognized"), q.summary.hasPrefix("HTTP/3 (QUIC) Initial") && q.encrypted, q.summary)
 
         let hex = PacketDecoder.hexDump(Data(Array("ABCDEFGHIJKLMNOPQ".utf8)))
-        check("Hex dökümü", hex.hasPrefix("0000  41 42") && hex.contains("ABCDEFGHIJKLMNOP") && hex.split(separator: "\n").count == 2)
-        check("Uç nokta ayrıştırma", PacketEvent.port("[2a00::1]:443") == 443 && PacketEvent.address("[2a00::1]:443") == "2a00::1"
+        check(String(localized: "Hex dump"), hex.hasPrefix("0000  41 42") && hex.contains("ABCDEFGHIJKLMNOP") && hex.split(separator: "\n").count == 2)
+        check(String(localized: "Endpoint parsing"), PacketEvent.port("[2a00::1]:443") == 443 && PacketEvent.address("[2a00::1]:443") == "2a00::1"
               && PacketEvent.port("1.2.3.4:80") == 80 && PacketEvent.port("fe80::1") == 0)
-        print(ok ? "\nTüm testler geçti." : "\nBazı testler başarısız.")
+        print(ok ? String(localized: "\nAll tests passed.") : String(localized: "\nSome tests failed."))
         return ok
     }
 

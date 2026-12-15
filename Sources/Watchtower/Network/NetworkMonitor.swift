@@ -141,9 +141,9 @@ final class NetworkMonitor {
                 if (kind == .other || kind == .vpn || kind == .bridge) && a.0.isEmpty && c.0 == 0 { continue }
                 if kind == .vpn && a.0.isEmpty && !a.1.contains(where: { !$0.lowercased().hasPrefix("fe80") }) && c.0 < 1_000_000 { continue }
                 var display = sc[name]?.0 ?? name
-                if kind == .vpn { display = "VPN tüneli" }
+                if kind == .vpn { display = String(localized: "VPN tunnel") }
                 if kind == .loopback { display = "Loopback" }
-                if kind == .awdl { display = name.hasPrefix("awdl") ? "AirDrop (AWDL)" : "Düşük gecikmeli Wi‑Fi (LLW)" }
+                if kind == .awdl { display = name.hasPrefix("awdl") ? "AirDrop (AWDL)" : String(localized: "Low-latency Wi‑Fi (LLW)") }
                 list.append(NetInterface(name: name, displayName: display, kind: kind, ipv4: a.0, ipv6: a.1,
                                          bytesIn: c.0, bytesOut: c.1, isUp: c.7, isPrimary: name == primary))
             }

@@ -20,7 +20,7 @@ struct AgentContext {
     /// Every action goes through this: an approval card inside Watchtower, never in a chat window.
     @MainActor
     func approve(_ title: String, _ detail: String, risk: Int, symbol: String = "hand.raised.fill") async -> ApprovalResult {
-        if let session { session.note("Onay bekleniyor: \(title)") }
+        if let session { session.note(String(localized: "Waiting for approval: \(title)")) }
         return await app.agent.requestApproval(agent: agentName, title: title, detail: detail, risk: risk, symbol: symbol)
     }
 }
@@ -127,7 +127,7 @@ enum AgentTools {
 
     static func readTools(_ app: AppModel) -> [AgentTool] {
         [
-            AgentTool(name: "get_system_overview", title: "Sistem özeti okunuyor",
+            AgentTool(name: "get_system_overview", title: String(localized: "Reading the system overview"),
                       description: "Overall Mac health: health score, CPU/GPU/memory/disk/battery/thermal state, current network speed, top resource consumers and Watchtower's current insights. Start here.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let a = ctx.app, s = a.system.snapshot, m = s.memory
@@ -146,7 +146,7 @@ enum AgentTools {
                     "thermal": .string(a.system.thermalText),
                     "battery": s.battery.present ? ["percent": J.n(s.battery.percent), "charging": J.b(s.battery.isCharging), "health_percent": J.n(s.battery.healthPercent), "cycles": J.n(s.battery.cycleCount)] : .null,
                     "network_now": ["download": J.rate(a.network.snapshot.appsInRate), "upload": J.rate(a.network.snapshot.appsOutRate), "vpn_active": J.b(a.network.vpn.active),
-                                    "wifi": J.s(a.network.wifi?.ssid.map { _ in "bağlı" })],
+                                    "wifi": J.s(a.network.wifi?.ssid.map { _ in String(localized: "connected") })],
                     "top_cpu": .array(groups.sorted { $0.cpu > $1.cpu }.prefix(5).map(groupJSON)),
                     "top_memory": .array(groups.sorted { $0.memory > $1.memory }.prefix(5).map(groupJSON)),
                     "top_network": .array(a.network.apps.sorted { $0.totalRate > $1.totalRate }.prefix(5).map { netAppJSON($0) }),
@@ -154,7 +154,7 @@ enum AgentTools {
                     "helper_installed": J.b(a.helper.isConnected),
                 ]
             },
-            AgentTool(name: "list_apps_by_resource", title: "Uygulamalar kaynak kullanımına göre sıralanıyor",
+            AgentTool(name: "list_apps_by_resource", title: String(localized: "Sorting apps by resource use"),
                       description: "Running applications (processes grouped by app) sorted by a resource. Use to find what slows the Mac or drains battery.",
                       schema: J.schema(["sort_by": J.oneOf(["cpu", "memory", "gpu", "energy", "disk", "network", "wakeups"], "Resource to sort by"), "limit": J.int("Max results (default 15)")]),
                       kind: .read) { args, ctx in
@@ -172,13 +172,13 @@ enum AgentTools {
                 }()
                 return ["apps": .array(ctx.app.processes.groups.sorted { key($0) > key($1) }.prefix(args.int("limit") ?? 15).map(groupJSON))]
             },
-            AgentTool(name: "get_app_details", title: "Uygulama ayrıntıları inceleniyor",
+            AgentTool(name: "get_app_details", title: String(localized: "Looking at app details"),
                       description: "Everything about one app: its processes (with roles like renderer/GPU/network helpers), resource use, code signature, network usage by category and destination, and active rules.",
                       schema: J.schema(["app": J.str("App id or name, e.g. 'Discord'")], required: ["app"]), kind: .read) { args, ctx in
                 let a = ctx.app
                 let g = group(a, args.str("app"))
                 let n = netApp(a, args.str("app")) ?? g.flatMap { gg in a.network.apps.first { $0.name == gg.name || $0.path == gg.path } }
-                guard g != nil || n != nil else { throw ToolError(message: "'\(args.str("app") ?? "")' adlı çalışan bir uygulama bulunamadı.") }
+                guard g != nil || n != nil else { throw ToolError(message: String(localized: "No running app named '\(args.str("app") ?? "")' was found.")) }
                 var o: [String: JSONValue] = [:]
                 if let g {
                     o["resources"] = groupJSON(g)
@@ -195,7 +195,7 @@ enum AgentTools {
                 o["rules"] = J.arr(a.rules.rules(forPaths: paths)) { r in ["id": .string(r.id), "action": .string(r.action.rawValue), "down_kbps": r.downKbps.map { J.n($0) } ?? .null, "up_kbps": r.upKbps.map { J.n($0) } ?? .null, "enabled": J.b(r.enabled)] }
                 return .object(o)
             },
-            AgentTool(name: "list_processes", title: "Süreçler listeleniyor",
+            AgentTool(name: "list_processes", title: String(localized: "Listing processes"),
                       description: "Individual processes (not grouped) with pid, owner, cpu, memory, energy, disk and network rates. Optional name filter.",
                       schema: J.schema(["sort_by": J.oneOf(["cpu", "memory", "energy", "disk", "network", "threads"], "Sort key"), "filter": J.str("Substring of process name"), "limit": J.int("Default 25")]),
                       kind: .read) { args, ctx in
@@ -214,10 +214,10 @@ enum AgentTools {
                      "cpu": J.n(p.cpu), "memory": J.bytes(p.memory), "energy_mw": J.n(p.power), "disk_write": J.rate(p.diskWriteRate), "net_down": J.rate(p.netInRate), "net_up": J.rate(p.netOutRate)]
                 })]
             },
-            AgentTool(name: "get_process", title: "Süreç inceleniyor",
+            AgentTool(name: "get_process", title: String(localized: "Looking at the process"),
                       description: "Details of a process by pid: executable path, arguments (home folder masked), parent, start time, signature and Watchtower's knowledge-base explanation.",
                       schema: J.schema(["pid": J.int("Process id")], required: ["pid"]), kind: .read) { args, ctx in
-                guard let pid = args.int("pid").map(Int32.init), let p = ctx.app.processes.process(pid) else { throw ToolError(message: "Süreç bulunamadı.") }
+                guard let pid = args.int("pid").map(Int32.init), let p = ctx.app.processes.process(pid) else { throw ToolError(message: String(localized: "Process not found.")) }
                 let k = KnownProcesses.lookup(p.identity.execName)
                 let sig = p.identity.path.map { SignatureCache.shared.lookupSync($0) }
                 return ["pid": J.n(Int(pid)), "name": .string(p.name), "executable": J.s(p.identity.path.map(AIPrivacy.path)),
@@ -227,7 +227,7 @@ enum AgentTools {
                         "signature": J.s(sig?.label), "team_id": J.s(sig?.teamID),
                         "known": k.map { ["friendly_name": .string($0.friendly), "summary": .string($0.summary), "busy_reason": J.s($0.busyReason)] } ?? .null]
             },
-            AgentTool(name: "get_network_overview", title: "Ağ durumu okunuyor",
+            AgentTool(name: "get_network_overview", title: String(localized: "Reading the network state"),
                       description: "Current internet usage: total speed, today's usage, top apps, VPN state and carrier, Wi‑Fi quality, DNS servers, proxies and interfaces.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let n = ctx.app.network
@@ -243,10 +243,10 @@ enum AgentTools {
                         "proxies": .object(n.proxies.mapValues { .string($0) }),
                         "interfaces": J.arr(n.interfaces.filter(\.isUp)) { i in ["name": .string(i.name), "kind": .string(i.kind.title), "down": J.rate(i.inRate), "up": J.rate(i.outRate), "primary": J.b(i.isPrimary)] }]
             },
-            AgentTool(name: "get_app_network_usage", title: "Uygulamanın internet kullanımı çözümleniyor",
+            AgentTool(name: "get_app_network_usage", title: String(localized: "Breaking down the app's internet use"),
                       description: "Breaks one app's traffic into categories (voice/video, updates, streaming, telemetry, ads…) and destinations, e.g. what inside Discord uses the data.",
                       schema: J.schema(["app": J.str("App id or name")], required: ["app"]), kind: .read) { args, ctx in
-                guard let a = netApp(ctx.app, args.str("app")) else { throw ToolError(message: "Bu uygulamanın ağ etkinliği yok veya bulunamadı.") }
+                guard let a = netApp(ctx.app, args.str("app")) else { throw ToolError(message: String(localized: "This app has no network activity or was not found.")) }
                 var o = netAppJSON(a, detail: true)
                 if case .object(var d) = o {
                     d["live_connections"] = .array(ctx.app.network.flows(for: a.id).sorted { $0.totalBytes > $1.totalBytes }.prefix(25).map(flowJSON))
@@ -254,7 +254,7 @@ enum AgentTools {
                 }
                 return o
             },
-            AgentTool(name: "list_connections", title: "Canlı bağlantılar listeleniyor",
+            AgentTool(name: "list_connections", title: String(localized: "Listing live connections"),
                       description: "Live network connections with destination hostnames (even through VPN), category, interface, VPN status and speed.",
                       schema: J.schema(["app": J.str("Optional app filter"), "only_bypassing_vpn": J.bool("Only flows going around the VPN"), "limit": J.int("Default 40")]),
                       kind: .read) { args, ctx in
@@ -264,38 +264,38 @@ enum AgentTools {
                 fl.sort { ($0.inRate + $0.outRate, $0.totalBytes) > ($1.inRate + $1.outRate, $1.totalBytes) }
                 return ["count": J.n(fl.count), "connections": .array(fl.prefix(args.int("limit") ?? 40).map(flowJSON))]
             },
-            AgentTool(name: "list_domains", title: "Alan adları toplanıyor",
+            AgentTool(name: "list_domains", title: String(localized: "Collecting domains"),
                       description: "Domains this Mac talks to, aggregated across apps, with total data and category.",
                       schema: J.schema(["limit": J.int("Default 40")]), kind: .read) { args, ctx in
                 ["domains": .array(ctx.app.network.domains.prefix(args.int("limit") ?? 40).map { d in
                     ["domain": .string(d.domain), "total": J.bytes(d.bytes), "apps": .array(d.apps.map { .string($0) }), "category": .string(d.category.title)]
                 })]
             },
-            AgentTool(name: "get_network_history", title: "Ağ geçmişi okunuyor",
+            AgentTool(name: "get_network_history", title: String(localized: "Reading network history"),
                       description: "Per-app internet usage over the last N days from Watchtower's database.",
                       schema: J.schema(["days": J.int("1-120, default 7")]), kind: .read) { args, ctx in
                 let days = max(1, min(120, args.int("days") ?? 7))
                 let totals = await Task.detached { UsageStore.shared.appTotals(sinceDays: days) }.value
                 return ["days": J.n(days), "apps": .array(totals.prefix(30).map { ["name": .string($0.name), "down": J.bytes($0.bytesIn), "up": J.bytes($0.bytesOut), "total": J.bytes($0.total)] })]
             },
-            AgentTool(name: "run_network_diagnostics", title: "Ağ tanılaması çalıştırılıyor",
+            AgentTool(name: "run_network_diagnostics", title: String(localized: "Running network diagnostics"),
                       description: "Measures latency/packet loss to router and internet, DNS speed and optionally download/upload speed; returns findings explaining why the internet is slow.",
                       schema: J.schema(["speed_test": J.bool("Also run a ~15 s speed test (uses data)")]), kind: .read) { args, ctx in
                 let n = ctx.app.network
                 if !n.diagnosticsRunning { n.runDiagnostics(speedTest: args.flag("speed_test") ?? false) }
                 for _ in 0..<180 where n.diagnosticsRunning { try await Task.sleep(nanoseconds: 500_000_000) }
-                guard let r = n.lastDiagnostics else { throw ToolError(message: "Tanılama tamamlanamadı.") }
+                guard let r = n.lastDiagnostics else { throw ToolError(message: String(localized: "Diagnostics could not be completed.")) }
                 return ["verdict": .string(r.verdict), "download_mbps": r.downloadMbps.map { J.n($0) } ?? .null, "upload_mbps": r.uploadMbps.map { J.n($0) } ?? .null,
                         "dns_ms": r.dnsMs.map { J.n($0) } ?? .null, "responsiveness_rpm": r.responsivenessRPM.map { J.n($0) } ?? .null,
                         "pings": J.arr(r.pings) { ["target": .string($0.label), "avg_ms": $0.avgMs.map { J.n($0) } ?? .null, "loss_percent": J.n($0.lossPercent)] },
                         "findings": J.arr(r.findings) { ["severity": J.n($0.severity), "title": .string($0.title), "detail": .string($0.detail)] }]
             },
-            AgentTool(name: "get_security_overview", title: "Güvenlik durumu denetleniyor",
+            AgentTool(name: "get_security_overview", title: String(localized: "Checking security"),
                       description: "Security posture (SIP, Gatekeeper, FileVault, firewall, XProtect, sharing), risky startup items, suspicious running processes, extensions and MDM status.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let s = ctx.app.security
                 return ["score": J.n(s.score),
-                        "checks": J.arr(s.posture) { ["check": .string($0.title), "value": .string($0.value), "status": .string(["iyi", "bilgi", "uyarı", "kötü"][$0.status.rawValue]), "detail": .string($0.detail)] },
+                        "checks": J.arr(s.posture) { ["check": .string($0.title), "value": .string($0.value), "status": .string([String(localized: "good"), String(localized: "info"), String(localized: "warning"), String(localized: "bad")][$0.status.rawValue]), "detail": .string($0.detail)] },
                         "risky_startup_items": J.arr(s.launchItems.filter { $0.riskLevel >= 1 }) { ["name": .string($0.displayName), "label": .string($0.label), "risk": .string($0.riskTitle), "reasons": .array($0.reasons.map { .string($0) })] },
                         "suspicious_processes": J.arr(s.suspiciousProcesses) { ["pid": J.n(Int($0.pid)), "name": .string($0.name), "reason": .string($0.reason), "level": J.n($0.level)] },
                         "system_extensions": J.arr(s.systemExtensions) { ["name": .string($0.name), "type": .string($0.category), "enabled": J.b($0.enabled)] },
@@ -303,7 +303,7 @@ enum AgentTools {
                         "browser_extensions_count": J.n(s.browserExtensions.count),
                         "mdm": J.s(s.profilesSummary)]
             },
-            AgentTool(name: "list_startup_items", title: "Başlangıç öğeleri listeleniyor",
+            AgentTool(name: "list_startup_items", title: String(localized: "Listing startup items"),
                       description: "LaunchAgents/LaunchDaemons (things that start automatically) with owner app, signature, risk score and reasons.",
                       schema: J.schema(["only_risky": J.bool("Only medium/high risk")]), kind: .read) { args, ctx in
                 var items = ctx.app.security.launchItems
@@ -314,7 +314,7 @@ enum AgentTools {
                      "reasons": .array(i.reasons.map { .string($0) })]
                 }]
             },
-            AgentTool(name: "list_browser_extensions", title: "Tarayıcı uzantıları inceleniyor",
+            AgentTool(name: "list_browser_extensions", title: String(localized: "Looking at browser extensions"),
                       description: "Installed Chrome/Brave/Edge/Arc/Firefox/Safari extensions with their powerful permissions.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 ["extensions": J.arr(ctx.app.security.browserExtensions) { e in
@@ -322,15 +322,15 @@ enum AgentTools {
                      "powerful_permissions": .array(e.powerful.map { .string($0) }), "installed": J.date(e.installed)]
                 }]
             },
-            AgentTool(name: "list_privacy_permissions", title: "Gizlilik izinleri okunuyor",
+            AgentTool(name: "list_privacy_permissions", title: String(localized: "Reading privacy permissions"),
                       description: "Which apps have camera, microphone, screen recording, accessibility, full disk access, etc. (needs Full Disk Access).",
-                      schema: J.schema(["service": J.str("Optional filter, e.g. 'Kamera' or 'Mikrofon'")]), kind: .read) { args, ctx in
+                      schema: J.schema(["service": J.str(String(localized: "Optional filter, e.g. 'Camera' or 'Microphone'"))]), kind: .read) { args, ctx in
                 var t = ctx.app.security.tcc
                 if let s = args.str("service")?.lowercased(), !s.isEmpty { t = t.filter { $0.serviceTitle.lowercased().contains(s) || $0.service.lowercased().contains(s) } }
                 return ["available": J.b(ctx.app.security.tccAvailable),
                         "permissions": J.arr(t) { ["permission": .string($0.serviceTitle), "app": .string($0.clientName), "allowed": J.b($0.allowed), "changed": J.date($0.modified)] }]
             },
-            AgentTool(name: "list_devices", title: "Cihazlar taranıyor",
+            AgentTool(name: "list_devices", title: String(localized: "Scanning devices"),
                       description: "Bluetooth devices (with battery levels), USB devices, audio devices, which apps use the microphone, camera state and displays.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let d = ctx.app.devices
@@ -342,7 +342,7 @@ enum AgentTools {
                         "camera_in_use": J.b(d.cameraInUse),
                         "displays": J.arr(d.displays) { ["name": .string($0.name), "resolution": .string("\($0.width)×\($0.height)"), "refresh_hz": J.n($0.refresh), "builtin": J.b($0.builtin)] }]
             },
-            AgentTool(name: "get_storage_overview", title: "Depolama özeti okunuyor",
+            AgentTool(name: "get_storage_overview", title: String(localized: "Reading the storage overview"),
                       description: "Disks with used/free/purgeable space, current scan status, and the smart-cleanup summary per category.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let s = ctx.app.storage
@@ -351,14 +351,14 @@ enum AgentTools {
                         "cleanup": J.arr(s.cleanupGroups) { g in ["category": .string(g.kind.title), "total": J.bytes(g.total), "items": J.n(g.items.count), "lowest_risk": .string(g.risk.title)] },
                         "safe_to_clean_total": J.bytes(s.safeCleanupTotal)]
             },
-            AgentTool(name: "scan_storage", title: "Disk taranıyor",
+            AgentTool(name: "scan_storage", title: String(localized: "Scanning the disk"),
                       description: "Starts a storage scan (read-only). Paths: '/' for the whole startup disk, '~' for home, or a folder. Optionally waits for completion (up to 3 minutes).",
                       schema: J.schema(["path": J.str("Folder to scan; '/' or '~' allowed"), "wait": J.bool("Wait until the scan finishes")]), kind: .read) { args, ctx in
                 let s = ctx.app.storage
                 var p = args.str("path") ?? "/"
                 if p == "~" || p.isEmpty { p = NSHomeDirectory() } else if p.hasPrefix("~/") { p = NSHomeDirectory() + p.dropFirst(1) }
                 let target = p == "/" ? ScanTarget(path: "/System/Volumes/Data", name: "Macintosh HD", symbol: "internaldrive") : ScanTarget(path: p, name: (p as NSString).lastPathComponent, symbol: "folder")
-                guard FileManager.default.fileExists(atPath: target.path) else { throw ToolError(message: "Klasör bulunamadı.") }
+                guard FileManager.default.fileExists(atPath: target.path) else { throw ToolError(message: String(localized: "Folder not found.")) }
                 ctx.app.section = .storage
                 s.tab = .map
                 s.scan(target)
@@ -367,7 +367,7 @@ enum AgentTools {
                 }
                 return ["scanning": J.b(s.scanning), "files": J.n(s.progress.files), "bytes": J.bytes(s.progress.bytes)]
             },
-            AgentTool(name: "get_folder_contents", title: "Klasör içeriği inceleniyor",
+            AgentTool(name: "get_folder_contents", title: String(localized: "Looking at the folder's contents"),
                       description: "Largest items inside a folder with sizes and last-modified/opened dates (from the latest scan when available). Names only, never contents.",
                       schema: J.schema(["path": J.str("Folder path ('~' allowed)"), "limit": J.int("Default 30")], required: ["path"]), kind: .read) { args, ctx in
                 var p = args.str("path") ?? "~"
@@ -381,13 +381,13 @@ enum AgentTools {
                     })]
                 }
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? []
-                guard !names.isEmpty else { throw ToolError(message: "Klasör boş veya okunamıyor.") }
+                guard !names.isEmpty else { throw ToolError(message: String(localized: "The folder is empty or cannot be read.")) }
                 let measured = await Task.detached { names.prefix(200).map { n in (n, PathSize.measure(p + "/" + n, limitSeconds: 2)) } }.value
                 return ["path": .string(AIPrivacy.path(p)), "items": .array(measured.sorted { $0.1.size > $1.1.size }.prefix(limit).map { n, m in
                     ["name": .string(n), "size": J.bytes(m.size), "newest_change": J.date(m.newest), "files": J.n(m.count)]
                 })]
             },
-            AgentTool(name: "get_cleanup_suggestions", title: "Temizlik önerileri hazırlanıyor",
+            AgentTool(name: "get_cleanup_suggestions", title: String(localized: "Preparing cleanup suggestions"),
                       description: "Watchtower's smart cleanup findings (caches, logs, leftovers of uninstalled apps, old downloads, unused apps, iOS backups…) with risk level and explanation.",
                       schema: J.schema(["limit": J.int("Items per category, default 8")]), kind: .read) { args, ctx in
                 let s = ctx.app.storage
@@ -400,44 +400,44 @@ enum AgentTools {
                     })]
                 }]
             },
-            AgentTool(name: "find_large_files", title: "Büyük dosyalar aranıyor",
+            AgentTool(name: "find_large_files", title: String(localized: "Looking for large files"),
                       description: "Largest files from the latest storage scan (run scan_storage first).",
                       schema: J.schema(["min_mb": J.int("Minimum size in MB (default 200)"), "limit": J.int("Default 30")]), kind: .read) { args, ctx in
                 let s = ctx.app.storage
-                guard let tree = s.tree else { throw ToolError(message: "Önce scan_storage ile bir tarama yapın.") }
+                guard let tree = s.tree else { throw ToolError(message: String(localized: "Run a scan with scan_storage first.")) }
                 let min = Int64(args.int("min_mb") ?? 200) * 1_000_000
                 let files = tree.files(minSize: min).sorted { tree.size[Int($0)] > tree.size[Int($1)] }.prefix(args.int("limit") ?? 30)
                 return ["files": .array(files.map { i in ["path": .string(AIPrivacy.path(s.realPath(i))), "size": J.bytes(tree.size[Int(i)]), "modified": J.date(tree.modified(i)), "accessed": J.date(tree.accessed(i))] })]
             },
-            AgentTool(name: "get_file_info", title: "Dosya bilgisi okunuyor",
+            AgentTool(name: "get_file_info", title: String(localized: "Reading file info"),
                       description: "Metadata of a file/folder: size, created/modified/last-opened dates, where it was downloaded from, which app made/owns it, and Watchtower's safety note. Never returns contents.",
                       schema: J.schema(["path": J.str("Path ('~' allowed)")], required: ["path"]), kind: .read) { args, _ in
                 var p = args.str("path") ?? ""
                 if p.hasPrefix("~/") { p = NSHomeDirectory() + p.dropFirst(1) }
-                guard FileManager.default.fileExists(atPath: p) else { throw ToolError(message: "Dosya bulunamadı.") }
+                guard FileManager.default.fileExists(atPath: p) else { throw ToolError(message: String(localized: "File not found.")) }
                 let d = await Task.detached { FileDetails.load(path: p, treeSize: nil, itemCount: nil) }.value
                 return ["path": .string(AIPrivacy.path(d.path)), "kind": .string(d.kind), "folder": J.b(d.isDirectory), "size": J.bytes(d.allocatedSize),
                         "created": J.date(d.created), "modified": J.date(d.modified), "last_opened": J.date(d.lastOpened), "open_count": d.useCount.map { J.n($0) } ?? .null,
                         "downloaded_from": .array(d.whereFrom.prefix(2).map { .string($0) }), "downloaded_by": J.s(d.downloadedBy), "owner_app": J.s(d.ownerApp),
                         "owner_installed": d.ownerInstalled.map { J.b($0) } ?? .null, "note": J.s(d.smartNote), "risk": J.s(d.risk?.title)]
             },
-            AgentTool(name: "list_rules", title: "Kurallar okunuyor",
+            AgentTool(name: "list_rules", title: String(localized: "Reading rules"),
                       description: "Active per-app internet block/limit rules, blocked domains and alert rules.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let r = ctx.app.rules
-                return ["network_rules": J.arr(r.netRules) { x in ["id": .string(x.id), "app": .string(x.appName), "action": .string(x.action == .block ? "engelle" : "sınırla"), "down_kbps": x.downKbps.map { J.n($0) } ?? .null, "up_kbps": x.upKbps.map { J.n($0) } ?? .null, "enabled": J.b(x.enabled)] },
+                return ["network_rules": J.arr(r.netRules) { x in ["id": .string(x.id), "app": .string(x.appName), "action": .string(x.action == .block ? String(localized: "block") : String(localized: "limit")), "down_kbps": x.downKbps.map { J.n($0) } ?? .null, "up_kbps": x.upKbps.map { J.n($0) } ?? .null, "enabled": J.b(x.enabled)] },
                         "blocked_domains": .array(r.blockedDomains.map { .string($0) }),
                         "alerts": J.arr(r.alertRules) { ["id": .string($0.id), "rule": .string($0.summary), "enabled": J.b($0.enabled)] },
                         "enforcement_available": J.b(ctx.app.helper.isConnected)]
             },
-            AgentTool(name: "get_activity_log", title: "Etkinlik günlüğü okunuyor",
+            AgentTool(name: "get_activity_log", title: String(localized: "Reading the activity log"),
                       description: "Recent events recorded by Watchtower (new apps online, device changes, actions taken, alerts).",
                       schema: J.schema(["limit": J.int("Default 40")]), kind: .read) { args, ctx in
                 ["events": .array(ctx.app.activity.events.prefix(args.int("limit") ?? 40).map { e in
                     ["time": J.date(e.time), "area": .string(e.kind.title), "title": .string(AIPrivacy.text(e.title)), "detail": J.s(e.detail.map(AIPrivacy.text)), "by": J.s(e.actor)]
                 })]
             },
-            AgentTool(name: "list_installed_apps", title: "Yüklü uygulamalar listeleniyor",
+            AgentTool(name: "list_installed_apps", title: String(localized: "Listing installed apps"),
                       description: "Installed apps with size and when they were last opened; optionally only apps unused for N days.",
                       schema: J.schema(["unused_days": J.int("Only apps not opened for at least this many days")]), kind: .read) { args, ctx in
                 let s = ctx.app.storage
@@ -452,54 +452,54 @@ enum AgentTools {
     // MARK: Action tools (always approval-gated)
 
     static func denied(_ r: ApprovalResult) -> JSONValue {
-        ["status": "denied", "message": .string("Kullanıcı bu işlemi onaylamadı." + (r.note.map { " Kullanıcının notu: \($0)" } ?? ""))]
+        ["status": "denied", "message": .string(String(localized: "The user did not approve this action.") + (r.note.map { String(localized: " User's note: \($0)") } ?? ""))]
     }
     static func done(_ msg: String, note: String? = nil) -> JSONValue {
-        ["status": "done", "message": .string(msg + (note.map { " (Kullanıcının notu: \($0))" } ?? ""))]
+        ["status": "done", "message": .string(msg + (note.map { String(localized: " (User's note: \($0))") } ?? ""))]
     }
 
     static func actionTools(_ app: AppModel) -> [AgentTool] {
         [
-            AgentTool(name: "quit_app", title: "Uygulama kapatma isteği",
+            AgentTool(name: "quit_app", title: String(localized: "Request to quit an app"),
                       description: "Quits an app (all its processes). Asks the user for approval inside Watchtower first.",
                       schema: J.schema(["app": J.str("App id or name"), "force": J.bool("Force quit (unsaved work is lost)"), "reason": J.str("Why, shown to the user")], required: ["app"]), kind: .action) { args, ctx in
-                guard let g = group(ctx.app, args.str("app")) else { throw ToolError(message: "Uygulama bulunamadı.") }
+                guard let g = group(ctx.app, args.str("app")) else { throw ToolError(message: String(localized: "App not found.")) }
                 let force = args.flag("force") ?? false
-                let r = await ctx.approve("\(g.name) \(force ? "zorla " : "")kapatılsın mı?",
-                                          (args.str("reason").map { "Gerekçe: \($0)\n" } ?? "") + "\(g.processCount) süreç · %\(Int(g.cpu)) işlemci · \(Fmt.memory(g.memory)) bellek." + (force ? "\nKaydedilmemiş çalışmalar kaybolur." : ""),
+                let r = await ctx.approve(String(localized: "Quit \(g.name)\(force ? String(localized: " by force") : "")?"),
+                                          (args.str("reason").map { String(localized: "Reason: \($0)\n") } ?? "") + String(localized: "\(g.processCount) processes · \(Int(g.cpu))% CPU · \(Fmt.memory(g.memory)) memory.") + (force ? String(localized: "\nUnsaved work will be lost.") : ""),
                                           risk: force ? 2 : 1, symbol: "xmark.app")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.quit(group: g, force: force, actor: ctx.agentName) { throw ToolError(message: e) }
-                return done("\(g.name) kapatıldı.", note: r.note)
+                return done(String(localized: "\(g.name) was quit."), note: r.note)
             },
-            AgentTool(name: "kill_process", title: "Süreç sonlandırma isteği",
+            AgentTool(name: "kill_process", title: String(localized: "Request to end a process"),
                       description: "Terminates a single process by pid (approval required).",
                       schema: J.schema(["pid": J.int("Process id"), "force": J.bool("SIGKILL instead of SIGTERM"), "reason": J.str("Why")], required: ["pid"]), kind: .action) { args, ctx in
-                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: "pid gerekli") }
+                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: String(localized: "pid required")) }
                 let name = IdentityCache.shared.identity(pid: pid).displayName
-                let r = await ctx.approve("\(name) (\(pid)) sonlandırılsın mı?", args.str("reason") ?? "Süreç kapatılacak.", risk: 2, symbol: "xmark.octagon")
+                let r = await ctx.approve(String(localized: "End \(name) (\(pid))?"), args.str("reason") ?? String(localized: "The process will be ended."), risk: 2, symbol: "xmark.octagon")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.signal(pid: pid, (args.flag("force") ?? false) ? SIGKILL : SIGTERM, actor: ctx.agentName) { throw ToolError(message: e) }
-                return done("\(name) sonlandırıldı.", note: r.note)
+                return done(String(localized: "\(name) was ended."), note: r.note)
             },
-            AgentTool(name: "pause_process", title: "Süreç duraklatma isteği",
+            AgentTool(name: "pause_process", title: String(localized: "Request to pause a process"),
                       description: "Pauses (SIGSTOP) or resumes (SIGCONT) a process — useful to temporarily freeze something heavy without quitting it.",
                       schema: J.schema(["pid": J.int("Process id"), "pause": J.bool("true = pause, false = resume")], required: ["pid", "pause"]), kind: .action) { args, ctx in
-                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: "pid gerekli") }
+                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: String(localized: "pid required")) }
                 let pause = args.flag("pause") ?? true
                 let name = IdentityCache.shared.identity(pid: pid).displayName
-                let r = await ctx.approve("\(name) \(pause ? "duraklatılsın" : "devam ettirilsin") mı?", pause ? "Süreç donar; devam ettirene kadar hiçbir şey yapmaz." : "Süreç kaldığı yerden devam eder.", risk: 1, symbol: pause ? "pause.circle" : "play.circle")
+                let r = await ctx.approve((pause ? String(localized: "Pause \(name)?") : String(localized: "Resume \(name)?")), pause ? String(localized: "The process freezes and does nothing until it is resumed.") : String(localized: "The process continues where it left off."), risk: 1, symbol: pause ? "pause.circle" : "play.circle")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.signal(pid: pid, pause ? SIGSTOP : SIGCONT, actor: ctx.agentName) { throw ToolError(message: e) }
-                return done("\(name) \(pause ? "duraklatıldı" : "devam ediyor").", note: r.note)
+                return done(pause ? String(localized: "\(name) paused.") : String(localized: "\(name) resumed."), note: r.note)
             },
-            AgentTool(name: "set_process_priority", title: "Öncelik değiştirme isteği",
+            AgentTool(name: "set_process_priority", title: String(localized: "Request to change priority"),
                       description: "Lowers or restores a process' CPU priority; 'background' moves it to efficiency cores only.",
                       schema: J.schema(["pid": J.int("Process id"), "mode": J.oneOf(["low", "normal", "background", "foreground"], "Priority mode")], required: ["pid", "mode"]), kind: .action) { args, ctx in
-                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: "pid gerekli") }
+                guard let pid = args.int("pid").map(Int32.init) else { throw ToolError(message: String(localized: "pid required")) }
                 let mode = args.str("mode") ?? "low"
                 let name = IdentityCache.shared.identity(pid: pid).displayName
-                let r = await ctx.approve("\(name) önceliği değiştirilsin mi?", "Yeni mod: \(["low": "düşük öncelik", "normal": "normal", "background": "arka plan (verimli çekirdekler)", "foreground": "normal moda dön"][mode] ?? mode)", risk: 0, symbol: "dial.low")
+                let r = await ctx.approve(String(localized: "Change the priority of \(name)?"), String(localized: "New mode: \(["low": String(localized: "low priority"), "normal": "normal", "background": String(localized: "background (efficiency cores)"), "foreground": String(localized: "back to normal")][mode] ?? mode)"), risk: 0, symbol: "dial.low")
                 guard r.isApproved else { return denied(r) }
                 var err: String?
                 switch mode {
@@ -509,129 +509,129 @@ enum AgentTools {
                 default: err = await ctx.app.setPriority(pid: pid, nice: 15, actor: ctx.agentName)
                 }
                 if let err { throw ToolError(message: err) }
-                return done("\(name) önceliği güncellendi.", note: r.note)
+                return done(String(localized: "Priority of \(name) updated."), note: r.note)
             },
-            AgentTool(name: "block_app_network", title: "İnternet engelleme isteği",
+            AgentTool(name: "block_app_network", title: String(localized: "Request to block internet access"),
                       description: "Blocks all internet access for an app (enforced by Watchtower's helper with the macOS packet filter).",
                       schema: J.schema(["app": J.str("App id or name"), "reason": J.str("Why")], required: ["app"]), kind: .action) { args, ctx in
                 let a = netApp(ctx.app, args.str("app"))
                 let g = group(ctx.app, args.str("app"))
-                guard let name = a?.name ?? g?.name else { throw ToolError(message: "Uygulama bulunamadı.") }
+                guard let name = a?.name ?? g?.name else { throw ToolError(message: String(localized: "App not found.")) }
                 let paths = [a?.path ?? g?.path].compactMap { $0 }
-                let r = await ctx.approve("\(name) için internet engellensin mi?", (args.str("reason").map { "Gerekçe: \($0)\n" } ?? "") + "Uygulama internete hiç bağlanamaz. Kurallar ekranından istediğiniz zaman kaldırabilirsiniz." + (ctx.app.helper.isConnected ? "" : "\nNot: Uygulanması için yardımcı servis kurulmalı."), risk: 1, symbol: "network.slash")
+                let r = await ctx.approve(String(localized: "Block internet access for \(name)?"), (args.str("reason").map { String(localized: "Reason: \($0)\n") } ?? "") + String(localized: "The app can't reach the internet at all. You can remove this any time on the Rules screen.") + (ctx.app.helper.isConnected ? "" : String(localized: "\nNote: the helper service must be installed for this to apply.")), risk: 1, symbol: "network.slash")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.blockApp(key: a?.id ?? g?.id ?? name, name: name, paths: paths, actor: ctx.agentName)
-                return done("\(name) için internet engellendi.", note: r.note)
+                return done(String(localized: "Internet access blocked for \(name)."), note: r.note)
             },
-            AgentTool(name: "limit_app_network", title: "Hız sınırlama isteği",
+            AgentTool(name: "limit_app_network", title: String(localized: "Request to limit speed"),
                       description: "Limits an app's download/upload speed in kilobits per second (e.g. 2000 = 2 Mbit/s). 0 stops that direction entirely.",
                       schema: J.schema(["app": J.str("App id or name"), "down_kbps": J.int("Download limit in kbit/s"), "up_kbps": J.int("Upload limit in kbit/s"), "reason": J.str("Why")], required: ["app"]), kind: .action) { args, ctx in
                 let a = netApp(ctx.app, args.str("app"))
                 let g = group(ctx.app, args.str("app"))
-                guard let name = a?.name ?? g?.name else { throw ToolError(message: "Uygulama bulunamadı.") }
+                guard let name = a?.name ?? g?.name else { throw ToolError(message: String(localized: "App not found.")) }
                 let d = args.int("down_kbps"), u = args.int("up_kbps")
-                guard d != nil || u != nil else { throw ToolError(message: "down_kbps veya up_kbps gerekli.") }
-                let r = await ctx.approve("\(name) hızı sınırlansın mı?", "İndirme: \(LimitText.kbps(d)) · Yükleme: \(LimitText.kbps(u))" + (args.str("reason").map { "\nGerekçe: \($0)" } ?? ""), risk: 0, symbol: "gauge.with.dots.needle.33percent")
+                guard d != nil || u != nil else { throw ToolError(message: String(localized: "down_kbps or up_kbps is required.")) }
+                let r = await ctx.approve(String(localized: "Limit the speed of \(name)?"), String(localized: "Download: \(LimitText.kbps(d)) · Upload: \(LimitText.kbps(u))") + (args.str("reason").map { String(localized: "\nReason: \($0)") } ?? ""), risk: 0, symbol: "gauge.with.dots.needle.33percent")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.limitApp(key: a?.id ?? name, name: name, paths: [a?.path ?? g?.path].compactMap { $0 }, downKbps: d, upKbps: u, actor: ctx.agentName)
-                return done("\(name) için hız sınırı uygulandı.", note: r.note)
+                return done(String(localized: "Speed limit applied to \(name)."), note: r.note)
             },
-            AgentTool(name: "remove_network_rules", title: "Ağ kuralı kaldırma isteği",
+            AgentTool(name: "remove_network_rules", title: String(localized: "Request to remove network rules"),
                       description: "Removes block/limit rules for an app, restoring normal internet access.",
                       schema: J.schema(["app": J.str("App name or rule id")], required: ["app"]), kind: .action) { args, ctx in
                 let q = args.str("app") ?? ""
                 let matches = ctx.app.rules.netRules.filter { $0.id == q || $0.appName.lowercased().contains(q.lowercased()) }
-                guard !matches.isEmpty else { throw ToolError(message: "Bu uygulama için kural yok.") }
-                let r = await ctx.approve("\(matches[0].appName) için \(matches.count) ağ kuralı kaldırılsın mı?", "Uygulama yeniden normal şekilde internete erişir.", risk: 0, symbol: "network")
+                guard !matches.isEmpty else { throw ToolError(message: String(localized: "There are no rules for this app.")) }
+                let r = await ctx.approve(String(localized: "Remove \(matches.count) network rules for \(matches[0].appName)?"), String(localized: "The app gets normal internet access again."), risk: 0, symbol: "network")
                 guard r.isApproved else { return denied(r) }
                 for m in matches { ctx.app.rules.remove(ruleID: m.id) }
-                ctx.app.log(.rule, "\(matches[0].appName) ağ kuralları kaldırıldı", actor: ctx.agentName)
-                return done("Kurallar kaldırıldı.", note: r.note)
+                ctx.app.log(.rule, String(localized: "Network rules for \(matches[0].appName) removed"), actor: ctx.agentName)
+                return done(String(localized: "Rules removed."), note: r.note)
             },
-            AgentTool(name: "block_domain", title: "Alan adı engelleme isteği",
+            AgentTool(name: "block_domain", title: String(localized: "Request to block a domain"),
                       description: "Blocks a domain system-wide (all apps) via Watchtower's managed hosts block list.",
                       schema: J.schema(["domain": J.str("e.g. ads.example.com"), "reason": J.str("Why")], required: ["domain"]), kind: .action) { args, ctx in
-                guard let d = args.str("domain"), d.contains(".") else { throw ToolError(message: "Geçerli bir alan adı gerekli.") }
-                let r = await ctx.approve("\(d) engellensin mi?", "Bu Mac'teki hiçbir uygulama bu adrese ulaşamaz." + (args.str("reason").map { "\nGerekçe: \($0)" } ?? ""), risk: 1, symbol: "hand.raised.slash")
+                guard let d = args.str("domain"), d.contains(".") else { throw ToolError(message: String(localized: "A valid domain is required.")) }
+                let r = await ctx.approve(String(localized: "Block \(d)?"), String(localized: "No app on this Mac can reach this address.") + (args.str("reason").map { String(localized: "\nReason: \($0)") } ?? ""), risk: 1, symbol: "hand.raised.slash")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.rules.blockDomain(d)
-                ctx.app.log(.rule, "\(d) engellendi", actor: ctx.agentName)
-                return done("\(d) engellendi.", note: r.note)
+                ctx.app.log(.rule, String(localized: "\(d) blocked"), actor: ctx.agentName)
+                return done(String(localized: "\(d) blocked."), note: r.note)
             },
-            AgentTool(name: "unblock_domain", title: "Alan adı engelini kaldırma isteği",
+            AgentTool(name: "unblock_domain", title: String(localized: "Request to unblock a domain"),
                       description: "Removes a domain from Watchtower's block list.",
                       schema: J.schema(["domain": J.str("Domain")], required: ["domain"]), kind: .action) { args, ctx in
-                guard let d = args.str("domain"), ctx.app.rules.blockedDomains.contains(d) else { throw ToolError(message: "Bu alan adı engelli değil.") }
-                let r = await ctx.approve("\(d) engeli kaldırılsın mı?", "", risk: 0, symbol: "checkmark.circle")
+                guard let d = args.str("domain"), ctx.app.rules.blockedDomains.contains(d) else { throw ToolError(message: String(localized: "This domain is not blocked.")) }
+                let r = await ctx.approve(String(localized: "Unblock \(d)?"), "", risk: 0, symbol: "checkmark.circle")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.rules.unblockDomain(d)
-                return done("\(d) engeli kaldırıldı.", note: r.note)
+                return done(String(localized: "\(d) unblocked."), note: r.note)
             },
-            AgentTool(name: "move_to_trash", title: "Çöp Sepeti'ne taşıma isteği",
+            AgentTool(name: "move_to_trash", title: String(localized: "Request to move to Trash"),
                       description: "Moves files/folders to the Trash (recoverable). Protected system locations are always refused. The user sees the full list and total size before approving.",
                       schema: J.schema(["paths": J.strings("Paths ('~' allowed)"), "reason": J.str("Why these are safe to remove")], required: ["paths"]), kind: .action) { args, ctx in
                 let raw = args["paths"]?.arrayValue?.compactMap(\.stringValue) ?? []
                 let paths = raw.map { $0.hasPrefix("~/") ? NSHomeDirectory() + $0.dropFirst(1) : $0 }.filter { FileManager.default.fileExists(atPath: $0) }
-                guard !paths.isEmpty else { throw ToolError(message: "Geçerli yol yok.") }
+                guard !paths.isEmpty else { throw ToolError(message: String(localized: "No valid path.")) }
                 let blocked = paths.filter(StorageModel.isProtected)
-                guard blocked.isEmpty else { throw ToolError(message: "Korumalı konumlar silinemez: " + blocked.map(AIPrivacy.path).joined(separator: ", ")) }
+                guard blocked.isEmpty else { throw ToolError(message: String(localized: "Protected locations cannot be deleted: ") + blocked.map(AIPrivacy.path).joined(separator: ", ")) }
                 let sizes = await Task.detached { paths.map { PathSize.measure($0, limitSeconds: 4).size } }.value
                 let total = sizes.reduce(0, +)
-                let list = zip(paths, sizes).prefix(12).map { "• \(AIPrivacy.path($0)) — \(Fmt.bytes($1))" }.joined(separator: "\n") + (paths.count > 12 ? "\n… ve \(paths.count - 12) öğe daha" : "")
-                let r = await ctx.approve("\(paths.count) öğe Çöp Sepeti'ne taşınsın mı? (\(Fmt.bytes(total)))", (args.str("reason").map { "Gerekçe: \($0)\n\n" } ?? "") + list + "\n\nÇöp Sepeti'nden geri alınabilir.", risk: 2, symbol: "trash")
+                let list = zip(paths, sizes).prefix(12).map { "• \(AIPrivacy.path($0)) — \(Fmt.bytes($1))" }.joined(separator: "\n") + (paths.count > 12 ? String(localized: "\n… and \(paths.count - 12) more items") : "")
+                let r = await ctx.approve(String(localized: "Move \(paths.count) items to the Trash? (\(Fmt.bytes(total)))"), (args.str("reason").map { String(localized: "Reason: \($0)\n\n") } ?? "") + list + String(localized: "\n\nThey can be restored from the Trash."), risk: 2, symbol: "trash")
                 guard r.isApproved else { return denied(r) }
                 let fails = ctx.app.storage.trash(paths, actor: ctx.agentName)
                 return ["status": "done", "moved": J.n(paths.count - fails.count), "freed": J.bytes(total), "failed": J.arr(fails) { ["path": .string(AIPrivacy.path($0.0)), "error": .string($0.1)] }]
             },
-            AgentTool(name: "disable_startup_item", title: "Başlangıç öğesini devre dışı bırakma isteği",
+            AgentTool(name: "disable_startup_item", title: String(localized: "Request to disable a startup item"),
                       description: "Stops a LaunchAgent/LaunchDaemon and moves its plist to Watchtower's quarantine (restorable).",
                       schema: J.schema(["id": J.str("Item id, label or owner name from list_startup_items")], required: ["id"]), kind: .action) { args, ctx in
                 let q = args.str("id") ?? ""
-                guard let item = ctx.app.security.launchItems.first(where: { $0.id == q || $0.label == q }) ?? ctx.app.security.launchItems.first(where: { $0.displayName.lowercased() == q.lowercased() }) else { throw ToolError(message: "Öğe bulunamadı.") }
-                let r = await ctx.approve("\(item.displayName) başlangıçtan kaldırılsın mı?", "\(item.label)\n\(item.reasons.joined(separator: "\n"))\nKarantinaya alınır; Güvenlik ekranından geri yüklenebilir.", risk: 1, symbol: "power")
+                guard let item = ctx.app.security.launchItems.first(where: { $0.id == q || $0.label == q }) ?? ctx.app.security.launchItems.first(where: { $0.displayName.lowercased() == q.lowercased() }) else { throw ToolError(message: String(localized: "Item not found.")) }
+                let r = await ctx.approve(String(localized: "Remove \(item.displayName) from startup?"), String(localized: "\(item.label)\n\(item.reasons.joined(separator: "\n"))\nIt is quarantined; it can be restored from the Security screen."), risk: 1, symbol: "power")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.security.disable(item, helper: ctx.app.helper) { throw ToolError(message: e) }
-                ctx.app.log(.security, "\(item.displayName) başlangıç öğesi devre dışı bırakıldı", actor: ctx.agentName)
-                return done("\(item.displayName) devre dışı bırakıldı.", note: r.note)
+                ctx.app.log(.security, String(localized: "Startup item \(item.displayName) disabled"), actor: ctx.agentName)
+                return done(String(localized: "\(item.displayName) disabled."), note: r.note)
             },
-            AgentTool(name: "purge_memory", title: "Bellek temizleme isteği",
+            AgentTool(name: "purge_memory", title: String(localized: "Request to free memory"),
                       description: "Frees inactive file cache from RAM (macOS 'purge'). Needs the helper.",
                       schema: J.schema(), kind: .action) { _, ctx in
-                let r = await ctx.approve("Bellekteki disk önbelleği temizlensin mi?", "Kısa süreli yavaşlama olabilir; bellek baskısını geçici olarak azaltır.", risk: 0, symbol: "memorychip")
+                let r = await ctx.approve(String(localized: "Clear the disk cache held in memory?"), String(localized: "There may be a short slowdown; it temporarily lowers memory pressure."), risk: 0, symbol: "memorychip")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.purgeMemory(actor: ctx.agentName) { throw ToolError(message: e) }
-                return done("Bellek önbelleği temizlendi.", note: r.note)
+                return done(String(localized: "Memory cache cleared."), note: r.note)
             },
-            AgentTool(name: "flush_dns", title: "DNS önbelleği temizleme isteği",
+            AgentTool(name: "flush_dns", title: String(localized: "Request to flush the DNS cache"),
                       description: "Clears the DNS cache (fixes some 'site not loading' problems). Needs the helper.",
                       schema: J.schema(), kind: .action) { _, ctx in
-                let r = await ctx.approve("DNS önbelleği temizlensin mi?", "Alan adı çözümlemeleri sıfırlanır.", risk: 0, symbol: "arrow.clockwise")
+                let r = await ctx.approve(String(localized: "Flush the DNS cache?"), String(localized: "Domain name lookups are reset."), risk: 0, symbol: "arrow.clockwise")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.flushDNS(actor: ctx.agentName) { throw ToolError(message: e) }
-                return done("DNS önbelleği temizlendi.", note: r.note)
+                return done(String(localized: "DNS cache flushed."), note: r.note)
             },
-            AgentTool(name: "disconnect_bluetooth_device", title: "Bluetooth bağlantısını kesme isteği",
+            AgentTool(name: "disconnect_bluetooth_device", title: String(localized: "Request to disconnect Bluetooth"),
                       description: "Disconnects a connected Bluetooth device by name or address.",
                       schema: J.schema(["device": J.str("Name or address")], required: ["device"]), kind: .action) { args, ctx in
                 let q = (args.str("device") ?? "").lowercased()
-                guard let d = ctx.app.devices.bluetooth.first(where: { $0.address.lowercased() == q || $0.name.lowercased().contains(q) }) else { throw ToolError(message: "Aygıt bulunamadı.") }
-                let r = await ctx.approve("\(d.name) bağlantısı kesilsin mi?", "", risk: 0, symbol: "dot.radiowaves.left.and.right")
+                guard let d = ctx.app.devices.bluetooth.first(where: { $0.address.lowercased() == q || $0.name.lowercased().contains(q) }) else { throw ToolError(message: String(localized: "Device not found.")) }
+                let r = await ctx.approve(String(localized: "Disconnect \(d.name)?"), "", risk: 0, symbol: "dot.radiowaves.left.and.right")
                 guard r.isApproved else { return denied(r) }
                 if let e = ctx.app.devices.disconnect(d) { throw ToolError(message: e) }
-                ctx.app.log(.device, "\(d.name) bağlantısı kesildi", actor: ctx.agentName)
-                return done("\(d.name) bağlantısı kesildi.", note: r.note)
+                ctx.app.log(.device, String(localized: "\(d.name) disconnected"), actor: ctx.agentName)
+                return done(String(localized: "\(d.name) disconnected."), note: r.note)
             },
-            AgentTool(name: "add_alert_rule", title: "Uyarı kuralı ekleme isteği",
+            AgentTool(name: "add_alert_rule", title: String(localized: "Request to add an alert rule"),
                       description: "Adds a notification rule, e.g. notify when an app uses more than X MB per day or more than Y% CPU.",
                       schema: J.schema(["kind": J.oneOf(["appDataPerDay", "appCPU", "appMemory", "diskFree"], "Rule type"), "app": J.str("Optional app"), "threshold": J.num("MB, %, or GB depending on kind")], required: ["kind", "threshold"]), kind: .action) { args, ctx in
-                guard let k = AlertRule.Kind(rawValue: args.str("kind") ?? "") else { throw ToolError(message: "Geçersiz kural türü.") }
+                guard let k = AlertRule.Kind(rawValue: args.str("kind") ?? "") else { throw ToolError(message: String(localized: "Invalid rule type.")) }
                 let g = group(ctx.app, args.str("app")), a = netApp(ctx.app, args.str("app"))
                 let rule = AlertRule(kind: k, appKey: k == .appDataPerDay ? a?.id : g?.id, appName: a?.name ?? g?.name, threshold: args.dbl("threshold") ?? 0)
-                let r = await ctx.approve("Uyarı kuralı eklensin mi?", rule.summary, risk: 0, symbol: "bell.badge")
+                let r = await ctx.approve(String(localized: "Add the alert rule?"), rule.summary, risk: 0, symbol: "bell.badge")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.rules.upsertAlert(rule)
-                ctx.app.log(.rule, "Uyarı kuralı eklendi", detail: rule.summary, actor: ctx.agentName)
-                return done("Kural eklendi: \(rule.summary)", note: r.note)
+                ctx.app.log(.rule, String(localized: "Alert rule added"), detail: rule.summary, actor: ctx.agentName)
+                return done(String(localized: "Rule added: \(rule.summary)"), note: r.note)
             },
         ]
     }
@@ -640,11 +640,11 @@ enum AgentTools {
 
     static func uiTools(_ app: AppModel) -> [AgentTool] {
         [
-            AgentTool(name: "show_in_app", title: "Watchtower'da gösteriliyor",
+            AgentTool(name: "show_in_app", title: String(localized: "Showing in Watchtower"),
                       description: "Opens a screen in Watchtower so the user can see what you are talking about, and optionally highlights an item (app name, pid, path or startup item label).",
                       schema: J.schema(["section": J.oneOf(AppSection.allCases.map(\.rawValue), "Screen"), "tab": J.str("Optional sub-tab id, e.g. connections, history, startup, cleanup"), "item": J.str("Optional item to select/highlight")], required: ["section"]), kind: .ui) { args, ctx in
                 let a = ctx.app
-                guard let sec = AppSection(rawValue: args.str("section") ?? "") else { throw ToolError(message: "Geçersiz bölüm") }
+                guard let sec = AppSection(rawValue: args.str("section") ?? "") else { throw ToolError(message: String(localized: "Invalid section")) }
                 NSApp.activate(ignoringOtherApps: true)
                 a.section = sec
                 let tab = args.str("tab") ?? ""
@@ -669,13 +669,13 @@ enum AgentTools {
                 }
                 return ["status": "shown"]
             },
-            AgentTool(name: "ask_user", title: "Kullanıcıya soruluyor",
+            AgentTool(name: "ask_user", title: String(localized: "Asking the user"),
                       description: "Asks the user a question inside Watchtower with buttons and/or a free-text answer; returns their answer. Use before deciding anything on their behalf.",
                       schema: J.schema(["question": J.str("Question in Turkish"), "details": J.str("Optional context"), "options": J.strings("Button labels (2-4)"), "allow_text": J.bool("Allow a typed answer (default true)")], required: ["question"]), kind: .ui) { args, ctx in
                 let opts = (args["options"]?.arrayValue?.compactMap(\.stringValue) ?? []).prefix(4).enumerated().map { ApprovalOption(id: String($0.offset), title: $0.element, role: $0.offset == 0 ? .primary : .normal) }
-                ctx.session?.note("Soru: \(args.str("question") ?? "")")
+                ctx.session?.note(String(localized: "Question: \(args.str("question") ?? "")"))
                 let r = await ctx.app.agent.requestApproval(agent: ctx.agentName, title: args.str("question") ?? "?", detail: args.str("details") ?? "", risk: 0, symbol: "questionmark.bubble",
-                                                            options: opts.isEmpty ? [ApprovalOption(id: "ok", title: "Tamam", role: .primary)] : Array(opts), allowsText: args.flag("allow_text") ?? true, isQuestion: true)
+                                                            options: opts.isEmpty ? [ApprovalOption(id: "ok", title: String(localized: "OK"), role: .primary)] : Array(opts), allowsText: args.flag("allow_text") ?? true, isQuestion: true)
                 switch r {
                 case .answered(let o, let t):
                     let label = o.flatMap { id in opts.first { $0.id == id }?.title }
@@ -684,8 +684,8 @@ enum AgentTools {
                 case .approved(let n): return ["choice": J.s(opts.first?.title), "text": J.s(n)]
                 }
             },
-            AgentTool(name: "report_progress", title: "Durum bildiriliyor",
-                      description: "Shows a short progress note in Watchtower's AI activity panel (e.g. 'Ağ trafiğini inceliyorum').",
+            AgentTool(name: "report_progress", title: String(localized: "Reporting status"),
+                      description: "Shows a short progress note in Watchtower's AI activity panel (e.g. 'Looking at network traffic').",
                       schema: J.schema(["message": J.str("Short Turkish status")], required: ["message"]), kind: .ui) { args, ctx in
                 ctx.session?.note(args.str("message") ?? "")
                 return ["status": "ok"]

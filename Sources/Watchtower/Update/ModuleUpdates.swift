@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Updates of the services ("modules") behind sections: the privileged helper (Ağ, Kurallar, Kurulum Dedektifi), the DPI
+/// Updates of the services ("modules") behind sections: the privileged helper (Network, Rules, Install Detective), the DPI
 /// service and the Replay service. The sidebar only shows which sections have one; the yellow strip at the bottom left
 /// installs all of them at once. The root services share one script, so the Mac password is asked once.
 ///
@@ -16,9 +16,9 @@ final class ModuleUpdates {
 
         var title: String {
             switch self {
-            case .helper: return "Yardımcı servis"
-            case .dpi: return "DPI Bypass servisi"
-            case .replay: return "Replay Buffer servisi"
+            case .helper: return String(localized: "Helper service")
+            case .dpi: return String(localized: "DPI Bypass service")
+            case .replay: return String(localized: "Replay Buffer service")
             }
         }
 
@@ -36,11 +36,11 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return "Kurulum Dedektifi'nde dosyayı hangi programın yazdığı (\"Kim yaptı\") görünür; canlı dosya izleme yoğun anlarda geride kalmaz, hemen durur."
+                return String(localized: "Install Detective shows which program wrote a file (\"Who did it\"); live file watching never falls behind at busy moments and stops right away.")
             case .dpi:
-                return "Her sitenin ilk denemesinde ölçülmüş sahte paket gönderilir; engelli siteler sıfırlanmadan açılır."
+                return String(localized: "A measured fake packet is sent on every site's first try; blocked sites open without being reset.")
             case .replay:
-                return "Kayıtlar Watchtower içinde oynatılır, düzenlenen klipler arka planda kaydedilir, kesilen boşluklar siyah kalır."
+                return String(localized: "Clips play inside Watchtower, edited clips are saved in the background, cut gaps stay black.")
             }
         }
     }
@@ -106,12 +106,12 @@ final class ModuleUpdates {
             var parts: [(Module, String)] = []
             if list.contains(.helper) {
                 current = .helper
-                if let s = await app.helper.prepareInstall() { parts.append((.helper, s)) } else { errors.append("Yardımcı servis hazırlanamadı") }
+                if let s = await app.helper.prepareInstall() { parts.append((.helper, s)) } else { errors.append(String(localized: "The helper service could not be prepared")) }
             }
             if list.contains(.dpi) {
                 current = .dpi
                 if let s = await app.dpi.prepareInstall() { parts.append((.dpi, s)) }
-                else { errors.append(app.dpi.actionError ?? "DPI servisi hazırlanamadı") }
+                else { errors.append(app.dpi.actionError ?? String(localized: "The DPI service could not be prepared")) }
             }
             if !parts.isEmpty {
                 current = parts.first?.0
@@ -123,7 +123,7 @@ final class ModuleUpdates {
                 script += "exit 0\n"
                 let names = parts.map(\.0.title).joined(separator: ", ")
                 let result = await app.helper.runPrivilegedResult(
-                    script: script, prompt: "Watchtower modüllerini güncellemek istiyor: \(names).")
+                    script: script, prompt: String(localized: "Watchtower wants to update its modules: \(names)."))
                 let cancelled = result.status != 0
                 for (m, _) in parts {
                     current = m
@@ -135,19 +135,19 @@ final class ModuleUpdates {
                         _ = await app.dpi.finishInstall(ok: !failed)
                     case .replay: break
                     }
-                    if failed && !cancelled { errors.append("\(m.title) kurulamadı") }
+                    if failed && !cancelled { errors.append(String(localized: "\(m.title) could not be installed")) }
                 }
                 if cancelled {
-                    errors.append(result.err.contains("-128") ? "Güncelleme iptal edildi" : "Yönetici izni alınamadı")
+                    errors.append(result.err.contains("-128") ? String(localized: "Update cancelled") : String(localized: "Administrator permission could not be obtained"))
                 }
             }
             if list.contains(.replay) {
                 current = .replay
-                if !(await app.replay.install()) { errors.append(app.replay.actionError ?? "Replay servisi kurulamadı") }
+                if !(await app.replay.install()) { errors.append(app.replay.actionError ?? String(localized: "The Replay service could not be installed")) }
             }
             lastError = errors.isEmpty ? nil : errors.joined(separator: " · ")
             if errors.isEmpty {
-                app.log(.update, "Modüller güncellendi", detail: list.map(\.title).joined(separator: ", "), severity: 0)
+                app.log(.update, String(localized: "Modules updated"), detail: list.map(\.title).joined(separator: ", "), severity: 0)
             }
         }
     }

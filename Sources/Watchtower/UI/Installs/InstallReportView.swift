@@ -37,21 +37,21 @@ struct InstallReportView: View {
             .padding(24)
         }
         .sheet(isPresented: $showUninstall) { InstallUninstallSheet(report: r) }
-        .confirmationDialog("\"\(r.title)\" raporu silinsin mi?", isPresented: $confirmDelete) {
-            Button("Raporu Sil", role: .destructive) { app.installs.delete(r.id); back() }
-        } message: { Text("Yalnızca rapor silinir; kurulan uygulamaya dokunulmaz.") }
+        .confirmationDialog("Delete the report \"\(r.title)\"?", isPresented: $confirmDelete) {
+            Button("Delete Report", role: .destructive) { app.installs.delete(r.id); back() }
+        } message: { Text("Only the report is deleted; the installed app is not touched.") }
     }
 
     private var header: some View {
         let r = report
         return HStack(spacing: 10) {
-            Button(action: back) { Label("Raporlar", systemImage: "chevron.left") }
+            Button(action: back) { Label("Reports", systemImage: "chevron.left") }
             Spacer()
-            Button { app.installs.togglePin(r.id) } label: { Label(r.pinned ? "Sabitlemeyi Kaldır" : "Sabitle", systemImage: r.pinned ? "pin.slash" : "pin") }
-                .help("Sabitlenen rapor saklama süresi dolsa da silinmez")
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Raporu Sil", systemImage: "trash") }
+            Button { app.installs.togglePin(r.id) } label: { Label(r.pinned ? String(localized: "Unpin") : String(localized: "Pin"), systemImage: r.pinned ? "pin.slash" : "pin") }
+                .help("A pinned report is not deleted even when its retention time runs out")
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Report", systemImage: "trash") }
             if !r.removableItems.isEmpty {
-                Button { showUninstall = true } label: { Label("Kalıntısız Kaldır…", systemImage: "trash.slash.fill") }
+                Button { showUninstall = true } label: { Label("Remove Without Leftovers…", systemImage: "trash.slash.fill") }
                     .buttonStyle(.borderedProminent).tint(.red)
             }
         }
@@ -73,7 +73,7 @@ struct InstallReportView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text(r.title).font(.title2.weight(.bold))
-                            if r.uninstalledAt != nil { Pill(text: "Kaldırıldı \(TR.ago(r.uninstalledAt))", color: .secondary, symbol: "trash") }
+                            if r.uninstalledAt != nil { Pill(text: String(localized: "Removed \(TR.ago(r.uninstalledAt))"), color: .secondary, symbol: "trash") }
                         }
                         Text("\(r.trigger.title)\(r.triggerDetail.map { " · \($0)" } ?? "") · \(TR.date(r.started)) · \(Self.durationText(r.duration))")
                             .font(.callout).foregroundStyle(.secondary)
@@ -87,11 +87,11 @@ struct InstallReportView: View {
                         HStack(spacing: 10) {
                             AppIconView(path: FileManager.default.fileExists(atPath: s.path) ? s.path : nil, size: 22)
                             Text(s.name).font(.callout.weight(.semibold))
-                            if let v = s.version { Text("sürüm \(v)").font(.caption).foregroundStyle(.secondary) }
+                            if let v = s.version { Text("version \(v)").font(.caption).foregroundStyle(.secondary) }
                             if let id = s.bundleID { Text(id).font(.caption.monospaced()).foregroundStyle(.tertiary).lineLimit(1) }
                             Spacer()
                             if let sig = s.signer {
-                                let good = sig.hasPrefix("Onaylı") || sig.hasPrefix("App Store") || sig.hasPrefix("Apple")
+                                let good = sig.hasPrefix(String(localized: "Notarized")) || sig.hasPrefix("App Store") || sig.hasPrefix("Apple")
                                 Pill(text: sig, color: good ? .green : .orange, symbol: good ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                                     .help(sig)
                             }
@@ -110,7 +110,7 @@ struct InstallReportView: View {
                     }
                 }
                 if r.fileWatchMissing {
-                    Label("Bu kayıt sırasında yardımcı servis bağlı değildi: rapor önemli konumların önce/sonra karşılaştırmasından hazırlandı.",
+                    Label("The helper service was not connected during this recording: the report was made from a before/after comparison of important locations.",
                           systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -121,29 +121,29 @@ struct InstallReportView: View {
         let r = report
         var parts: [String] = []
         let created = r.created
-        parts.append("\(created.count) öğe ekledi (\(Fmt.bytes(r.addedSize)))")
+        parts.append(String(localized: "added \(created.count) items (\(Fmt.bytes(r.addedSize)))"))
         let mod = r.items.filter { $0.status == .modified }.count
-        if mod > 0 { parts.append("\(mod) öğeyi değiştirdi") }
+        if mod > 0 { parts.append(String(localized: "changed \(mod) items")) }
         let del = r.items.filter { $0.status == .deleted }.count
-        if del > 0 { parts.append("\(del) öğeyi sildi") }
-        var s = "Bu kurulum " + parts.joined(separator: ", ") + "."
+        if del > 0 { parts.append(String(localized: "deleted \(del) items")) }
+        var s = String(localized: "This installation ") + parts.joined(separator: ", ") + "."
         let risky = r.riskyItems.filter { $0.status == .created || $0.status == .modified }
         if risky.isEmpty && r.loginItems.isEmpty && r.shellChanges.isEmpty {
-            s += " Mac'in açılışına ya da sistem ayarlarına dokunan bir şey eklemedi."
+            s += String(localized: " It added nothing that touches the Mac's startup or system settings.")
         } else {
             var w: [String] = []
             let la = risky.filter { $0.category == .launchAgent || $0.category == .launchDaemon }.count + r.loginItems.count
-            if la > 0 { w.append("\(la) arka planda / açılışta çalışan öğe") }
+            if la > 0 { w.append(String(localized: "\(la) items that run in the background / at startup")) }
             let ht = risky.filter { $0.category == .helperTool }.count
-            if ht > 0 { w.append("\(ht) yönetici yetkili yardımcı") }
+            if ht > 0 { w.append(String(localized: "\(ht) privileged helpers")) }
             let sx = risky.filter { $0.category == .systemExtension }.count
-            if sx > 0 { w.append("\(sx) sistem uzantısı") }
-            if !r.shellChanges.isEmpty { w.append("Terminal ayarlarında değişiklik") }
+            if sx > 0 { w.append(String(localized: "\(sx) system extensions")) }
+            if !r.shellChanges.isEmpty { w.append(String(localized: "Change to Terminal settings")) }
             let sc = risky.filter { $0.category == .systemConfig || $0.category == .userAccount }.count
-            if sc > 0 { w.append("\(sc) sistem ayarı/hesap değişikliği") }
-            if !w.isEmpty { s += " Dikkat: " + w.joined(separator: ", ") + "." }
+            if sc > 0 { w.append(String(localized: "\(sc) system setting/account changes")) }
+            if !w.isEmpty { s += String(localized: " Attention: ") + w.joined(separator: ", ") + "." }
         }
-        if !r.hosts.isEmpty { s += " Kurulum sırasında \(Set(r.hosts.map(\.host)).count) farklı sunucuya bağlanıldı." }
+        if !r.hosts.isEmpty { s += String(localized: " It connected to \(Set(r.hosts.map(\.host)).count) different servers during installation.") }
         return s
     }
 
@@ -153,18 +153,18 @@ struct InstallReportView: View {
         if !risky.isEmpty || !r.loginItems.isEmpty || !r.shellChanges.isEmpty {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    CardHeader(title: "Dikkat gerektirenler", symbol: "exclamationmark.shield.fill", tint: .orange,
-                               subtitle: "Mac'in açılışını, arka planını ya da sistem ayarlarını etkileyen değişiklikler")
+                    CardHeader(title: String(localized: "Needs attention"), symbol: "exclamationmark.shield.fill", tint: .orange,
+                               subtitle: String(localized: "Changes that affect the Mac's startup, background or system settings"))
                     ForEach(risky) { it in ItemRow(item: it, emphasized: true) }
                     ForEach(r.loginItems, id: \.self) { li in
                         HStack(spacing: 10) {
                             Image(systemName: "person.badge.clock.fill").foregroundStyle(.orange).frame(width: 22)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Arka plan öğesi kaydedildi: \(li.name)").font(.callout.weight(.medium))
+                                Text("Background item registered: \(li.name)").font(.callout.weight(.medium))
                                 Text(li.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer()
-                            Button("Başlangıç Öğelerine Git") { app.securityTab = .startup; app.section = .security }.controlSize(.small)
+                            Button("Go to Startup Items") { app.securityTab = .startup; app.section = .security }.controlSize(.small)
                         }
                     }
                     ForEach(r.shellChanges, id: \.path) { c in ShellChangeView(reportID: r.id, change: c) }
@@ -179,11 +179,11 @@ struct InstallReportView: View {
             .sorted { a, b in a.key.risk != b.key.risk ? a.key.risk > b.key.risk : a.value.count > b.value.count }
         return Card {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: "Tüm değişiklikler", symbol: "list.bullet.rectangle.fill", tint: .teal, subtitle: "Konuma göre; bir satıra tıklayıp Finder'da gösterebilirsiniz") {
-                    Toggle("Geçici dosyalar", isOn: $showTemp).toggleStyle(.checkbox).controlSize(.small)
+                CardHeader(title: String(localized: "All changes"), symbol: "list.bullet.rectangle.fill", tint: .teal, subtitle: String(localized: "By location; click a row to show it in Finder")) {
+                    Toggle("Temporary files", isOn: $showTemp).toggleStyle(.checkbox).controlSize(.small)
                 }
                 if groups.isEmpty {
-                    Text("Kalıcı bir değişiklik bulunmadı.").font(.callout).foregroundStyle(.secondary)
+                    Text("No lasting change found.").font(.callout).foregroundStyle(.secondary)
                 }
                 ForEach(groups, id: \.key) { cat, items in
                     DisclosureGroup(isExpanded: Binding(get: { expanded.contains(cat) || groups.count <= 3 },
@@ -211,7 +211,7 @@ struct InstallReportView: View {
         let hosts = report.hosts.sorted { $0.bytes > $1.bytes }
         return Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Bağlandığı sunucular", symbol: "network", tint: .blue, subtitle: "Kurulum ve yeni uygulama")
+                CardHeader(title: String(localized: "Servers it connected to"), symbol: "network", tint: .blue, subtitle: String(localized: "Installer and the new app"))
                 ForEach(hosts.prefix(20), id: \.self) { h in
                     HStack {
                         Text(h.host).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
@@ -220,7 +220,7 @@ struct InstallReportView: View {
                         Text(Fmt.bytes(h.bytes)).font(.caption.monospacedDigit()).frame(width: 70, alignment: .trailing)
                     }
                 }
-                if hosts.count > 20 { Text("+\(hosts.count - 20) sunucu daha").font(.caption).foregroundStyle(.secondary) }
+                if hosts.count > 20 { Text("+\(hosts.count - 20) more servers").font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
@@ -228,11 +228,11 @@ struct InstallReportView: View {
     private var receiptsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Kurulum paketleri", symbol: "shippingbox.fill", tint: .brown, subtitle: "macOS'un paket kayıtlarından")
+                CardHeader(title: String(localized: "Installer packages"), symbol: "shippingbox.fill", tint: .brown, subtitle: String(localized: "From macOS package receipts"))
                 ForEach(report.receipts, id: \.self) { rc in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(rc.id).font(.callout.monospaced()).lineLimit(1)
-                        Text([rc.version.map { "sürüm \($0)" }, "\(rc.files) dosya", rc.location.map { "konum \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                        Text([rc.version.map { String(localized: "version \($0)") }, String(localized: "\(rc.files) files"), rc.location.map { String(localized: "location \($0)") }].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -247,12 +247,12 @@ struct InstallReportView: View {
         }
         return Card {
             VStack(alignment: .leading, spacing: 8) {
-                CardHeader(title: "Ayrıntılı kayıt", symbol: "list.bullet.clipboard.fill", tint: .gray,
-                           subtitle: "\(r.eventCount) dosya işlemi" + (r.eventCount > r.events.count ? " (ilk \(r.events.count) tanesi saklandı)" : "")) {
-                    TextField("Yol ya da süreç ara", text: $filter).textFieldStyle(.roundedBorder).frame(width: 220)
+                CardHeader(title: String(localized: "Detailed log"), symbol: "list.bullet.clipboard.fill", tint: .gray,
+                           subtitle: String(localized: "\(r.eventCount) file operations") + (r.eventCount > r.events.count ? String(localized: " (first \(r.events.count) kept)") : "")) {
+                    TextField("Search path or process", text: $filter).textFieldStyle(.roundedBorder).frame(width: 220)
                 }
                 if list.isEmpty {
-                    Text(r.events.isEmpty ? "Bu kayıtta canlı dosya akışı yok." : "Eşleşen işlem yok.").font(.callout).foregroundStyle(.secondary)
+                    Text(r.events.isEmpty ? String(localized: "This recording has no live file stream.") : String(localized: "No matching operations.")).font(.callout).foregroundStyle(.secondary)
                 }
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(list.prefix(eventLimit).enumerated()), id: \.offset) { _, e in
@@ -260,7 +260,7 @@ struct InstallReportView: View {
                     }
                 }
                 if list.count > eventLimit {
-                    Button("Daha fazla göster (\(list.count - eventLimit) kaldı)") { eventLimit += 1000 }.controlSize(.small)
+                    Button("Show more (\(list.count - eventLimit) left)") { eventLimit += 1000 }.controlSize(.small)
                 }
             }
         }
@@ -268,9 +268,9 @@ struct InstallReportView: View {
 
     static func durationText(_ t: TimeInterval) -> String {
         let s = Int(t)
-        if s < 60 { return "\(s) sn" }
-        if s < 3600 { return "\(s / 60) dk \(s % 60) sn" }
-        return "\(s / 3600) sa \(s / 60 % 60) dk"
+        if s < 60 { return String(localized: "\(s) s") }
+        if s < 3600 { return String(localized: "\(s / 60) min \(s % 60) s") }
+        return String(localized: "\(s / 3600) h \(s / 60 % 60) min")
     }
 }
 
@@ -303,13 +303,13 @@ private struct ItemRow: View {
                 HStack(spacing: 6) {
                     Text(InstallPaths.display(it.path)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle).help(it.path)
                     Pill(text: it.status.title, color: it.status.color)
-                    if it.removedAt != nil { Pill(text: "Kaldırıldı", color: .secondary) }
+                    if it.removedAt != nil { Pill(text: String(localized: "Removed"), color: .secondary) }
                 }
                 if emphasized { Text(it.category.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if let d = it.detail { Text(d).font(.caption).foregroundStyle(emphasized ? .orange : .secondary).lineLimit(2) }
                 if !it.processes.isEmpty || it.touches > 0 {
-                    Text(([it.processes.isEmpty ? nil : "Yapan: " + it.processes.prefix(4).joined(separator: ", "),
-                           it.touches > 1 ? "\(it.touches) dosya işlemi" : nil] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                    Text(([it.processes.isEmpty ? nil : String(localized: "By: ") + it.processes.prefix(4).joined(separator: ", "),
+                           it.touches > 1 ? String(localized: "\(it.touches) file operations") : nil] as [String?]).compactMap { $0 }.joined(separator: " · "))
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                 }
             }
@@ -317,7 +317,7 @@ private struct ItemRow: View {
             if it.size > 0 { Text(Fmt.bytes(it.size)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
             if exists && it.path != "§temp" {
                 Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: it.path)]) } label: { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(.borderless).help("Finder'da göster").opacity(hover ? 1 : 0.4)
+                    .buttonStyle(.borderless).help("Show in Finder").opacity(hover ? 1 : 0.4)
             }
         }
         .padding(.vertical, 4).padding(.horizontal, 4)
@@ -336,12 +336,12 @@ private struct ShellChangeView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Image(systemName: "terminal").foregroundStyle(.orange).frame(width: 22)
-                Text("Terminal ayarı değişti: \(InstallPaths.display(change.path))").font(.callout.weight(.medium))
+                Text("Terminal setting changed: \(InstallPaths.display(change.path))").font(.callout.weight(.medium))
                 Spacer()
                 if let at = change.restoredAt {
-                    Pill(text: "Geri alındı \(TR.ago(at))", color: .green, symbol: "arrow.uturn.backward")
+                    Pill(text: String(localized: "Restored \(TR.ago(at))"), color: .green, symbol: "arrow.uturn.backward")
                 } else {
-                    Button("Önceki Haline Döndür") { confirm = true }.controlSize(.small)
+                    Button("Restore Previous Version") { confirm = true }.controlSize(.small)
                 }
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -357,10 +357,10 @@ private struct ShellChangeView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.25)))
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }
-        .confirmationDialog("\(InstallPaths.display(change.path)) kurulumdan önceki haline döndürülsün mü?", isPresented: $confirm) {
-            Button("Döndür") { error = app.installs.restoreShell(reportID, path: change.path) }
+        .confirmationDialog("Restore \(InstallPaths.display(change.path)) to how it was before the installation?", isPresented: $confirm) {
+            Button("Restore") { error = app.installs.restoreShell(reportID, path: change.path) }
         } message: {
-            Text("Dosyanın şimdiki hali Watchtower veri klasörüne (shell-backups) yedeklenir. Kurulumdan sonra bu dosyaya sizin eklediğiniz satırlar da geri alınır.")
+            Text("The file's current version is backed up to the Watchtower data folder (shell-backups). Lines you added to this file after the installation are undone too.")
         }
     }
 }
@@ -381,20 +381,20 @@ private struct InstallUninstallSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: "trash.slash.fill").font(.system(size: 28)).foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(report.title) — Kalıntısız Kaldır").font(.title3.weight(.bold))
-                    Text("Yalnızca bu kurulumun eklediği öğeler listelenir; önceden var olan hiçbir şeye dokunulmaz.").font(.callout).foregroundStyle(.secondary)
+                    Text("\(report.title) — Remove Without Leftovers").font(.title3.weight(.bold))
+                    Text("Only items added by this installation are listed; nothing that existed before is touched.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             if let result {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("\(result.removed.count) öğe kaldırıldı", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("\(result.removed.count) items removed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     ForEach(result.failed, id: \.0) { p, why in
                         Label("\(InstallPaths.display(p)): \(why)", systemImage: "xmark.circle.fill").font(.caption).foregroundStyle(.orange)
                     }
-                    Text("Kullanıcı dosyaları Çöp Sepeti'ne taşındı; yönetici sahipliğindeki öğeler (arka plan servisleri, yardımcılar) kalıcı olarak kaldırıldı.")
+                    Text("User files were moved to the Trash; administrator-owned items (background services, helpers) were removed permanently.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                HStack { Spacer(); Button("Tamam") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
+                HStack { Spacer(); Button("OK") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
@@ -404,7 +404,7 @@ private struct InstallUninstallSheet: View {
                                     Image(systemName: it.category.symbol).foregroundStyle(it.category.color).frame(width: 18)
                                     VStack(alignment: .leading, spacing: 0) {
                                         Text(InstallPaths.display(it.path)).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-                                        Text(it.category.title + (isRootOwned(it.path) ? " · yönetici sahipliğinde (kalıcı silinir)" : " · Çöp Sepeti'ne"))
+                                        Text(it.category.title + (isRootOwned(it.path) ? String(localized: " · administrator-owned (deleted permanently)") : String(localized: " · to the Trash")))
                                             .font(.caption).foregroundStyle(isRootOwned(it.path) ? .orange : .secondary)
                                     }
                                     Spacer()
@@ -418,16 +418,16 @@ private struct InstallUninstallSheet: View {
                 .frame(minHeight: 160, maxHeight: 360)
                 let rootCount = items.filter { chosen.contains($0.path) && isRootOwned($0.path) }.count
                 if rootCount > 0 && !app.helper.isConnected {
-                    Label("\(rootCount) öğe yönetici izni istiyor ama yardımcı servis bağlı değil; bunlar kaldırılamayacak.", systemImage: "exclamationmark.triangle.fill")
+                    Label("\(rootCount) items need administrator permission but the helper service is not connected; they can't be removed.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 if !report.receipts.isEmpty {
-                    Text("macOS'un paket kayıtları (\(report.receipts.count)) yerinde kalır; zararsızdır.").font(.caption).foregroundStyle(.secondary)
+                    Text("macOS package receipts (\(report.receipts.count)) stay in place; they are harmless.").font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Text("\(chosen.count) öğe · \(Fmt.bytes(items.filter { chosen.contains($0.path) }.reduce(0) { $0 + $1.size }))").font(.callout).foregroundStyle(.secondary)
+                    Text("\(chosen.count) items · \(Fmt.bytes(items.filter { chosen.contains($0.path) }.reduce(0) { $0 + $1.size }))").font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     Button {
                         running = true
                         let list = items.filter { chosen.contains($0.path) }
@@ -436,7 +436,7 @@ private struct InstallUninstallSheet: View {
                             running = false
                         }
                     } label: {
-                        if running { ProgressView().controlSize(.small) } else { Text("Kaldır") }
+                        if running { ProgressView().controlSize(.small) } else { Text("Remove") }
                     }
                     .buttonStyle(.borderedProminent).tint(.red).disabled(chosen.isEmpty || running)
                 }

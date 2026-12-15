@@ -76,20 +76,20 @@ enum SelfTest {
         queue.sync { buffer.snapshot(seconds: 8) { s in segs = s; sem.signal() } }
         _ = sem.wait(timeout: .now() + 20)
         let total = segs.reduce(0) { $0 + $1.duration }
-        check("Tampon parçaları", segs.count >= 2 && total >= 7.9, "\(segs.count) parça, \(String(format: "%.2f", total)) sn, düşen kare \(queue.sync { buffer.droppedFrames })")
+        check("Buffer segments", segs.count >= 2 && total >= 7.9, "\(segs.count) segments, \(String(format: "%.2f", total)) s, dropped frames \(queue.sync { buffer.droppedFrames })")
         let files = (try? FileManager.default.contentsOfDirectory(atPath: tmp.appendingPathComponent("buffer").path)) ?? []
-        check("Eski parçalar silindi", files.count <= segs.count + 1, "\(files.count) dosya")
+        check("Old segments deleted", files.count <= segs.count + 1, "\(files.count) files")
 
         // 2. Save (join without re-encoding)
         let saved = tmp.appendingPathComponent("clip.mp4")
         let pieces = segs.map { ReplayPiece(url: $0.url, laneHint: .init(system: $0.hasSystem, mic: $0.hasMic)) }
         let r1 = blocking { try await ReplayPipeline(pieces: pieces, output: saved, options: ReplayOutput(container: .mp4, video: .passthrough)).run() }
-        check("Birleştirme", r1 == nil, r1 ?? "")
+        check("Joining", r1 == nil, r1 ?? "")
         if r1 == nil {
             let info = describe(saved)
-            check("Kayıt süresi", abs(info.duration - total) < 0.3, String(format: "%.2f sn", info.duration))
-            check("İzler (görüntü + karışık + sistem + mikrofon)", info.video == 1 && info.audio == 3, "görüntü \(info.video), ses \(info.audio), lanes \(info.lanes)")
-            check("Ses izlerinin rolleri", info.lanes == "system+mic")
+            check("Clip length", abs(info.duration - total) < 0.3, String(format: "%.2f sn", info.duration))
+            check("Tracks (picture + mixed + system + microphone)", info.video == 1 && info.audio == 3, "picture \(info.video), audio \(info.audio), lanes \(info.lanes)")
+            check("Roles of the audio tracks", info.lanes == "system+mic")
         }
 
         // 2b. Saving from the notice: the file appears only when complete; a write cancelled for QuickCut leaves
@@ -112,13 +112,13 @@ enum SelfTest {
             if case .success(let d)? = second { tailSeconds = d }
             Thread.sleep(forTimeInterval: 3.5)
             let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? []).filter { $0.contains(".saving") }
-            check("Bildirimden kayıt: iptal + yalnızca son parçalar", cancelled && tailSeconds >= 3 && tailSeconds < total
+            check("Clip from the notice: cancel + only the last segments", cancelled && tailSeconds >= 3 && tailSeconds < total
                   && FileManager.default.fileExists(atPath: target.path) && leftovers.isEmpty,
-                  String(format: "son parçalar %.1f sn, geçici: %@", tailSeconds, leftovers.joined(separator: ",")))
+                  String(format: "last segments %.1f s, temporary: %@", tailSeconds, leftovers.joined(separator: ",")))
         }
 
         // 2c. The notice keeps working once the clip is saved and nothing else holds it (1.4.3: QuickCut vanished and
-        // Düzenle did nothing).
+        // Edit did nothing).
         MainActor.assumeIsolated {
             let url = tmp.appendingPathComponent("held.mp4")
             var job: ClipJob? = ClipJob(url: url, config: ReplayConfig())
@@ -133,7 +133,7 @@ enum SelfTest {
             let choices = view.choices()
             view.edit()
             view.quickCut(3)
-            check("Hazır bildirimde QuickCut ve Düzenle", weakJob != nil && choices == [1, 3, 5, 10] && opened == url && cutWith == 3,
+            check("QuickCut and Edit on the ready notice", weakJob != nil && choices == [1, 3, 5, 10] && opened == url && cutWith == 3,
                   choices.map(String.init).joined(separator: ","))
         }
 
@@ -157,23 +157,23 @@ enum SelfTest {
         v1.fadeIn = 0.5
         edit.lanes[ReplayEdit.video] = [v0, v1, v2]
         v0.removed = false; v2.removed = false
-        check("Katman sesi (sessiz / %200 / geçiş)", edit.audioGain(lane: 2, at: 2) == 0 && edit.audioGain(lane: 2, at: 1) == 2
+        check("Layer volume (muted / 200% / fade)", edit.audioGain(lane: 2, at: 2) == 0 && edit.audioGain(lane: 2, at: 1) == 2
               && edit.audioGain(lane: 2, at: 1.5) > 0.5 && edit.audioGain(lane: 2, at: 1.5) < 1.5,
               String(format: "%.2f %.2f %.2f", edit.audioGain(lane: 2, at: 2), edit.audioGain(lane: 2, at: 1), edit.audioGain(lane: 2, at: 1.5)))
-        check("Görüntü efekti zamanı", edit.look(at: 5.5).look == .pixelate && edit.look(at: 5.0).dim > 0.9 && edit.look(at: 4).look == .none)
+        check("Picture effect timing", edit.look(at: 5.5).look == .pixelate && edit.look(at: 5.0).dim > 0.9 && edit.look(at: 4).look == .none)
         let gains = ReplayGains(edit: edit)
         let r2 = blocking {
             try await ReplayPipeline(pieces: [ReplayPiece(url: saved, range: range(1, 3)), ReplayPiece(url: saved, range: range(5, 7.5))],
                                      output: edited, options: ReplayOutput(container: .mp4, video: .encode(codec: .h264, quality: .medium, bitrate: nil, maxHeight: 240, maxFPS: 24),
                                                                           keepLanes: true, fadeJoins: true), gains: gains).run()
         }
-        check("Düzenlenmiş dışa aktarma", r2 == nil, r2 ?? "")
+        check("Edited export", r2 == nil, r2 ?? "")
         if r2 == nil {
             let info = describe(edited)
-            check("Düzenleme süresi (4.5 sn)", abs(info.duration - 4.5) < 0.15, String(format: "%.2f sn", info.duration))
-            check("Küçültülmüş görüntü", info.height == 240, "\(info.width)x\(info.height)")
+            check("Edit length (4.5 s)", abs(info.duration - 4.5) < 0.15, String(format: "%.2f sn", info.duration))
+            check("Downscaled picture", info.height == 240, "\(info.width)x\(info.height)")
             let rms = loudness(edited, at: 0.6...1.4), loud = loudness(edited, at: 0.1...0.4)
-            check("Sessize alınan bölüm sessiz", rms < 0.01 && loud > 0.1, String(format: "sessiz %.4f, normal %.3f", rms, loud))
+            check("Muted part is silent", rms < 0.01 && loud > 0.1, String(format: "silent %.4f, normal %.3f", rms, loud))
         }
 
         // 3a. Editor time line: a removed part leaves a gap until it is closed; closing it moves the rest left.
@@ -188,7 +188,7 @@ enum SelfTest {
             a.removed = true; a.collapsed = true; _ = c
             e.lanes[ReplayEdit.video][0] = a
             let lead = e.timeline
-            check("Zaman çizelgesi boşlukları", open.length == 10 && open.position(6) == 6
+            check("Timeline gaps", open.length == 10 && open.position(6) == 6
                   && closed.length == 8 && closed.position(6) == 4 && closed.position(4) == 3 && closed.time(3.5) == 5.5
                   && lead.length == 5 && lead.position(5) == 0 && lead.time(0) == 5 && e.keptRanges == [5...10],
                   String(format: "%.1f / %.1f / %.1f", open.length, closed.length, lead.length))
@@ -200,19 +200,19 @@ enum SelfTest {
             let openKept = g.keptRanges, openLook = g.look(at: 4).look, openSound = g.audioGain(lane: ReplayEdit.system, at: 4)
             let edgeSound = g.audioGain(lane: ReplayEdit.system, at: 2.5), effects = g.hasVideoEffects
             g.lanes[ReplayEdit.video][1].collapsed = true
-            check("Boşluk siyah ve sessiz kalır", openKept == [0...10] && openLook == .black && openSound == 0 && edgeSound == 1 && effects
+            check("A gap stays black and silent", openKept == [0...10] && openLook == .black && openSound == 0 && edgeSound == 1 && effects
                   && g.keptRanges == [0...3, 5...10] && g.audioGain(lane: ReplayEdit.system, at: 4) > 0.99 && g.look(at: 4).look == .none,
                   "\(openKept) \(g.keptRanges)")
             MainActor.assumeIsolated {
-                let m = ReplayEditorModel(url: tmp.appendingPathComponent("yok.mp4"))
+                let m = ReplayEditorModel(url: tmp.appendingPathComponent("missing.mp4"))
                 m.toggleAudioSplit()
                 let split = m.audioSplit && m.canUndo
                 m.undo()
                 let undone = !m.audioSplit
                 m.redo()
-                check("Sesleri ayır geri alınır", split && undone && m.audioSplit)
+                check("Split sounds is undone", split && undone && m.audioSplit)
             }
-            check("QuickCut seçenekleri", ReplayQuickCut.choices(forSeconds: 300) == [1, 3] && ReplayQuickCut.choices(forSeconds: 30).isEmpty
+            check("QuickCut options", ReplayQuickCut.choices(forSeconds: 300) == [1, 3] && ReplayQuickCut.choices(forSeconds: 30).isEmpty
                   && ReplayQuickCut.choices(forSeconds: 1500) == [1, 3, 5, 10, 15, 20],
                   ReplayQuickCut.choices(forSeconds: 1500).map(String.init).joined(separator: ","))
         }
@@ -226,7 +226,7 @@ enum SelfTest {
                 let t = try await ReplayTracks.load(a)
                 if let v = t.video { kf = await ReplayQuickCut.keyFrameForTest(atOrBefore: 5, track: v) }
             }
-            check("QuickCut anahtar kare", r == nil && (kf ?? -1) >= 0 && (kf ?? 99) <= 5.0005, kf.map { String(format: "%.2f sn", $0) } ?? (r ?? "yok"))
+            check("QuickCut key frame", r == nil && (kf ?? -1) >= 0 && (kf ?? 99) <= 5.0005, kf.map { String(format: "%.2f sn", $0) } ?? (r ?? String(localized: "none")))
             if let k = kf {
                 let tail = tmp.appendingPathComponent("tail.mp4")
                 let full = describe(saved).duration
@@ -235,8 +235,8 @@ enum SelfTest {
                                              options: ReplayOutput(container: .mp4, video: .passthrough)).run()
                 }
                 let info = describe(tail)
-                check("QuickCut kuyruğu (kopyalayarak)", rt == nil && abs(info.duration - (full - k)) < 0.2 && info.lanes == "system+mic",
-                      rt ?? String(format: "%.2f sn (beklenen %.2f), %@", info.duration, full - k, info.lanes))
+                check("QuickCut tail (copying)", rt == nil && abs(info.duration - (full - k)) < 0.2 && info.lanes == "system+mic",
+                      rt ?? String(format: "%.2f s (expected %.2f), %@", info.duration, full - k, info.lanes))
             }
         }
 
@@ -249,7 +249,7 @@ enum SelfTest {
                 let d = try await a.load(.duration).seconds
                 if let sys = t.system { peaks = ReplayEditorModel.peaks(asset: a, track: sys, duration: d, buckets: 1200) }
             }
-            check("Düzenleyici ses dalgası", r == nil && peaks.count == 1200 && (peaks.max() ?? 0) > 0.9, r ?? "\(peaks.count) nokta")
+            check("Editor waveform", r == nil && peaks.count == 1200 && (peaks.max() ?? 0) > 0.9, r ?? "\(peaks.count) nokta")
         }
 
         // 3c. Export with the microphone cleaned by voice isolation (editor option): length kept, speed
@@ -262,8 +262,8 @@ enum SelfTest {
             }
             let took = CFAbsoluteTimeGetCurrent() - start
             let info = r == nil ? describe(cleaned) : (duration: 0.0, video: 0, audio: 0, width: 0, height: 0, lanes: "")
-            check("Yapay zekâ mikrofon temizliğiyle dışa aktarma", r == nil && abs(info.duration - total) < 0.3 && info.lanes == "system+mic",
-                  r ?? String(format: "%.2f sn kayıt %.1f sn'de (gerçek zamanın %.0f katı)", info.duration, took, info.duration / max(took, 0.001)))
+            check("Export with AI microphone cleanup", r == nil && abs(info.duration - total) < 0.3 && info.lanes == "system+mic",
+                  r ?? String(format: "%.2f s clip in %.1f s (%.0f× real time)", info.duration, took, info.duration / max(took, 0.001)))
         }
 
         // 3d. Live denoiser: steady noise is lowered, a tone above it passes; cost per minute of sound
@@ -285,8 +285,8 @@ enum SelfTest {
             let t0b = threadCPU()
             for i in stride(from: 0, to: minute.count, by: 480) { _ = bench.process(Array(minute[i..<(i + 480)])) }
             let cost = threadCPU() - t0b
-            check("Hafif gürültü azaltma", noiseOut < noiseIn * 0.4 && toneOut > toneIn * 0.85 && y.count >= x.count - 512,
-                  String(format: "gürültü %.4f → %.4f, ton %.3f → %.3f, 1 dk ses %.0f ms işlem (%%%.2f çekirdek)",
+            check("Light noise reduction", noiseOut < noiseIn * 0.4 && toneOut > toneIn * 0.85 && y.count >= x.count - 512,
+                  String(format: "noise %.4f → %.4f, tone %.3f → %.3f, 1 min of audio %.0f ms processing (%.2f%% of a core)",
                          noiseIn, noiseOut, toneIn, toneOut, cost * 1000, cost / 60 * 100))
         }
 
@@ -351,10 +351,10 @@ enum SelfTest {
                 let per = (CFAbsoluteTimeGetCurrent() - t0c) / 30, perCPU = (threadCPU() - c0) / 30
                 let wb = CGRect(dictionaryRepresentation: target[kCGWindowBounds as String] as! NSDictionary as CFDictionary)!
                 let r = probe(out, [CGPoint(x: wb.midX, y: wb.midY)])
-                check("Sansür: henüz çıkarılmamış pencere (gerçek pencere, her karede liste)", out != nil && r.changed > 0 && r.luma[0] < 60,
-                      String(format: "karenin %%%.0f'i örtüldü, kare başına %.1f ms (işlemci %.1f ms)", r.changed * 100, per * 1000, perCPU * 1000))
+                check("Censor: window not yet excluded (real window, list every frame)", out != nil && r.changed > 0 && r.luma[0] < 60,
+                      String(format: "%.0f%% of the frame covered, %.1f ms per frame (CPU %.1f ms)", r.changed * 100, per * 1000, perCPU * 1000))
             } else {
-                print("• Gerçek pencere testi atlandı (ekranda uygun pencere yok)")
+                print("• Real window test skipped (no suitable window on screen)")
             }
 
             // The overlay stream: the censored app alone on a clear background, laid over the frame where its alpha is.
@@ -378,8 +378,8 @@ enum SelfTest {
             }
             CVPixelBufferUnlockBaseAddress(ov!, [])
             let box = Censor.alphaBox(ov!)
-            check("Sansür: bindirmenin dolu alanı bulunuyor", box.map { abs($0.width - Double(ow / 2)) <= 1 && abs($0.height - Double(oh / 2)) <= 1 } ?? false,
-                  box.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "yok")
+            check("Censor: the overlay's filled area is found", box.map { abs($0.width - Double(ow / 2)) <= 1 && abs($0.height - Double(oh / 2)) <= 1 } ?? false,
+                  box.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? String(localized: "none"))
             let oc = Censor()
             oc.style = .black
             oc.displayBounds = main
@@ -394,24 +394,24 @@ enum SelfTest {
             for _ in 0..<30 { o1 = oc.applyForTest(src!, windows: [censoredWindow]) }
             let per1 = (CFAbsoluteTimeGetCurrent() - t1) / 30, cpu1 = (threadCPU() - c1) / 30
             let p1 = probe(o1, [center, corner])
-            check("Sansür: bindirme pencerenin yerini örtüyor, kalanı olduğu gibi", p1.luma[0] < 60 && p1.luma[1] >= 170,
-                  String(format: "karenin %%%.0f'i örtüldü, kare başına %.1f ms (işlemci %.1f ms)", p1.changed * 100, per1 * 1000, cpu1 * 1000))
+            check("Censor: the overlay covers the window's place, the rest is untouched", p1.luma[0] < 60 && p1.luma[1] >= 170,
+                  String(format: "%.0f%% of the frame covered, %.1f ms per frame (CPU %.1f ms)", p1.changed * 100, per1 * 1000, cpu1 * 1000))
             // The Cmd+Tab switcher: a whole-display window of the Dock above everything. It must not lift the cover.
             let switcher: [String: Any] = [kCGWindowOwnerPID as String: NSNumber(value: 99998), kCGWindowNumber as String: NSNumber(value: 2),
                                            kCGWindowLayer as String: NSNumber(value: 20), kCGWindowAlpha as String: NSNumber(value: 1.0),
                                            kCGWindowBounds as String: main.dictionaryRepresentation]
             let p2 = probe(oc.applyForTest(src!, windows: [switcher, censoredWindow]), [center])
-            check("Sansür: Cmd+Tab (tüm ekranı kaplayan Dock katmanı) örtüyü kaldırmıyor", p2.luma[0] < 60)
+            check("Censor: Cmd+Tab (Dock layer covering the whole screen) doesn't lift the cover", p2.luma[0] < 60)
             // An ordinary window in front of the censored one stays readable where it covers it.
             let front = CGRect(x: win.minX, y: win.minY, width: win.width / 3, height: win.height / 3)
             let frontWindow: [String: Any] = [kCGWindowOwnerPID as String: NSNumber(value: 99997), kCGWindowNumber as String: NSNumber(value: 3),
                                               kCGWindowLayer as String: NSNumber(value: 0), kCGWindowAlpha as String: NSNumber(value: 1.0),
                                               kCGWindowBounds as String: front.dictionaryRepresentation]
             let p3 = probe(oc.applyForTest(src!, windows: [frontWindow, censoredWindow]), [CGPoint(x: front.midX, y: front.midY), center])
-            check("Sansür: öndeki pencere okunur kalıyor, arkadaki sansürlü örtülü", p3.luma[0] >= 170 && p3.luma[1] < 60)
+            check("Censor: the window in front stays readable, the censored one behind is covered", p3.luma[0] >= 170 && p3.luma[1] < 60)
             oc.setOverlay(nil)
             oc.censoredPIDs = []
-            check("Sansürlü uygulama yokken kare olduğu gibi", oc.applyForTest(src!, windows: []) == nil)
+            check("Frame untouched when no app is censored", oc.applyForTest(src!, windows: []) == nil)
         }
 
         // 4. Voice isolation
@@ -424,10 +424,10 @@ enum SelfTest {
             let inRMS = sqrt(noise.map { $0 * $0 }.reduce(0, +) / Float(noise.count))
             let tail = out.suffix(24_000)
             let outRMS = sqrt(tail.map { $0 * $0 }.reduce(0, +) / Float(max(tail.count, 1)))
-            check("Ses ayrıştırma (gürültü bastırma)", out.count == noise.count && outRMS < inRMS * 0.7 && outRMS.isFinite,
-                  String(format: "gürültü %.3f → %.4f, gecikme %.0f ms", inRMS, outRMS, iso.latency * 1000))
+            check("Voice isolation (noise suppression)", out.count == noise.count && outRMS < inRMS * 0.7 && outRMS.isFinite,
+                  String(format: "noise %.3f → %.4f, latency %.0f ms", inRMS, outRMS, iso.latency * 1000))
         } else {
-            print("• Ses ayrıştırma bu Mac'te yok (gürültü kapısı kullanılacak)")
+            print("• Voice isolation isn't available on this Mac (the noise gate will be used)")
         }
 
         // 5. Mic processor on a 44.1 kHz stereo input
@@ -450,7 +450,7 @@ enum SelfTest {
                                                                  packetDescriptions: nil, sampleBufferOut: &sb)
             if let sb, let out = mp.process(sb) { produced += CMSampleBufferGetNumSamples(out) }
         }
-        check("Mikrofon dönüştürme (44.1 kHz stereo → 48 kHz mono, filtreli)", abs(produced - 9600) < 1100, "\(produced) örnek")
+        check("Microphone conversion (44.1 kHz stereo → 48 kHz mono, filtered)", abs(produced - 9600) < 1100, "\(produced) samples")
 
         // 6. Settings round trip (cleared shortcut stays cleared, unknown keys ignored)
         var cfg = ReplayConfig()
@@ -460,9 +460,9 @@ enum SelfTest {
         let cfgURL = tmp.appendingPathComponent("settings.json")
         cfg.save(to: cfgURL)
         let back = ReplayConfig.load(from: cfgURL)
-        check("Ayarlar kaydedilip okunuyor", back == cfg, back.saveHotkey == nil ? "" : "kısayol geri geldi")
+        check("Settings are saved and read", back == cfg, back.saveHotkey == nil ? "" : "shortcut came back")
 
-        print(ok ? "TÜM TESTLER GEÇTİ" : "BAZI TESTLER BAŞARISIZ")
+        print(ok ? "ALL TESTS PASSED" : "SOME TESTS FAILED")
         return ok
     }
 

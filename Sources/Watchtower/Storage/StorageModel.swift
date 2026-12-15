@@ -24,12 +24,12 @@ final class StorageModel {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .map: return "Harita"
-            case .cleanup: return "Akıllı Temizlik"
-            case .large: return "Büyük Dosyalar"
-            case .duplicates: return "Kopyalar"
-            case .apps: return "Uygulamalar"
-            case .activity: return "Canlı Disk Etkinliği"
+            case .map: return String(localized: "Map")
+            case .cleanup: return String(localized: "Smart Cleanup")
+            case .large: return String(localized: "Large Files")
+            case .duplicates: return String(localized: "Duplicates")
+            case .apps: return String(localized: "Apps")
+            case .activity: return String(localized: "Live Disk Activity")
             }
         }
         var symbol: String {
@@ -86,11 +86,11 @@ final class StorageModel {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .size: return "Boyut"
+            case .size: return String(localized: "Size")
             case .name: return "Ad"
-            case .modified: return "Değiştirilme"
-            case .accessed: return "Son erişim"
-            case .ai: return "Yapay zeka puanı"
+            case .modified: return String(localized: "Modified")
+            case .accessed: return String(localized: "Last opened")
+            case .ai: return String(localized: "AI score")
             }
         }
     }
@@ -117,9 +117,9 @@ final class StorageModel {
         for v in volumes {
             t.append(ScanTarget(path: v.isRoot ? "/System/Volumes/Data" : v.url.path, name: v.name, symbol: v.isInternal ? "internaldrive" : "externaldrive"))
         }
-        t.append(ScanTarget(path: NSHomeDirectory(), name: "Ana Klasör", symbol: "house"))
-        t.append(ScanTarget(path: NSHomeDirectory() + "/Library", name: "Kitaplık (~/Library)", symbol: "books.vertical"))
-        t.append(ScanTarget(path: NSHomeDirectory() + "/Downloads", name: "İndirilenler", symbol: "arrow.down.circle"))
+        t.append(ScanTarget(path: NSHomeDirectory(), name: String(localized: "Home Folder"), symbol: "house"))
+        t.append(ScanTarget(path: NSHomeDirectory() + "/Library", name: String(localized: "Library (~/Library)"), symbol: "books.vertical"))
+        t.append(ScanTarget(path: NSHomeDirectory() + "/Downloads", name: String(localized: "Downloads"), symbol: "arrow.down.circle"))
         return t
     }
 
@@ -153,7 +153,7 @@ final class StorageModel {
                     if !self.progress.cancelled {
                         self.tree = tree
                         self.revision += 1
-                        self.onEvent?(.storage, "\(t.name) tarandı", "\(self.progress.files.formatted()) dosya · \(Fmt.bytes(self.progress.bytes))", 0)
+                        self.onEvent?(.storage, String(localized: "\(t.name) scanned"), String(localized: "\(self.progress.files.formatted()) files · \(Fmt.bytes(self.progress.bytes))"), 0)
                         if !self.cleanupDone { self.runCleanupAnalysis() }
                     }
                 }
@@ -307,12 +307,12 @@ final class StorageModel {
 
     /// Moves items to the Trash (recoverable). Returns failures with reasons.
     @discardableResult
-    func trash(_ paths: [String], actor: String = "Siz") -> [(String, String)] {
+    func trash(_ paths: [String], actor: String = "You") -> [(String, String)] {
         var failures: [(String, String)] = []
         var freed: Int64 = 0
         var done = 0
         for p in paths {
-            if StorageModel.isProtected(p) { failures.append((p, "Korumalı sistem konumu")); continue }
+            if StorageModel.isProtected(p) { failures.append((p, String(localized: "Protected system location"))); continue }
             let url = URL(fileURLWithPath: p)
             let size = sizeOf(p)
             do {
@@ -325,7 +325,7 @@ final class StorageModel {
             }
         }
         if done > 0 {
-            onEvent?(.storage, "\(done) öğe Çöp Sepeti'ne taşındı", "\(Fmt.bytes(freed)) yer açılacak (Çöp Sepeti boşaltıldığında)", 1)
+            onEvent?(.storage, String(localized: "\(done) items moved to the Trash"), String(localized: "\(Fmt.bytes(freed)) will be freed (when the Trash is emptied)"), 1)
             refreshVolumes()
         }
         if !failures.isEmpty { lastError = failures.map { "\(($0.0 as NSString).lastPathComponent): \($0.1)" }.joined(separator: "\n") }
@@ -339,7 +339,7 @@ final class StorageModel {
         var needRoot: [String] = []
         var freed: Int64 = 0
         for p in paths {
-            if StorageModel.isProtected(p) { failures.append((p, "Korumalı sistem konumu")); continue }
+            if StorageModel.isProtected(p) { failures.append((p, String(localized: "Protected system location"))); continue }
             let size = sizeOf(p)
             do {
                 try FileManager.default.removeItem(atPath: p)
@@ -359,10 +359,10 @@ final class StorageModel {
                     }
                 } catch { failures.append(contentsOf: needRoot.map { ($0, error.localizedDescription) }) }
             } else {
-                failures.append(contentsOf: needRoot.map { ($0, "Yönetici izni gerekiyor (yardımcı servisi kurun)") })
+                failures.append(contentsOf: needRoot.map { ($0, String(localized: "Administrator permission needed (install the helper service)")) })
             }
         }
-        onEvent?(.storage, "\(paths.count - failures.count) öğe kalıcı olarak silindi", Fmt.bytes(freed), 2)
+        onEvent?(.storage, String(localized: "\(paths.count - failures.count) items permanently deleted"), Fmt.bytes(freed), 2)
         refreshVolumes()
         if !failures.isEmpty { lastError = failures.map { "\(($0.0 as NSString).lastPathComponent): \($0.1)" }.joined(separator: "\n") }
         return failures
@@ -400,7 +400,7 @@ final class StorageModel {
     func runCleanupAnalysis() {
         guard !cleanupRunning else { return }
         cleanupRunning = true
-        cleanupStatus = "Analiz başlıyor…"
+        cleanupStatus = String(localized: "Starting analysis…")
         let tree = self.tree
         Task.detached(priority: .utility) {
             let groups = SmartCleaner.analyze(tree: tree) { status in
@@ -474,14 +474,14 @@ final class StorageModel {
 
     func uninstall(_ app: InstalledApp, leftovers: [String]) -> String? {
         if let bid = app.bundleID, !NSRunningApplication.runningApplications(withBundleIdentifier: bid).isEmpty {
-            return "\(app.name) şu anda açık. Önce uygulamadan çıkın."
+            return String(localized: "\(app.name) is open right now. Quit the app first.")
         }
         let fails = trash([app.path] + leftovers)
         if fails.contains(where: { $0.0 == app.path }) {
-            return "Uygulama taşınamadı: \(fails.first { $0.0 == app.path }?.1 ?? "")"
+            return String(localized: "The app could not be moved: \(fails.first { $0.0 == app.path }?.1 ?? "")")
         }
         apps.removeAll { $0.path == app.path }
-        onEvent?(.storage, "\(app.name) kaldırıldı", "\(leftovers.count) destek dosyasıyla birlikte Çöp Sepeti'ne taşındı", 1)
+        onEvent?(.storage, String(localized: "\(app.name) removed"), String(localized: "Moved to the Trash together with \(leftovers.count) support files"), 1)
         return nil
     }
 }
@@ -525,7 +525,7 @@ extension StorageModel {
             let r = try await ai.triage(items, note: note?.isEmpty == true ? nil : note)
             for (k, v) in r.verdicts { aiVerdicts[k] = v }
             aiSummary = r.summary
-            onEvent?(.ai, "Yapay zeka \(r.verdicts.count) öğeyi puanladı", note.flatMap { $0.isEmpty ? nil : "Not: \($0)" }, 0)
+            onEvent?(.ai, String(localized: "AI scored \(r.verdicts.count) items"), note.flatMap { $0.isEmpty ? nil : "Not: \($0)" }, 0)
         } catch {
             aiError = error.localizedDescription
         }

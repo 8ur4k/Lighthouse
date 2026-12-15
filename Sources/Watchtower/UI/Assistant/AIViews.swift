@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Yapay zekaya sor" button. Invisible when no DeepSeek key is configured.
+/// "Ask AI" button. Invisible when no DeepSeek key is configured.
 struct AIExplainButton: View {
     private var app: AppModel { AppModel.shared }
     var kind: String
@@ -14,10 +14,10 @@ struct AIExplainButton: View {
             Button {
                 show.toggle()
             } label: {
-                if compact { Image(systemName: "sparkles") } else { Label("Yapay zekaya sor", systemImage: "sparkles") }
+                if compact { Image(systemName: "sparkles") } else { Label("Ask AI", systemImage: "sparkles") }
             }
-            .help("Yapay zeka bu öğeyi açıklasın (yalnızca meta veri gönderilir)")
-            .accessibilityLabel("Yapay zekaya sor")
+            .help("Let AI explain this item (only metadata is sent)")
+            .accessibilityLabel("Ask AI")
             .popover(isPresented: $show, arrowEdge: .bottom) {
                 AIExplainPopover(kind: kind, subject: subject, facts: facts())
             }
@@ -50,7 +50,7 @@ struct AIExplainPopover: View {
                         HStack {
                             Text(r.title).font(.title3.weight(.semibold))
                             Spacer()
-                            if let risk = r.risk { Pill(text: "Risk: \(risk)", color: risk.contains("yüksek") ? .red : (risk.contains("orta") ? .orange : .green)) }
+                            if let risk = r.risk { Pill(text: "Risk: \(risk)", color: risk.contains("high") || risk.contains("yüksek") ? .red : (risk.contains("medium") || risk.contains("orta") ? .orange : .green)) }
                         }
                         Text(r.summary).font(.callout)
                         if let v = r.verdict { Label(v, systemImage: "hand.point.right.fill").font(.callout.weight(.medium)).foregroundStyle(Color.wtAccent) }
@@ -58,10 +58,10 @@ struct AIExplainPopover: View {
                             VStack(alignment: .leading, spacing: 4) { ForEach(p, id: \.self) { Text("• " + $0).font(.callout).foregroundStyle(.secondary) } }
                         }
                         if let a = r.actions, !a.isEmpty {
-                            Text("Yapabilecekleriniz").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("What you can do").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 4) { ForEach(a, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.callout) } }
                         }
-                        Text("Yapay zeka yalnızca öneri verir; hiçbir işlemi kendisi yapmaz.").font(.caption2).foregroundStyle(.tertiary)
+                        Text("AI only makes suggestions; it never acts by itself.").font(.caption2).foregroundStyle(.tertiary)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resultHeight = $0 }
@@ -71,20 +71,20 @@ struct AIExplainPopover: View {
                 .frame(height: min(max(resultHeight, 40), 360))
             }
             if let error { Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
-            TextField("Analiz notu (isteğe bağlı) — ör. \"bunu ben kurmadım\"", text: $note, axis: .vertical)
+            TextField("Analysis note (optional) — e.g. \"I didn't install this\"", text: $note, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(1...3)
-            DisclosureGroup("Gönderilecek veri", isExpanded: $showPayload) {
+            DisclosureGroup("Data to be sent", isExpanded: $showPayload) {
                 ScrollView { Text(app.ai.previewExplainPayload(kind: kind, facts: facts, note: note)).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 140)
             }
             .font(.caption)
             HStack {
-                Text("Dosya içerikleri asla gönderilmez.").font(.caption2).foregroundStyle(.secondary)
+                Text("File contents are never sent.").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     run()
                 } label: {
-                    if loading { ProgressView().controlSize(.small) } else { Text(result == nil ? "Analiz et" : "Yeniden analiz et") }
+                    if loading { ProgressView().controlSize(.small) } else { Text(result == nil ? String(localized: "Analyze") : String(localized: "Analyze again")) }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(loading)
@@ -111,10 +111,10 @@ struct AIExplainPopover: View {
 struct AIVerdictChip: View {
     var verdict: AIVerdict
     var body: some View {
-        let color: Color = verdict.verdict == "sil" ? .green : (verdict.verdict == "koru" ? .red : .orange)
+        let color: Color = AIVerdict.isDelete(verdict.verdict) ? .green : (AIVerdict.isKeep(verdict.verdict) ? .red : .orange)
         HStack(spacing: 3) {
             Image(systemName: "sparkles").font(.system(size: 8, weight: .bold))
-            Text(verdict.verdict.capitalized(with: Locale(identifier: "tr_TR"))).font(.caption2.weight(.bold))
+            Text(AIVerdict.label(verdict.verdict)).font(.caption2.weight(.bold))
             Text("\(verdict.deletable)").font(.caption2.monospacedDigit()).opacity(0.8)
         }
         .padding(.horizontal, 6).padding(.vertical, 2)

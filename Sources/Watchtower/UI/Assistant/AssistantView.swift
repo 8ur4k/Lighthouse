@@ -11,7 +11,7 @@ struct AssistantView: View {
         let entries = a.entries
         let pending = a.isRunningHere ? app.agent.assistantApprovals : []
         VStack(spacing: 0) {
-            ScreenHeader(title: a.current?.title ?? "Yeni sohbet", subtitle: "Watchtower'ın verileriyle konuşan yapay zeka — karar her zaman sizde", symbol: "sparkles", tint: .pink) {
+            ScreenHeader(title: a.current?.title ?? String(localized: "New chat"), subtitle: String(localized: "AI that talks with Watchtower's data — the decision is always yours"), symbol: "sparkles", tint: .pink) {
                 HStack(spacing: 8) {
                     Pill(text: "DeepSeek", color: .pink, symbol: "brain")
                     if app.ai.totalPromptTokens > 0 {
@@ -49,7 +49,7 @@ struct AssistantView: View {
                 if showNote {
                     HStack(spacing: 8) {
                         Image(systemName: "note.text").foregroundStyle(.secondary)
-                        TextField("Analiz notu (her mesaja eklenir): ör. \"Oyunlarla ilgili olanlara odaklan\", \"Spotify'ı hesaba katma\"", text: $assistant.note, axis: .vertical)
+                        TextField("Analysis note (added to every message): e.g. \"Focus on the gaming-related ones\", \"Leave Spotify out\"", text: $assistant.note, axis: .vertical)
                             .textFieldStyle(.plain).lineLimit(1...3)
                     }
                     .padding(10)
@@ -57,25 +57,25 @@ struct AssistantView: View {
                 }
                 HStack(alignment: .bottom, spacing: 10) {
                     Button { showNote.toggle() } label: { Image(systemName: assistant.note.isEmpty ? "note.text.badge.plus" : "note.text").font(.title3) }
-                        .buttonStyle(.plain).foregroundStyle(assistant.note.isEmpty ? Color.secondary : Color.pink).help("Analiz notu ekle")
-                        .accessibilityLabel("Analiz notu ekle")
-                    TextField(a.isRunningHere ? "Yanıtı beklemeden yeni bir şey yazabilirsiniz…" : "Watchtower'a bir şey sorun…", text: $assistant.input, axis: .vertical)
+                        .buttonStyle(.plain).foregroundStyle(assistant.note.isEmpty ? Color.secondary : Color.pink).help("Add analysis note")
+                        .accessibilityLabel("Add analysis note")
+                    TextField(a.isRunningHere ? String(localized: "You can type something new without waiting for the answer…") : String(localized: "Ask Watchtower something…"), text: $assistant.input, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...6).focused($inputFocused)
                         .onSubmit { a.send() }
                     let empty = assistant.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     if a.isRunningHere && empty {
-                        Button { a.stop() } label: { Image(systemName: "stop.circle.fill").font(.title2) }.buttonStyle(.plain).foregroundStyle(.secondary).help("Durdur").accessibilityLabel("Durdur")
+                        Button { a.stop() } label: { Image(systemName: "stop.circle.fill").font(.title2) }.buttonStyle(.plain).foregroundStyle(.secondary).help("Stop").accessibilityLabel("Stop")
                     } else {
                         Button { a.send() } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
                             .buttonStyle(.plain).foregroundStyle(empty ? Color.secondary : Color.pink)
                             .disabled(empty)
                             .keyboardShortcut(.return, modifiers: .command)
-                            .help("Gönder").accessibilityLabel("Gönder")
+                            .help("Send").accessibilityLabel("Send")
                     }
                 }
                 .padding(12)
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                Text("Yapay zekaya yalnızca adlar, boyutlar, tarihler ve ölçümler gönderilir; dosya içerikleri asla gönderilmez. Her işlem sizin onayınızı bekler.")
+                Text("Only names, sizes, dates and measurements are sent to the AI; file contents are never sent. Every action waits for your approval.")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 24).padding(.bottom, 14)
@@ -101,14 +101,14 @@ struct AssistantWelcome: View {
                     Image(systemName: "sparkles").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Merhaba! Mac'inizle ilgili ne merak ediyorsunuz?").font(.title3.weight(.semibold))
-                    Text("Ağ, performans, depolama, cihazlar ve güvenlik verilerine bakıp açıklarım. Bir işlem gerekirse önce size sorarım.").font(.callout).foregroundStyle(.secondary)
+                    Text("Hi! What would you like to know about your Mac?").font(.title3.weight(.semibold))
+                    Text("I look at network, performance, storage, device and security data and explain it. If an action is needed, I ask you first.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             // A Mac without a battery gets the energy question instead of the battery one.
             let hasBattery = app.system.snapshot.battery.present
             let suggestions = AssistantModel.suggestions.map { s in
-                s.0 == "battery.75percent" && !hasBattery ? ("bolt", "Enerjiyi en çok tüketen ve Mac'i ısıtan ne?") : s
+                s.0 == "battery.75percent" && !hasBattery ? ("bolt", String(localized: "What uses the most energy and heats up the Mac?")) : s
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10, alignment: .top)], spacing: 10) {
                 ForEach(suggestions, id: \.1) { s in
@@ -132,7 +132,7 @@ struct AssistantWelcome: View {
     }
 }
 
-/// One message. An answer shows its steps as a quiet, collapsed "N adım" line above the text; while it is being
+/// One message. An answer shows its steps as a quiet, collapsed "N steps" line above the text; while it is being
 /// worked on, only the current step is shown.
 struct ChatEntryView: View {
     var entry: ChatEntry
@@ -171,7 +171,7 @@ struct ChatEntryView: View {
                         ProgressView().controlSize(.mini)
                         Text(currentTitle(e)).lineLimit(1)
                     } else {
-                        Text(tools.isEmpty ? "Ayrıntılar" : "\(String(tools.count)) adım")
+                        Text(tools.isEmpty ? String(localized: "Details") : String(localized: "\(String(tools.count)) steps"))
                     }
                     if !e.steps.isEmpty {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
@@ -206,7 +206,7 @@ struct ChatEntryView: View {
 
     private func currentTitle(_ e: ChatEntry) -> String {
         if let s = e.steps.last(where: { $0.status == .running }) { return s.title + "…" }
-        return "Düşünüyor…"
+        return String(localized: "Thinking…")
     }
 
     @ViewBuilder private func icon(_ s: ChatStep.Status) -> some View {
@@ -232,7 +232,7 @@ struct ChatApprovalView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: req.symbol).font(.title3).foregroundStyle(riskColor).frame(width: 24).padding(.top, 2)
             VStack(alignment: .leading, spacing: 8) {
-                Text(req.isQuestion ? "Bir sorum var" : "Onayınız gerekiyor").font(.caption).foregroundStyle(.secondary)
+                Text(req.isQuestion ? String(localized: "I have a question") : String(localized: "Your approval is needed")).font(.caption).foregroundStyle(.secondary)
                 Text(req.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                 if !req.detail.isEmpty {
                     Text(req.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
@@ -240,7 +240,7 @@ struct ChatApprovalView: View {
                 }
                 if req.allowsText {
                     HStack {
-                        TextField(req.isQuestion ? "Yanıtınızı yazın…" : "İsterseniz bir not ekleyin…", text: $req.text, axis: .vertical)
+                        TextField(req.isQuestion ? String(localized: "Type your answer…") : String(localized: "Add a note if you like…"), text: $req.text, axis: .vertical)
                             .textFieldStyle(.plain).lineLimit(1...4)
                             .onSubmit { if req.isQuestion { app.agent.sendText(req) } }
                         if req.isQuestion {
@@ -260,7 +260,7 @@ struct ChatApprovalView: View {
                         }
                     }
                     Spacer()
-                    Text("Yanıt vermek zorunda değilsiniz").font(.caption2).foregroundStyle(.tertiary)
+                    Text("You don't have to answer").font(.caption2).foregroundStyle(.tertiary)
                 }
                 .controlSize(.small)
             }

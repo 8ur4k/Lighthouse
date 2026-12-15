@@ -75,9 +75,9 @@ public enum ReplayLook: String, Codable, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .none: return "Normal"
-        case .black: return "Karart"
-        case .blur: return "Bulanıklaştır"
-        case .pixelate: return "Pikselle"
+        case .black: return String(localized: "Darken")
+        case .blur: return String(localized: "Blur")
+        case .pixelate: return String(localized: "Pixelate")
         }
     }
     public var symbol: String {
@@ -495,7 +495,7 @@ public final class ReplayPipeline: @unchecked Sendable {
             loaded.append((asset, tracks, start, dur))
         }
         guard let first = loaded.first(where: { $0.1.video != nil }), let vtrack = first.1.video else {
-            throw ReplayMediaError("Kayıtta görüntü bulunamadı.")
+            throw ReplayMediaError(String(localized: "No picture found in the clip."))
         }
         totalOut = loaded.reduce(0) { $0 + $1.3 }
         if options.cleanMic, hasLane[1], let fmt = AVAudioFormat(standardFormatWithSampleRate: Replay.sampleRate, channels: 1),
@@ -530,7 +530,7 @@ public final class ReplayPipeline: @unchecked Sendable {
             adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         }
         if let v = videoIn {
-            guard writer.canAdd(v) else { throw ReplayMediaError("Görüntü izi yazılamıyor.") }
+            guard writer.canAdd(v) else { throw ReplayMediaError(String(localized: "The picture track can't be written.")) }
             writer.add(v)
         }
         if hasLane[0] || hasLane[1] {
@@ -555,7 +555,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                 if writer.canAdd(g) { writer.add(g) }
             }
         }
-        guard writer.startWriting() else { throw writer.error ?? ReplayMediaError("Dosya yazılamıyor.") }
+        guard writer.startWriting() else { throw writer.error ?? ReplayMediaError(String(localized: "The file can't be written.")) }
         writer.startSession(atSourceTime: .zero)
 
         do {
@@ -569,7 +569,7 @@ public final class ReplayPipeline: @unchecked Sendable {
         await writer.finishWriting()
         if writer.status != .completed {
             try? FileManager.default.removeItem(at: output)
-            throw writer.error ?? ReplayMediaError("Dosya tamamlanamadı.")
+            throw writer.error ?? ReplayMediaError(String(localized: "The file could not be completed."))
         }
         progress(1)
     }
@@ -614,7 +614,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                     let p = pieces[index]
                     return (sb, p.outStart + sb.presentationTimeStamp.seconds - p.sourceStart)
                 }
-                if let r = reader, r.status == .failed { throw r.error ?? ReplayMediaError("Kayıt okunamadı.") }
+                if let r = reader, r.status == .failed { throw r.error ?? ReplayMediaError(String(localized: "The clip could not be read.")) }
                 reader?.cancelReading()
                 reader = nil
                 output = nil
@@ -629,7 +629,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                 o.alwaysCopiesSampleData = false
                 guard r.canAdd(o) else { continue }
                 r.add(o)
-                guard r.startReading() else { throw r.error ?? ReplayMediaError("Kayıt okunamadı.") }
+                guard r.startReading() else { throw r.error ?? ReplayMediaError(String(localized: "The clip could not be read.")) }
                 reader = r
                 output = o
             }
@@ -665,7 +665,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                 o.alwaysCopiesSampleData = false
                 if r.canAdd(o) { r.add(o); outputs[lane] = o }
             }
-            guard r.startReading() else { throw r.error ?? ReplayMediaError("Kayıt okunamadı.") }
+            guard r.startReading() else { throw r.error ?? ReplayMediaError(String(localized: "The clip could not be read.")) }
             reader = r
             for l in 0..<2 { lookahead[l] = ReplayPipeline.next(outputs[l]) }
             return true
@@ -720,7 +720,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                 }
                 if try flush(upTo: limit, blocking: false) { did = true }
                 if audio.lookahead.allSatisfy({ $0 == nil }) && flushed >= endIdx {
-                    if let r = audio.reader, r.status == .failed { throw r.error ?? ReplayMediaError("Kayıt okunamadı.") }
+                    if let r = audio.reader, r.status == .failed { throw r.error ?? ReplayMediaError(String(localized: "The clip could not be read.")) }
                     if try !audio.open() {
                         audioDone = true
                         mixedIn?.markAsFinished()
@@ -734,10 +734,10 @@ public final class ReplayPipeline: @unchecked Sendable {
                 let t = min(videoDone ? .infinity : lastVideoOut, audioDone ? .infinity : Double(flushed) / Replay.sampleRate)
                 if t.isFinite { progress(min(0.999, t / max(totalOut, 0.001))) }
             } else {
-                if writer.status == .failed { throw writer.error ?? ReplayMediaError("Dosya yazılamadı.") }
+                if writer.status == .failed { throw writer.error ?? ReplayMediaError(String(localized: "The file could not be written.")) }
                 usleep(1000)
                 idle += 1
-                if idle > 30_000 { throw ReplayMediaError("Kodlayıcı yanıt vermiyor.") }
+                if idle > 30_000 { throw ReplayMediaError(String(localized: "The encoder isn't responding.")) }
             }
         }
     }
@@ -745,11 +745,11 @@ public final class ReplayPipeline: @unchecked Sendable {
     private func waitReady(_ input: AVAssetWriterInput) throws {
         var spins = 0
         while !input.isReadyForMoreMediaData {
-            if writer.status == .failed { throw writer.error ?? ReplayMediaError("Dosya yazılamadı.") }
+            if writer.status == .failed { throw writer.error ?? ReplayMediaError(String(localized: "The file could not be written.")) }
             if isCancelled() { throw CancellationError() }
             usleep(1000)
             spins += 1
-            if spins > 30_000 { throw ReplayMediaError("Kodlayıcı yanıt vermiyor.") }
+            if spins > 30_000 { throw ReplayMediaError(String(localized: "The encoder isn't responding.")) }
         }
     }
 
@@ -770,7 +770,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                     if let out = fx?.render(pb, look: look, dim: dim) { pb = out }
                 }
             }
-            if !adaptor.append(pb, withPresentationTime: pts) { throw writer.error ?? ReplayMediaError("Görüntü kodlanamadı.") }
+            if !adaptor.append(pb, withPresentationTime: pts) { throw writer.error ?? ReplayMediaError(String(localized: "The picture could not be encoded.")) }
         } else {
             var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sb), presentationTimeStamp: pts,
                                             decodeTimeStamp: CMSampleBufferGetDecodeTimeStamp(sb).isValid ? pts : .invalid)
@@ -778,7 +778,7 @@ public final class ReplayPipeline: @unchecked Sendable {
             CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sb, sampleTimingEntryCount: 1,
                                                   sampleTimingArray: &timing, sampleBufferOut: &copy)
             guard let copy else { return }
-            if !input.append(copy) { throw writer.error ?? ReplayMediaError("Görüntü kopyalanamadı.") }
+            if !input.append(copy) { throw writer.error ?? ReplayMediaError(String(localized: "The picture could not be copied.")) }
         }
         lastVideoOut = pts.seconds
     }
@@ -871,7 +871,7 @@ public final class ReplayPipeline: @unchecked Sendable {
             try waitReady(mixedIn)
             try mixed.withUnsafeBufferPointer { p in
                 if let sb = PCM.sampleBuffer(p.baseAddress!, frames: n, channels: 2, pts: pts), !mixedIn.append(sb) {
-                    throw writer.error ?? ReplayMediaError("Ses kodlanamadı.")
+                    throw writer.error ?? ReplayMediaError(String(localized: "The sound could not be encoded."))
                 }
             }
             for (lane, data) in [(0, sys), (1, mic)] {
@@ -880,7 +880,7 @@ public final class ReplayPipeline: @unchecked Sendable {
                 try waitReady(input)
                 try clipped.withUnsafeBufferPointer { p in
                     if let sb = PCM.sampleBuffer(p.baseAddress!, frames: n, channels: lane == 0 ? 2 : 1, pts: pts), !input.append(sb) {
-                        throw writer.error ?? ReplayMediaError("Ses izi kodlanamadı.")
+                        throw writer.error ?? ReplayMediaError(String(localized: "The sound track could not be encoded."))
                     }
                 }
             }

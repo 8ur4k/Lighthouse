@@ -4,7 +4,7 @@ import AVKit
 import WatchtowerReplayKit
 
 /// Plays a recording inside the Watchtower window, over everything else in it. The full screen button at the bottom
-/// right of the player's controls makes it really full screen; Esc or ✕ closes it, "Düzenle" opens the editor.
+/// right of the player's controls makes it really full screen; Esc or ✕ closes it, "Edit" opens the editor.
 struct ReplayPlayerOverlay: View {
     private var app: AppModel { AppModel.shared }
     var rec: ReplayRecording
@@ -102,18 +102,18 @@ private struct PlayerTopBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Kapat (Esc)")
+            .help("Close (Esc)")
             Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
             Spacer()
-            Text("Tam ekran için sağ alttaki düğme").font(.caption).foregroundStyle(.white.opacity(0.5))
+            Text("Full screen: the button at the bottom right").font(.caption).foregroundStyle(.white.opacity(0.5))
             Button(action: edit) {
-                Label("Düzenle", systemImage: "scissors").font(.system(size: 13, weight: .semibold))
+                Label("Edit", systemImage: "scissors").font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 14).frame(height: 34)
                     .background(Capsule().fill(Color.accentColor))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help("Bu kaydı düzenleyicide aç")
+            .help("Open this clip in the editor")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 20)

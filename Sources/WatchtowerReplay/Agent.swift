@@ -34,15 +34,15 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         case starting, recording, clearing, paused, locked, sleeping, noPermission, lowDisk, failed
         var title: String {
             switch self {
-            case .starting: return "Başlatılıyor…"
-            case .recording: return "Kaydediyor"
-            case .clearing: return "Tampon siliniyor…"
-            case .paused: return "Duraklatıldı"
-            case .locked: return "Ekran kilitli — bekliyor"
-            case .sleeping: return "Uyku — bekliyor"
-            case .noPermission: return "Ekran kaydı izni gerekiyor"
-            case .lowDisk: return "Disk dolu — durduruldu"
-            case .failed: return "Hata"
+            case .starting: return String(localized: "Starting…")
+            case .recording: return String(localized: "Recording")
+            case .clearing: return String(localized: "Deleting the buffer…")
+            case .paused: return String(localized: "Paused")
+            case .locked: return String(localized: "Screen locked — waiting")
+            case .sleeping: return String(localized: "Sleeping — waiting")
+            case .noPermission: return String(localized: "Screen recording permission needed")
+            case .lowDisk: return String(localized: "Disk full — stopped")
+            case .failed: return String(localized: "Error")
             }
         }
     }
@@ -98,12 +98,12 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         try? fm.createDirectory(at: config.recordingsDir, withIntermediateDirectories: true)
         engine.queue.sync { buffer.reset() }
         LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
-        log("başladı, sürüm \(Replay.serviceBuild)")
+        log("started, build \(Replay.serviceBuild)")
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let edit = UNNotificationAction(identifier: "edit", title: "Düzenle", options: [.foreground])
-        let reveal = UNNotificationAction(identifier: "reveal", title: "Finder'da göster", options: [.foreground])
+        let edit = UNNotificationAction(identifier: "edit", title: String(localized: "Edit"), options: [.foreground])
+        let reveal = UNNotificationAction(identifier: "reveal", title: String(localized: "Show in Finder"), options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: "clip", actions: [edit, reveal], intentIdentifiers: [])])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
@@ -114,10 +114,10 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         engine.onStop = { [weak self] error in
             DispatchQueue.main.async {
                 guard let self else { return }
-                log("yakalama durdu: \(error?.localizedDescription ?? "-")")
+                log("capture stopped: \(error?.localizedDescription ?? "-")")
                 if self.state == .recording {
                     self.state = .failed
-                    self.message = "Ekran yakalama durdu; yeniden başlatılıyor."
+                    self.message = String(localized: "Screen capture stopped; restarting.")
                 }
                 self.scheduleRestart(after: 3)
             }
@@ -185,7 +185,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         if lowDisk { state = .lowDisk; return }
         guard CGPreflightScreenCaptureAccess() else {
             state = .noPermission
-            message = "Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Sesi Kaydı'nda “Watchtower Replay”i açın."
+            message = String(localized: "Turn on “Watchtower Replay” in System Settings › Privacy & Security › Screen & System Audio Recording.")
             if !askedScreen {
                 askedScreen = true
                 CGRequestScreenCaptureAccess()
@@ -198,7 +198,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
             let wanted = config.displayID ?? CGMainDisplayID()
             guard let display = content.displays.first(where: { $0.displayID == wanted }) ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first else {
-                throw ReplayMediaError("Ekran bulunamadı.")
+                throw ReplayMediaError(String(localized: "No display found."))
             }
             var pw = display.width, ph = display.height
             if let mode = CGDisplayCopyDisplayMode(display.displayID) { pw = mode.pixelWidth; ph = mode.pixelHeight }
@@ -224,11 +224,11 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             currentMic = mic
             state = .recording
             message = nil
-            log("kayıt başladı \(size.width)x\(size.height)@\(config.fps) mic=\(mic?.name ?? "-")")
+            log("recording started \(size.width)x\(size.height)@\(config.fps) mic=\(mic?.name ?? "-")")
         } catch {
             state = .failed
-            message = "Kayıt başlatılamadı: \(error.localizedDescription)"
-            log("başlatılamadı: \(error)")
+            message = String(localized: "Recording could not be started: \(error.localizedDescription)")
+            log("could not start: \(error)")
             if !CGPreflightScreenCaptureAccess() { state = .noPermission }
             scheduleRestart(after: 6)
         }
@@ -250,7 +250,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 c.resume()
             }
         }
-        log("tampon silindi")
+        log("buffer deleted")
     }
 
     /// Stops the capture, deletes the buffer and quits (asked by Watchtower before disabling, updating or removing
@@ -279,13 +279,13 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 try await engine.switchMic(want, settings: settings)
                 let old = currentMic
                 currentMic = want
-                log("mikrofon: \(old?.name ?? "-") → \(want?.name ?? "-")")
+                log("microphone: \(old?.name ?? "-") → \(want?.name ?? "-")")
                 if config.notifyMicSwitch {
-                    notify(title: want != nil ? "Mikrofon: \(want!.name)" : "Mikrofon bağlı değil",
-                           body: want != nil ? "Replay Buffer artık bu mikrofonu kaydediyor." : "Öncelik listesindeki mikrofonların hiçbiri bağlı değil.")
+                    notify(title: want != nil ? String(localized: "Microphone: \(want!.name)") : String(localized: "No microphone connected"),
+                           body: want != nil ? String(localized: "Replay Buffer now records this microphone.") : String(localized: "None of the microphones in the priority list are connected."))
                 }
             } catch {
-                log("mikrofon değiştirilemedi: \(error)")
+                log("could not change the microphone: \(error)")
                 scheduleRestart(after: 1)
             }
             broadcast()
@@ -314,7 +314,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         let limit = Int64(config.minFreeGB) * 1_000_000_000
         if !lowDisk && free > 0 && free < limit {
             lowDisk = true
-            notify(title: "Replay Buffer durduruldu", body: "Diskte \(Fmt.bytes(free)) boş yer kaldı (sınır \(config.minFreeGB) GB).")
+            notify(title: String(localized: "Replay Buffer stopped"), body: String(localized: "Only \(Fmt.bytes(free)) of disk space left (limit \(config.minFreeGB) GB)."))
             scheduleRestart(after: 0)
         } else if lowDisk && free > limit + 1_000_000_000 {
             lowDisk = false
@@ -439,20 +439,20 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         var c = config
         c.enabled.toggle()
         apply(c)
-        notify(title: c.enabled ? "Replay Buffer başladı" : "Replay Buffer kapatıldı",
-               body: c.enabled ? "Son \(ReplayFormat.duration(c.bufferSeconds)) yeniden kayıtta tutuluyor." : "Tampondaki görüntü silindi; kısayolla yeniden açabilirsiniz.")
+        notify(title: c.enabled ? String(localized: "Replay Buffer started") : String(localized: "Replay Buffer turned off"),
+               body: c.enabled ? String(localized: "The last \(ReplayFormat.duration(c.bufferSeconds)) is being kept in the buffer again.") : String(localized: "The image in the buffer was deleted; you can turn it on again with the shortcut."))
     }
 
     // MARK: Saving
 
-    /// The clip being written now (the notice drives it: QuickCut while it is written, Düzenle at once).
+    /// The clip being written now (the notice drives it: QuickCut while it is written, Edit at once).
     private var job: ClipJob?
 
     /// Saving starts and the notice shows at once; the file is written in the background. Its name is fixed now, so
     /// the editor can be opened right away (it waits for the file).
     func saveClip() {
         guard engine.running, state == .recording else {
-            notify(title: "Kayıt alınamadı", body: state == .paused ? "Replay Buffer kapalı." : state.title)
+            notify(title: String(localized: "Clip could not be saved"), body: state == .paused ? String(localized: "Replay Buffer is off.") : state.title)
             return
         }
         guard !saving else { return }
@@ -528,7 +528,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     /// Joins the pieces into `out` through a hidden temporary file, so `out` only appears complete (the editor waits
     /// for it).
     nonisolated static func write(_ segs: [SegmentBuffer.Segment], to out: URL, config cfg: ReplayConfig, cancel: ClipJob.Flag) async -> Result<Double, Error> {
-        guard !segs.isEmpty else { return .failure(ReplayMediaError("Tamponda henüz kayıt yok.")) }
+        guard !segs.isEmpty else { return .failure(ReplayMediaError(String(localized: "Nothing in the buffer yet."))) }
         // Its own name per attempt: a cancelled attempt's leftovers are cleaned later without touching the next one.
         let attempt = UUID().uuidString.prefix(8)
         let temp = out.deletingLastPathComponent().appendingPathComponent(".\(out.deletingPathExtension().lastPathComponent).saving-\(attempt).\(out.pathExtension)")
@@ -563,7 +563,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { cleanUp() }
                 return .failure(error)
             }
-            log("birleştirme (kopyalama) başarısız, yeniden kodlanıyor: \(error)")
+            log("joining (copy) failed, re-encoding: \(error)")
             do {
                 try await ReplayPipeline(pieces: pieces, output: temp,
                                          options: ReplayOutput(container: cfg.container, video: .encode(codec: cfg.codec, quality: cfg.quality, bitrate: nil, maxHeight: nil, maxFPS: nil)),
@@ -587,18 +587,18 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             job.seconds = seconds
             n.seconds = seconds
             let size = (try? job.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-            log("kaydedildi: \(job.url.lastPathComponent) \(Int(seconds)) sn\(job.quickMinutes.map { " (quickcut \($0) dk)" } ?? "")")
+            log("saved: \(job.url.lastPathComponent) \(Int(seconds)) s\(job.quickMinutes.map { " (quickcut \($0) min)" } ?? "")")
             ReplayLibrary.notifyChanged()
             n.phase = .ready
-            n.title = job.quickMinutes != nil ? "QuickCut hazır" : "Kayıt hazır"
-            n.message = "Son \(ReplayFormat.duration(Int(seconds.rounded()))) kaydedildi (\(Fmt.bytes(size)))."
+            n.title = job.quickMinutes != nil ? String(localized: "QuickCut ready") : String(localized: "Clip ready")
+            n.message = String(localized: "The last \(ReplayFormat.duration(Int(seconds.rounded()))) was saved (\(Fmt.bytes(size))).")
             if job.config.notify { scheduleHUDClose(after: 10) }
         case .failure(let e):
-            log("kaydedilemedi: \(e)")
+            log("could not save: \(e)")
             n.phase = .failed
-            n.title = "Kayıt kaydedilemedi"
+            n.title = String(localized: "The clip could not be saved")
             n.message = e.localizedDescription
-            if job.config.notify { scheduleHUDClose(after: 8) } else { notify(title: "Kayıt kaydedilemedi", body: e.localizedDescription) }
+            if job.config.notify { scheduleHUDClose(after: 8) } else { notify(title: String(localized: "The clip could not be saved"), body: e.localizedDescription) }
         }
         relayoutHUD()
         broadcast()
@@ -608,10 +608,10 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         let n = job.notice
         guard !job.done else { return }
         if let m = job.quickMinutes {
-            n.message = "Yalnızca son \(String(m)) dakika kaydediliyor…"
+            n.message = String(localized: "Saving only the last \(String(m)) minutes…")
         } else {
-            n.message = job.seconds > 0 ? "Son \(ReplayFormat.duration(Int(job.seconds.rounded()))) hazırlanıyor. Düzenle'ye hemen basabilirsiniz."
-                                        : "Hazırlanıyor. Düzenle'ye hemen basabilirsiniz."
+            n.message = job.seconds > 0 ? String(localized: "Preparing the last \(ReplayFormat.duration(Int(job.seconds.rounded()))). You can press Edit right away.")
+                                        : String(localized: "Preparing. You can press Edit right away.")
         }
         relayoutHUD()
     }
@@ -681,7 +681,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         hudTimer?.invalidate()
         n.phase = .cutting
         n.title = "QuickCut"
-        n.message = "Yalnızca son \(String(minutes)) dakika kalıyor…"
+        n.message = String(localized: "Keeping only the last \(String(minutes)) minutes…")
         relayoutHUD()
         let url = job.url
         Task.detached(priority: .userInitiated) {
@@ -691,17 +691,17 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 let agent = ReplayAgent.shared
                 switch result {
                 case .success(let u):
-                    log("quickcut: \(u.lastPathComponent) son \(minutes) dk")
+                    log("quickcut: \(u.lastPathComponent) last \(minutes) min")
                     let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                     job.seconds = Double(minutes * 60)
                     n.seconds = job.seconds
                     n.phase = .ready
-                    n.title = "QuickCut hazır"
-                    n.message = "Son \(String(minutes)) dakika kaldı (\(Fmt.bytes(size))). Önceki hali Çöp Kutusu'nda."
+                    n.title = String(localized: "QuickCut ready")
+                    n.message = String(localized: "The last \(String(minutes)) minutes were kept (\(Fmt.bytes(size))). The previous version is in the Trash.")
                 case .failure(let e):
-                    log("quickcut başarısız: \(e)")
+                    log("quickcut failed: \(e)")
                     n.phase = .ready
-                    n.title = "QuickCut yapılamadı"
+                    n.title = String(localized: "QuickCut failed")
                     n.message = e.localizedDescription
                 }
                 agent.relayoutHUD()
@@ -753,7 +753,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     }
 
     /// The notice's view. It holds its clip strongly: once saved, nothing else does (1.4.3 held it weakly, so QuickCut
-    /// vanished and Düzenle did nothing as soon as the clip was ready).
+    /// vanished and Edit did nothing as soon as the clip was ready).
     static func hudView(_ notice: ClipNotice, job: ClipJob?, edit: @escaping (URL) -> Void, quickCut: @escaping (ClipJob, Int) -> Void,
                         relayout: @escaping () -> Void, close: @escaping () -> Void) -> ClipHUDView {
         ClipHUDView(notice: notice,
@@ -839,7 +839,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         menu.addItem(head)
         if state == .recording {
             let (_, _, buffered, bytes, _, _) = engine.snapshotStats()
-            let info = NSMenuItem(title: "Tamponda \(ReplayFormat.duration(Int(buffered))) / \(ReplayFormat.duration(config.bufferSeconds)) · \(Fmt.bytes(bytes))", action: nil, keyEquivalent: "")
+            let info = NSMenuItem(title: String(localized: "In buffer \(ReplayFormat.duration(Int(buffered))) / \(ReplayFormat.duration(config.bufferSeconds)) · \(Fmt.bytes(bytes))"), action: nil, keyEquivalent: "")
             info.isEnabled = false
             menu.addItem(info)
         }
@@ -849,20 +849,20 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             menu.addItem(i)
         }
         menu.addItem(.separator())
-        let save = item("Son \(ReplayFormat.duration(config.bufferSeconds))'yı kaydet", #selector(menuSave))
+        let save = item(String(localized: "Save the last \(ReplayFormat.duration(config.bufferSeconds))"), #selector(menuSave))
         if let h = config.saveHotkey { save.title += "   (\(h.display))" }
         save.isEnabled = state == .recording && !saving
         menu.addItem(save)
-        menu.addItem(item(config.enabled ? "Replay Buffer'ı duraklat" : "Replay Buffer'ı başlat", #selector(menuToggle)))
+        menu.addItem(item(config.enabled ? String(localized: "Pause Replay Buffer") : String(localized: "Start Replay Buffer"), #selector(menuToggle)))
         if state == .noPermission {
-            menu.addItem(item("Ekran kaydı iznini ver…", #selector(menuPermission)))
+            menu.addItem(item(String(localized: "Grant screen recording permission…"), #selector(menuPermission)))
         }
         menu.addItem(.separator())
-        let recent = NSMenuItem(title: "Son kayıtlar", action: nil, keyEquivalent: "")
+        let recent = NSMenuItem(title: String(localized: "Recent clips"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
         let clips = ReplayLibrary.list(in: config.recordingsDir).prefix(8)
         if clips.isEmpty {
-            let none = NSMenuItem(title: "Henüz kayıt yok", action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: String(localized: "No clips yet"), action: nil, keyEquivalent: "")
             none.isEnabled = false
             sub.addItem(none)
         }
@@ -873,9 +873,9 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         }
         recent.submenu = sub
         menu.addItem(recent)
-        menu.addItem(item("Kayıtlar klasörünü aç", #selector(menuFolder)))
+        menu.addItem(item(String(localized: "Open clips folder"), #selector(menuFolder)))
         menu.addItem(.separator())
-        menu.addItem(item("Ayarlar (Watchtower)…", #selector(menuSettings)))
+        menu.addItem(item(String(localized: "Settings (Watchtower)…"), #selector(menuSettings)))
     }
 
     private func item(_ title: String, _ action: Selector) -> NSMenuItem {
@@ -924,7 +924,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             }
             conn.start()
         }
-        if s.start() { server = s } else { log("kontrol soketi açılamadı") }
+        if s.start() { server = s } else { log("control socket could not be opened") }
     }
 
     private func handle(_ msg: JSONValue, _ conn: LineConnection) {
@@ -938,7 +938,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         case ReplayCmd.getConfig:
             reply(.from(config))
         case ReplayCmd.setConfig:
-            guard let c = args["config"]?.decode(ReplayConfig.self) else { fail("Geçersiz ayar"); return }
+            guard let c = args["config"]?.decode(ReplayConfig.self) else { fail(String(localized: "Invalid setting")); return }
             apply(c)
             reply(statusJSON())
         case ReplayCmd.subscribe:
@@ -948,7 +948,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             saveClip()
             reply(.bool(true))
         case ReplayCmd.openEditor:
-            guard let p = args["path"]?.stringValue, FileManager.default.fileExists(atPath: p) else { fail("Dosya yok"); return }
+            guard let p = args["path"]?.stringValue, FileManager.default.fileExists(atPath: p) else { fail(String(localized: "No file")); return }
             ReplayEditorLauncher.open(helper: Bundle.main.executableURL, URL(fileURLWithPath: p))
             reply(.bool(true))
         case ReplayCmd.requestPermissions:
@@ -970,7 +970,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 MainActor.assumeIsolated { ReplayAgent.shared.shutDown() }
             }
         default:
-            fail("Bilinmeyen komut")
+            fail(String(localized: "Unknown command"))
         }
     }
 
@@ -1031,7 +1031,7 @@ final class ClipJob {
     init(url: URL, config: ReplayConfig) {
         self.url = url
         self.config = config
-        notice = ClipNotice(phase: .saving, title: "Kayıt alınıyor", message: "Hazırlanıyor. Düzenle'ye hemen basabilirsiniz.")
+        notice = ClipNotice(phase: .saving, title: String(localized: "Saving clip"), message: String(localized: "Preparing. You can press Edit right away."))
         notice.hasClip = true
     }
 }
@@ -1054,7 +1054,7 @@ final class ClipNotice {
     }
 }
 
-/// The notice at the top right: what happens to the clip, "Düzenle" and QuickCut, usable from the first moment.
+/// The notice at the top right: what happens to the clip, "Edit" and QuickCut, usable from the first moment.
 struct ClipHUDView: View {
     var notice: ClipNotice
     var choices: () -> [Int]
@@ -1080,14 +1080,14 @@ struct ClipHUDView: View {
                         .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
-                .help("Kapat")
+                .help("Close")
             }
             if n.hasClip && n.phase != .failed {
                 let list = choices()
                 HStack(spacing: 8) {
-                    HUDButton(title: "Düzenle", symbol: "pencil", tint: Self.accent, filled: true, action: edit)
+                    HUDButton(title: String(localized: "Edit"), symbol: "pencil", tint: Self.accent, filled: true, action: edit)
                     if !list.isEmpty {
-                        HUDButton(title: n.cutMinutes.map { "QuickCut · son \(String($0)) dk" } ?? "QuickCut", symbol: "scissors",
+                        HUDButton(title: n.cutMinutes.map { String(localized: "QuickCut · last \(String($0)) min") } ?? "QuickCut", symbol: "scissors",
                                   tint: .orange, filled: n.choosing) { n.choosing.toggle() }
                             .disabled(n.phase == .cutting)
                     }
@@ -1095,7 +1095,7 @@ struct ClipHUDView: View {
                 }
                 if n.choosing && !list.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Yalnızca son kaç dakika kalsın?").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("Keep only the last how many minutes?").font(.system(size: 11)).foregroundStyle(.secondary)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
                             ForEach(list, id: \.self) { m in
                                 MinuteChip(minutes: m, selected: n.cutMinutes == m) {
@@ -1160,7 +1160,7 @@ struct MinuteChip: View {
     @ViewState private var hover = false
     var body: some View {
         Button(action: action) {
-            Text("\(String(minutes)) dk").font(.system(size: 12, weight: .semibold).monospacedDigit())
+            Text("\(String(minutes)) min").font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .frame(maxWidth: .infinity).frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.orange : Color.white.opacity(hover ? 0.16 : 0.08)))
                 .contentShape(RoundedRectangle(cornerRadius: 8))

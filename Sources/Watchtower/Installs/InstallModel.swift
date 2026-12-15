@@ -8,26 +8,26 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .app: return "Uygulamalar"
-        case .launchAgent: return "Oturum açılışında çalışanlar"
-        case .launchDaemon: return "Arka plan servisleri (yönetici)"
-        case .helperTool: return "Yönetici yetkili yardımcılar"
-        case .systemExtension: return "Sistem uzantıları ve sürücüler"
-        case .plugin: return "Eklentiler"
-        case .support: return "Uygulama verileri"
-        case .preferences: return "Ayar dosyaları"
-        case .container: return "Uygulama kapsayıcıları"
-        case .cache: return "Önbellekler"
-        case .logs: return "Kayıt (log) dosyaları"
-        case .cli: return "Komut satırı araçları"
-        case .shell: return "Terminal (kabuk) ayarları"
-        case .systemConfig: return "Sistem ayarları"
-        case .receipt: return "Paket kayıtları"
-        case .fonts: return "Yazı tipleri"
-        case .frameworks: return "Ortak kütüphaneler"
-        case .userAccount: return "Kullanıcı hesapları"
-        case .temp: return "Geçici dosyalar"
-        case .other: return "Diğer konumlar"
+        case .app: return String(localized: "Apps")
+        case .launchAgent: return String(localized: "Run at login")
+        case .launchDaemon: return String(localized: "Background services (administrator)")
+        case .helperTool: return String(localized: "Privileged helpers")
+        case .systemExtension: return String(localized: "System extensions and drivers")
+        case .plugin: return String(localized: "Plug-ins")
+        case .support: return String(localized: "App data")
+        case .preferences: return String(localized: "Preference files")
+        case .container: return String(localized: "App containers")
+        case .cache: return String(localized: "Caches")
+        case .logs: return String(localized: "Log files")
+        case .cli: return String(localized: "Command line tools")
+        case .shell: return String(localized: "Terminal (shell) settings")
+        case .systemConfig: return String(localized: "System settings")
+        case .receipt: return String(localized: "Package receipts")
+        case .fonts: return String(localized: "Fonts")
+        case .frameworks: return String(localized: "Shared libraries")
+        case .userAccount: return String(localized: "User accounts")
+        case .temp: return String(localized: "Temporary files")
+        case .other: return String(localized: "Other locations")
         }
     }
 
@@ -80,26 +80,26 @@ enum InstallCategory: String, Codable, CaseIterable, Sendable {
 
     var explanation: String {
         switch self {
-        case .app: return "Programın kendisi."
-        case .launchAgent: return "Siz oturum açınca kendiliğinden çalışan bir program tanımı. Uygulamayı açmasanız da arka planda çalışabilir."
-        case .launchDaemon: return "Mac açılırken, siz oturum açmadan önce yönetici (root) yetkisiyle çalışan bir servis."
-        case .helperTool: return "Yönetici yetkisiyle çalışan yardımcı program. Uygulama, şifre sormadan sistem değişikliği yapmak için kullanır."
-        case .systemExtension: return "Sisteme derinden bağlanan sürücü / uzantı (ağ filtresi, sanal aygıt, çekirdek uzantısı…)."
-        case .plugin: return "Başka programların içine yüklenen parça (ses eklentisi, Hızlı Bakış, Spotlight, giriş yöntemi…)."
-        case .support: return "Uygulamanın kendi verileri, ayar klasörleri ve indirdiği bileşenler."
-        case .preferences: return "Uygulamanın ayarlarını tuttuğu dosyalar."
-        case .container: return "Korumalı (sandbox) uygulamaların kendi klasörleri."
-        case .cache: return "Hızlanmak için tutulan, silinebilir geçici veriler."
-        case .logs: return "Uygulamanın tuttuğu kayıt dosyaları."
-        case .cli: return "Terminal'den çalıştırılabilen komutlar."
-        case .shell: return "Terminal'in her açılışta okuduğu dosyalar. Değişirse Terminal'in davranışı değişir (ör. PATH)."
-        case .systemConfig: return "/etc altındaki sistem ayarları (hosts, PATH, sudoers…)."
-        case .receipt: return "macOS'un hangi paketin kurulduğunu tuttuğu kayıt."
-        case .fonts: return "Yeni yazı tipleri."
-        case .frameworks: return "Birden fazla programın kullandığı ortak kütüphaneler."
-        case .userAccount: return "Kurulum yeni bir kullanıcı/grup hesabı oluşturdu (genelde servisler için gizli hesap)."
-        case .temp: return "Kurulum sırasında kullanılıp çoğu silinen geçici dosyalar."
-        case .other: return "Yukarıdakilerin dışında kalan konumlar."
+        case .app: return String(localized: "The program itself.")
+        case .launchAgent: return String(localized: "A program definition that runs on its own when you log in. It can run in the background even if you don't open the app.")
+        case .launchDaemon: return String(localized: "A service that runs with administrator (root) rights while the Mac starts, before you log in.")
+        case .helperTool: return String(localized: "A helper program that runs with administrator rights. The app uses it to change the system without asking for a password.")
+        case .systemExtension: return String(localized: "A driver / extension hooked deep into the system (network filter, virtual device, kernel extension…).")
+        case .plugin: return String(localized: "A part loaded into other programs (audio plug-in, Quick Look, Spotlight, input method…).")
+        case .support: return String(localized: "The app's own data, settings folders and downloaded components.")
+        case .preferences: return String(localized: "Files where the app keeps its settings.")
+        case .container: return String(localized: "Own folders of sandboxed apps.")
+        case .cache: return String(localized: "Temporary data kept for speed; it can be deleted.")
+        case .logs: return String(localized: "Log files kept by the app.")
+        case .cli: return String(localized: "Commands you can run from Terminal.")
+        case .shell: return String(localized: "Files Terminal reads every time it opens. If they change, Terminal behaves differently (e.g. PATH).")
+        case .systemConfig: return String(localized: "System settings under /etc (hosts, PATH, sudoers…).")
+        case .receipt: return String(localized: "The record macOS keeps of which package was installed.")
+        case .fonts: return String(localized: "New fonts.")
+        case .frameworks: return String(localized: "Libraries shared by several programs.")
+        case .userAccount: return String(localized: "The installation created a new user/group account (usually a hidden account for services).")
+        case .temp: return String(localized: "Temporary files used during installation, mostly deleted.")
+        case .other: return String(localized: "Locations outside the ones above.")
         }
     }
 
@@ -117,10 +117,10 @@ enum InstallItemStatus: String, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .created: return "Eklendi"
-        case .modified: return "Değiştirildi"
-        case .deleted: return "Silindi"
-        case .temporary: return "Geçici"
+        case .created: return String(localized: "Added")
+        case .modified: return String(localized: "Changed")
+        case .deleted: return String(localized: "Deleted")
+        case .temporary: return String(localized: "Temporary")
         }
     }
     var color: Color {
@@ -206,12 +206,12 @@ enum InstallTrigger: String, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .manual: return "Elle başlatıldı"
-        case .diskImage: return "Disk görüntüsü (.dmg) açıldı"
-        case .package: return "Kurulum paketi (.pkg) çalıştı"
-        case .newApp: return "Yeni uygulama belirdi"
-        case .openedFile: return "İzleyerek açıldı"
-        case .firstLaunch: return "İlk açılış"
+        case .manual: return String(localized: "Started by hand")
+        case .diskImage: return String(localized: "Disk image (.dmg) opened")
+        case .package: return String(localized: "Installer package (.pkg) ran")
+        case .newApp: return String(localized: "New app appeared")
+        case .openedFile: return String(localized: "Opened while watching")
+        case .firstLaunch: return String(localized: "First launch")
         }
     }
     var symbol: String {
@@ -437,7 +437,7 @@ enum InstallPaths {
     }
 
     static func display(_ p: String) -> String {
-        if p == "§temp" { return "Geçici klasörler" }
+        if p == "§temp" { return String(localized: "Temporary folders") }
         var s = p
         if s.hasPrefix(home) { s = "~" + s.dropFirst(home.count) }
         if s.hasPrefix("/private/etc/") { s = String(s.dropFirst("/private".count)) }

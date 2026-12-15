@@ -28,42 +28,42 @@ struct CleanupTab: View {
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             if storage.cleanupRunning {
-                                Text("Analiz ediliyor…").font(.title3.weight(.semibold))
+                                Text("Analyzing…").font(.title3.weight(.semibold))
                                 Text(storage.cleanupStatus).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             } else if groups.isEmpty {
-                                Text(storage.cleanupDone ? "Temizlenecek önemli bir şey bulunamadı" : "Akıllı Temizlik").font(.title3.weight(.semibold))
-                                Text("Önbellekler, günlükler, kaldırılmış uygulamalardan kalanlar, eski indirmeler, yükleyiciler, geliştirici artıkları ve daha fazlası.").font(.caption).foregroundStyle(.secondary)
+                                Text(storage.cleanupDone ? String(localized: "Nothing important to clean up was found") : String(localized: "Smart Cleanup")).font(.title3.weight(.semibold))
+                                Text("Caches, logs, leftovers of removed apps, old downloads, installers, developer leftovers and more.").font(.caption).foregroundStyle(.secondary)
                             } else {
-                                Text("\(Fmt.bytes(storage.cleanupTotal)) temizlenebilir").font(.title3.weight(.semibold))
-                                Text("Bunun \(Fmt.bytes(storage.safeCleanupTotal)) kadarı tamamen güvenli (kendini yeniden oluşturur veya artık kullanılmıyor).").font(.caption).foregroundStyle(.secondary)
+                                Text("\(Fmt.bytes(storage.cleanupTotal)) can be cleaned up").font(.title3.weight(.semibold))
+                                Text("\(Fmt.bytes(storage.safeCleanupTotal)) of this is completely safe (it recreates itself or is no longer used).").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
                         if storage.cleanupRunning { ProgressView().controlSize(.small) }
                         else {
-                            Button(groups.isEmpty ? "Analiz Et" : "Yeniden Analiz Et") { storage.runCleanupAnalysis() }
+                            Button(groups.isEmpty ? String(localized: "Analyze") : String(localized: "Analyze Again")) { storage.runCleanupAnalysis() }
                         }
                     }
                 }
                 if !groups.isEmpty {
                     HStack(spacing: 10) {
-                        Button("Güvenli Olanları Seç") { selected = Set(allItems.filter { $0.risk == .safe && $0.kind != .trash }.map(\.path)) }
-                        Button("Seçimi Temizle") { selected.removeAll() }.disabled(selected.isEmpty)
+                        Button("Select the Safe Ones") { selected = Set(allItems.filter { $0.risk == .safe && $0.kind != .trash }.map(\.path)) }
+                        Button("Clear Selection") { selected.removeAll() }.disabled(selected.isEmpty)
                         if app.ai.isAvailable {
                             Button {
                                 let inputs = allItems.prefix(200).map { storage.triageInput(path: $0.path, isDir: true, size: $0.size, modified: $0.lastModified, accessed: $0.lastUsed, hint: "\($0.kind.title): \($0.detail)") }
                                 Task { await storage.runAITriage(ai: app.ai, items: Array(inputs), note: storage.aiNote) }
-                            } label: { Label(storage.aiRunning ? "Yapay zeka inceliyor…" : "Yapay Zekaya Puanlat", systemImage: "sparkles") }
+                            } label: { Label(storage.aiRunning ? String(localized: "AI is reviewing…") : String(localized: "Have AI Score It"), systemImage: "sparkles") }
                             .disabled(storage.aiRunning)
-                            Button(showNote ? "Notu Gizle" : "Not Ekle") { showNote.toggle() }.buttonStyle(.borderless)
+                            Button(showNote ? String(localized: "Hide Note") : String(localized: "Add Note")) { showNote.toggle() }.buttonStyle(.borderless)
                         }
                         Spacer()
-                        Text("\(selItems.count) öğe · \(Fmt.bytes(selTotal))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Button("Çöp Sepetine Taşı") { confirm = true }.buttonStyle(.borderedProminent).tint(selItems.isEmpty ? Color.gray.opacity(0.5) : .purple).disabled(selItems.isEmpty)
+                        Text("\(selItems.count) items · \(Fmt.bytes(selTotal))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        Button("Move to Trash") { confirm = true }.buttonStyle(.borderedProminent).tint(selItems.isEmpty ? Color.gray.opacity(0.5) : .purple).disabled(selItems.isEmpty)
                     }
                     if showNote && app.ai.isAvailable {
                         @Bindable var s = storage
-                        TextField("Yapay zekaya not: ör. \"Oyunlarla ilgili olanları önemli say\", \"Xcode artıklarını sil\"", text: $s.aiNote, axis: .vertical)
+                        TextField("Note for the AI: e.g. \"Treat gaming-related ones as important\", \"Delete Xcode leftovers\"", text: $s.aiNote, axis: .vertical)
                             .textFieldStyle(.roundedBorder).lineLimit(1...3)
                     }
                     if let e = storage.aiError { Text(e).font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
@@ -89,22 +89,22 @@ struct CleanupTab: View {
         }
         .animation(.snappy, value: storage.details?.path)
         .onAppear { if !storage.cleanupDone && !storage.cleanupRunning { storage.runCleanupAnalysis() } }
-        .confirmationDialog("\(selItems.count) öğe Çöp Sepetine taşınsın mı?", isPresented: $confirm) {
-            Button("Çöp Sepetine Taşı (\(Fmt.bytes(selTotal)))") {
+        .confirmationDialog("Move \(selItems.count) items to the Trash?", isPresented: $confirm) {
+            Button("Move to Trash (\(Fmt.bytes(selTotal)))") {
                 let fails = storage.trash(selItems.map(\.path))
                 selected.subtract(selItems.map(\.path))
-                app.flash(fails.isEmpty ? "\(Fmt.bytes(selTotal)) Çöp Sepetine taşındı" : "\(fails.count) öğe taşınamadı (\(fails.first?.1 ?? ""))", ok: fails.isEmpty)
+                app.flash(fails.isEmpty ? String(localized: "\(Fmt.bytes(selTotal)) moved to the Trash") : String(localized: "\(fails.count) items could not be moved (\(fails.first?.1 ?? ""))"), ok: fails.isEmpty)
             }
-        } message: { Text("Uygulamalar önbelleklerini gerektiğinde yeniden oluşturur. Çöp Sepeti'nden geri alabilirsiniz.") }
-        .confirmationDialog("Çöp Sepeti boşaltılsın mı?", isPresented: $confirmEmptyTrash) {
-            Button("Çöp Sepetini Boşalt", role: .destructive) {
+        } message: { Text("Apps recreate their caches when needed. You can get them back from the Trash.") }
+        .confirmationDialog("Empty the Trash?", isPresented: $confirmEmptyTrash) {
+            Button("Empty Trash", role: .destructive) {
                 Task {
                     await storage.emptyTrash()
                     storage.cleanupGroups.removeAll { $0.kind == .trash }
-                    app.flash("Çöp Sepeti boşaltıldı")
+                    app.flash(String(localized: "Trash emptied"))
                 }
             }
-        } message: { Text("Çöp Sepeti'ndeki dosyalar kalıcı olarak silinir ve geri getirilemez.") }
+        } message: { Text("Files in the Trash are deleted permanently and can't be brought back.") }
     }
 }
 
@@ -131,13 +131,13 @@ struct CleanupGroupCard: View {
                     Image(systemName: g.kind.symbol).foregroundStyle(g.risk.color).frame(width: 20)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(g.kind.title).font(.callout.weight(.semibold))
-                        Text("\(g.items.count) öğe\(selCount > 0 ? " · \(selCount) seçili" : "")").font(.caption2).foregroundStyle(.secondary)
+                        Text("\(g.items.count) items\(selCount > 0 ? String(localized: " · \(selCount) selected") : "")").font(.caption2).foregroundStyle(.secondary)
                     }
                     Pill(text: g.risk.title, color: g.risk.color, symbol: g.risk.symbol)
                     Spacer()
                     Text(Fmt.bytes(g.total)).font(.callout.weight(.semibold).monospacedDigit())
                     if isTrash {
-                        Button("Boşalt") { emptyTrash() }.controlSize(.small)
+                        Button("Empty") { emptyTrash() }.controlSize(.small)
                     }
                     Button { withAnimation(.snappy) { expanded.toggle() } } label: {
                         Image(systemName: "chevron.down").rotationEffect(.degrees(expanded ? 0 : -90))
@@ -151,7 +151,7 @@ struct CleanupGroupCard: View {
                     ForEach(g.items.prefix(200)) { item in
                         CleanupItemRow(item: item, selected: $selected, selectable: !isTrash, inspect: inspect)
                     }
-                    if g.items.count > 200 { Text("… ve \(g.items.count - 200) öğe daha").font(.caption).foregroundStyle(.secondary) }
+                    if g.items.count > 200 { Text("… and \(g.items.count - 200) more items").font(.caption).foregroundStyle(.secondary) }
                 }
             }
         }
@@ -176,21 +176,21 @@ struct CleanupItemRow: View {
                 HStack(spacing: 6) {
                     Text(it.title).font(.callout).lineLimit(1).truncationMode(.middle)
                     if let o = it.ownerApp {
-                        Pill(text: it.appInstalled == false ? "\(o) · yüklü değil" : o, color: it.appInstalled == false ? .orange : .secondary)
+                        Pill(text: it.appInstalled == false ? String(localized: "\(o) · not installed") : o, color: it.appInstalled == false ? .orange : .secondary)
                     }
-                    if it.regenerates { Pill(text: "Kendini yeniler", color: .green, symbol: "arrow.triangle.2.circlepath") }
+                    if it.regenerates { Pill(text: String(localized: "Recreates itself"), color: .green, symbol: "arrow.triangle.2.circlepath") }
                     if let v = app.storage.aiVerdicts[it.path] { AIVerdictChip(verdict: v) }
                 }
                 Text(it.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Text(AIPrivacy.path(it.path)).lineLimit(1).truncationMode(.middle)
-                    if let a = it.ageDays { Text(a == 0 ? "bugün kullanıldı" : "\(a) gündür dokunulmamış") }
+                    if let a = it.ageDays { Text(a == 0 ? String(localized: "used today") : String(localized: "untouched for \(a) days")) }
                 }
                 .font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer()
             Text(Fmt.bytes(it.size)).font(.callout.monospacedDigit())
-            Button { inspect(it.path) } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Ayrıntılar")
+            Button { inspect(it.path) } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Details")
         }
         .padding(.vertical, 2)
         .contextMenu { ItemContextMenu(path: it.path, size: it.size, isDir: true) }
@@ -212,34 +212,34 @@ struct LargeRow: Identifiable {
 struct LargeFilesTab: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var minSize: Int64 = 100_000_000
-    @ViewState private var kindFilter = "Tümü"
+    @ViewState private var kindFilter = String(localized: "All")
     @ViewState private var sort = [KeyPathComparator(\LargeRow.size, order: .reverse)]
     @ViewState private var selection: Int32?
 
     static let kinds: [(String, Set<String>)] = [
         ("Video", ["mp4", "mov", "mkv", "avi", "m4v", "webm", "wmv", "mts"]),
-        ("Görsel", ["jpg", "jpeg", "png", "heic", "tiff", "raw", "cr2", "nef", "dng", "psd", "gif"]),
-        ("Ses", ["mp3", "wav", "aiff", "flac", "m4a", "aac"]),
-        ("Belge", ["pdf", "docx", "pptx", "xlsx", "key", "pages", "numbers"]),
-        ("Arşiv", ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "tgz", "zst", "zstd", "lz4", "lzma"]),
-        ("Disk görüntüsü", ["dmg", "iso", "img", "pkg", "vmdk", "vdi", "qcow2", "ipsw", "sparseimage"]),
-        ("Yapay zeka modeli", ["gguf", "safetensors", "onnx", "mlmodel", "pt", "pth", "ckpt", "h5", "tflite"]),
-        ("Veritabanı", ["sqlite", "sqlite3", "db", "realm", "ldb"]),
+        (String(localized: "Image"), ["jpg", "jpeg", "png", "heic", "tiff", "raw", "cr2", "nef", "dng", "psd", "gif"]),
+        (String(localized: "Audio"), ["mp3", "wav", "aiff", "flac", "m4a", "aac"]),
+        (String(localized: "Document"), ["pdf", "docx", "pptx", "xlsx", "key", "pages", "numbers"]),
+        (String(localized: "Archive"), ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "tgz", "zst", "zstd", "lz4", "lzma"]),
+        (String(localized: "Disk image"), ["dmg", "iso", "img", "pkg", "vmdk", "vdi", "qcow2", "ipsw", "sparseimage"]),
+        (String(localized: "AI model"), ["gguf", "safetensors", "onnx", "mlmodel", "pt", "pth", "ckpt", "h5", "tflite"]),
+        (String(localized: "Database"), ["sqlite", "sqlite3", "db", "realm", "ldb"]),
         // Recognised by where they live rather than by extension (they usually have none).
-        ("Tarayıcı verisi", []),
-        ("Önbellek", [])
+        (String(localized: "Browser data"), []),
+        (String(localized: "Cache"), [])
     ]
 
     static func kind(of name: String, path: String = "") -> String {
         let ext = (name as NSString).pathExtension.lowercased()
         if !ext.isEmpty, let k = kinds.first(where: { $0.1.contains(ext) })?.0 { return k }
         let p = path.lowercased()
-        if p.contains("/huggingface/") || p.contains("/models--") || p.contains("/.ollama/models") || p.contains("/.lmstudio/") { return "Yapay zeka modeli" }
+        if p.contains("/huggingface/") || p.contains("/models--") || p.contains("/.ollama/models") || p.contains("/.lmstudio/") { return String(localized: "AI model") }
         if p.contains("/google/chrome/") || p.contains("/bravesoftware/") || p.contains("/firefox/")
-            || p.contains("/microsoft edge/") || p.contains("/arc/user data/") || p.contains("/com.apple.safari/") { return "Tarayıcı verisi" }
-        if p.contains("/pg/base/") || p.contains("/postgres") || p.contains("/mysql/") || p.contains("/mongodb/") { return "Veritabanı" }
-        if p.contains("cache") { return "Önbellek" }
-        return "Diğer"
+            || p.contains("/microsoft edge/") || p.contains("/arc/user data/") || p.contains("/com.apple.safari/") { return String(localized: "Browser data") }
+        if p.contains("/pg/base/") || p.contains("/postgres") || p.contains("/mysql/") || p.contains("/mongodb/") { return String(localized: "Database") }
+        if p.contains("cache") { return String(localized: "Cache") }
+        return String(localized: "Other")
     }
 
     var body: some View {
@@ -252,7 +252,7 @@ struct LargeFilesTab: View {
                 let n = tree.name(i)
                 let path = storage.realPath(i)
                 let k = LargeFilesTab.kind(of: n, path: path)
-                guard kindFilter == "Tümü" || k == kindFilter else { return nil }
+                guard kindFilter == String(localized: "All") || k == kindFilter else { return nil }
                 return LargeRow(id: i, name: n, path: path, size: s, modified: tree.modified(i) ?? .distantPast, accessed: tree.accessed(i) ?? .distantPast, kind: k)
             }.sorted(using: sort)
         }()
@@ -260,25 +260,25 @@ struct LargeFilesTab: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 8) {
                 HStack {
-                    Picker("En az", selection: $minSize) {
+                    Picker("At least", selection: $minSize) {
                         Text("50 MB").tag(Int64(50_000_000)); Text("100 MB").tag(Int64(100_000_000)); Text("500 MB").tag(Int64(500_000_000)); Text("1 GB").tag(Int64(1_000_000_000))
                     }.frame(width: 150)
-                    Picker("Tür", selection: $kindFilter) {
-                        Text("Tümü").tag("Tümü")
+                    Picker("Type", selection: $kindFilter) {
+                        Text("All").tag(String(localized: "All"))
                         ForEach(LargeFilesTab.kinds, id: \.0) { k in Text(k.0).tag(k.0) }
-                        Text("Diğer").tag("Diğer")
+                        Text("Other").tag(String(localized: "Other"))
                     }.frame(width: 190)
                     Spacer()
                     if app.ai.isAvailable {
                         Button {
                             Task { await storage.runAITriage(ai: app.ai, items: storage.inputs(forTreeIndices: rows.prefix(150).map(\.id)), note: storage.aiNote) }
-                        } label: { Label(storage.aiRunning ? "İnceleniyor…" : "Yapay Zekaya Puanlat", systemImage: "sparkles") }
+                        } label: { Label(storage.aiRunning ? String(localized: "Checking…") : String(localized: "Have AI Score It"), systemImage: "sparkles") }
                         .disabled(storage.aiRunning || rows.isEmpty)
                     }
-                    Text("\(rows.count) dosya · \(Fmt.bytes(total))").font(.caption).foregroundStyle(.secondary)
+                    Text("\(rows.count) files · \(Fmt.bytes(total))").font(.caption).foregroundStyle(.secondary)
                 }
                 Table(rows, selection: Binding(get: { selection }, set: { selection = $0; storage.select($0) }), sortOrder: $sort) {
-                    TableColumn("Dosya", value: \.name) { r in
+                    TableColumn(String(localized: "File"), value: \.name) { r in
                         HStack(spacing: 8) {
                             Image(nsImage: IconCache.shared.icon(forPath: r.path)).resizable().frame(width: 20, height: 20)
                             VStack(alignment: .leading, spacing: 1) {
@@ -291,10 +291,10 @@ struct LargeFilesTab: View {
                             }
                         }
                     }.width(min: 260, ideal: 380)
-                    TableColumn("Tür", value: \.kind) { r in Text(r.kind).foregroundStyle(.secondary).lineLimit(1) }.width(118)
-                    TableColumn("Boyut", value: \.size) { r in Text(Fmt.bytes(r.size)).monospacedDigit() }.width(80)
-                    TableColumn("Değiştirilme", value: \.modified) { r in Text(TR.ago(r.modified == .distantPast ? nil : r.modified)).foregroundStyle(.secondary) }.width(110)
-                    TableColumn("Son erişim", value: \.accessed) { r in Text(TR.ago(r.accessed == .distantPast ? nil : r.accessed)).foregroundStyle(.secondary) }.width(110)
+                    TableColumn(String(localized: "Type"), value: \.kind) { r in Text(r.kind).foregroundStyle(.secondary).lineLimit(1) }.width(118)
+                    TableColumn(String(localized: "Size"), value: \.size) { r in Text(Fmt.bytes(r.size)).monospacedDigit() }.width(80)
+                    TableColumn(String(localized: "Modified"), value: \.modified) { r in Text(TR.ago(r.modified == .distantPast ? nil : r.modified)).foregroundStyle(.secondary) }.width(110)
+                    TableColumn(String(localized: "Last opened"), value: \.accessed) { r in Text(TR.ago(r.accessed == .distantPast ? nil : r.accessed)).foregroundStyle(.secondary) }.width(110)
                 }
                 .contextMenu(forSelectionType: Int32.self) { ids in
                     if let i = ids.first, let r = rows.first(where: { $0.id == i }) { ItemContextMenu(path: r.path, size: r.size, isDir: false, index: i) }
@@ -330,36 +330,36 @@ struct DuplicatesTab: View {
                     Image(systemName: "doc.on.doc.fill").font(.system(size: 28)).foregroundStyle(.purple)
                     VStack(alignment: .leading, spacing: 3) {
                         if storage.duplicatesRunning {
-                            Text("Kopyalar aranıyor…").font(.title3.weight(.semibold))
+                            Text("Looking for duplicates…").font(.title3.weight(.semibold))
                             ProgressView(value: storage.duplicatesProgress).frame(maxWidth: 360)
                         } else if storage.duplicates.isEmpty {
-                            Text("Aynı dosyanın kopyaları").font(.title3.weight(.semibold))
-                            Text("1 MB'tan büyük dosyalar içerikleri karşılaştırılarak (parmak izi ile) bulunur; adları farklı olsa bile.").font(.caption).foregroundStyle(.secondary)
+                            Text("Copies of the same file").font(.title3.weight(.semibold))
+                            Text("Files larger than 1 MB are found by comparing their contents (by fingerprint), even if their names differ.").font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Text("\(storage.duplicates.count) grup · \(Fmt.bytes(storage.duplicatesWasted)) boşa harcanıyor").font(.title3.weight(.semibold))
-                            Text("Her grupta en eski kopya korunur; işaretlediğiniz fazlalıklar Çöp Sepeti'ne taşınır.").font(.caption).foregroundStyle(.secondary)
+                            Text("\(storage.duplicates.count) groups · \(Fmt.bytes(storage.duplicatesWasted)) wasted").font(.title3.weight(.semibold))
+                            Text("The oldest copy in each group is kept; the extras you mark are moved to the Trash.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
-                    if storage.duplicatesRunning { Button("Durdur") { storage.cancelDuplicates() } }
-                    else { Button(storage.duplicates.isEmpty && !storage.duplicatesSearched ? "Kopyaları Bul" : "Yeniden Ara") { marked.removeAll(); storage.findDuplicates() } }
+                    if storage.duplicatesRunning { Button("Stop") { storage.cancelDuplicates() } }
+                    else { Button(storage.duplicates.isEmpty && !storage.duplicatesSearched ? String(localized: "Find Duplicates") : String(localized: "Search Again")) { marked.removeAll(); storage.findDuplicates() } }
                 }
             }
             if storage.duplicates.isEmpty {
                 if storage.duplicatesRunning {
-                    EmptyStateView(symbol: "doc.on.doc", title: "Dosyalar karşılaştırılıyor",
-                                   message: "Aynı boyuttaki dosyaların içerikleri bu Mac'te karşılaştırılır. En büyük dosyalar önce gelir; ilk kısım daha yavaş ilerler.")
+                    EmptyStateView(symbol: "doc.on.doc", title: String(localized: "Comparing files"),
+                                   message: String(localized: "The contents of files of the same size are compared on this Mac. The largest files come first; the first part goes slower."))
                 } else if storage.duplicatesSearched {
-                    EmptyStateView(symbol: "checkmark.seal", title: "Kopya bulunamadı",
-                                   message: "1 MB'tan büyük dosyalar arasında içeriği birebir aynı olan yok. Diskiniz bu açıdan temiz.")
+                    EmptyStateView(symbol: "checkmark.seal", title: String(localized: "No duplicates found"),
+                                   message: String(localized: "No files larger than 1 MB have exactly the same content. Your disk is clean in this respect."))
                 } else {
-                    EmptyStateView(symbol: "doc.on.doc", title: "Kopyaları bulmak için hazır",
-                                   message: "\"Kopyaları Bul\"a basın. Dosyalar yalnızca bu Mac'te karşılaştırılır; hiçbir şey silinmez ya da bir yere gönderilmez.")
+                    EmptyStateView(symbol: "doc.on.doc", title: String(localized: "Ready to find duplicates"),
+                                   message: String(localized: "Press \"Find Duplicates\". Files are compared only on this Mac; nothing is deleted or sent anywhere."))
                 }
             }
             if !storage.duplicates.isEmpty {
                 HStack {
-                    Button("Fazlalıkları İşaretle") {
+                    Button("Mark the Extras") {
                         var m: Set<String> = []
                         for g in storage.duplicates {
                             let sorted = g.paths.sorted { (created($0) ?? .distantFuture) < (created($1) ?? .distantFuture) }
@@ -367,10 +367,10 @@ struct DuplicatesTab: View {
                         }
                         marked = m
                     }
-                    Button("İşaretleri Kaldır") { marked.removeAll() }.disabled(marked.isEmpty)
+                    Button("Clear Marks") { marked.removeAll() }.disabled(marked.isEmpty)
                     Spacer()
-                    Text("\(marked.count) kopya · \(Fmt.bytes(markedSize))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    Button("Çöp Sepetine Taşı") { confirm = true }.buttonStyle(.borderedProminent).tint(marked.isEmpty ? Color.gray.opacity(0.5) : .purple).disabled(marked.isEmpty)
+                    Text("\(marked.count) copies · \(Fmt.bytes(markedSize))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("Move to Trash") { confirm = true }.buttonStyle(.borderedProminent).tint(marked.isEmpty ? Color.gray.opacity(0.5) : .purple).disabled(marked.isEmpty)
                 }
                 ScrollView {
                     LazyVStack(spacing: 10) {
@@ -382,7 +382,7 @@ struct DuplicatesTab: View {
                                         Text((g.paths.first.map { ($0 as NSString).lastPathComponent }) ?? "").font(.callout.weight(.semibold)).lineLimit(1)
                                         Spacer()
                                         Text("\(g.paths.count) × \(Fmt.bytes(g.size))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                        Pill(text: "\(Fmt.bytes(g.wasted)) fazlalık", color: .orange)
+                                        Pill(text: String(localized: "\(Fmt.bytes(g.wasted)) extra"), color: .orange)
                                     }
                                     ForEach(g.paths, id: \.self) { p in
                                         HStack(spacing: 8) {
@@ -396,7 +396,7 @@ struct DuplicatesTab: View {
                                         .contextMenu { ItemContextMenu(path: p, size: g.size, isDir: false) }
                                     }
                                     if g.paths.allSatisfy({ marked.contains($0) }) {
-                                        Label("Tüm kopyalar işaretli — en az birini saklayın.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                                        Label("All copies are marked — keep at least one.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
                                     }
                                 }
                             }
@@ -407,8 +407,8 @@ struct DuplicatesTab: View {
                 Spacer()
             }
         }
-        .confirmationDialog("\(marked.count) kopya Çöp Sepetine taşınsın mı?", isPresented: $confirm) {
-            Button("Çöp Sepetine Taşı (\(Fmt.bytes(markedSize)))") {
+        .confirmationDialog("Move \(marked.count) copies to the Trash?", isPresented: $confirm) {
+            Button("Move to Trash (\(Fmt.bytes(markedSize)))") {
                 // Never remove the last remaining copy of a group.
                 var paths: [String] = []
                 for g in storage.duplicates {
@@ -417,9 +417,9 @@ struct DuplicatesTab: View {
                 }
                 let fails = storage.trash(paths)
                 marked.subtract(paths)
-                app.flash(fails.isEmpty ? "Kopyalar Çöp Sepetine taşındı" : "\(fails.count) dosya taşınamadı", ok: fails.isEmpty)
+                app.flash(fails.isEmpty ? String(localized: "Copies moved to the Trash") : String(localized: "\(fails.count) files could not be moved"), ok: fails.isEmpty)
             }
-        } message: { Text("Her gruptan en az bir kopya her zaman korunur.") }
+        } message: { Text("At least one copy from each group is always kept.") }
     }
 
     func created(_ p: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: p))?[.creationDate] as? Date }
@@ -439,13 +439,13 @@ struct StorageAppsTab: View {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.standardizedFileURL.path })
         VStack(spacing: 8) {
             HStack {
-                TextField("Uygulama ara", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
-                if storage.appsLoading { ProgressView().controlSize(.small); Text("Boyutlar hesaplanıyor…").font(.caption).foregroundStyle(.secondary) }
+                TextField("Search apps", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                if storage.appsLoading { ProgressView().controlSize(.small); Text("Calculating sizes…").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Text("\(rows.count) uygulama · \(Fmt.bytes(rows.reduce(Int64(0)) { $0 + $1.size }))").font(.caption).foregroundStyle(.secondary)
+                Text("\(rows.count) apps · \(Fmt.bytes(rows.reduce(Int64(0)) { $0 + $1.size }))").font(.caption).foregroundStyle(.secondary)
             }
             Table(rows, sortOrder: $sort) {
-                TableColumn("Uygulama", value: \.name) { a in
+                TableColumn(String(localized: "App"), value: \.name) { a in
                     HStack(spacing: 8) {
                         AppIconView(path: a.path, size: 24)
                         VStack(alignment: .leading, spacing: 1) {
@@ -453,26 +453,26 @@ struct StorageAppsTab: View {
                             // Outside /Applications the folder is shown too, so two copies of one app can be told apart.
                             let folder = (a.path as NSString).deletingLastPathComponent
                             let place = folder == "/Applications" ? nil : AIPrivacy.path(folder)
-                            Text([a.version.map { "Sürüm \($0)" } ?? a.bundleID, place].compactMap { $0 }.joined(separator: " · "))
+                            Text([a.version.map { String(localized: "Version \($0)") } ?? a.bundleID, place].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                     }
                 }.width(min: 220, ideal: 300)
-                TableColumn("Boyut", value: \.size) { a in Text(a.size > 0 ? Fmt.bytes(a.size) : "…").monospacedDigit() }.width(80)
-                TableColumn("Son kullanım") { a in
+                TableColumn(String(localized: "Size"), value: \.size) { a in Text(a.size > 0 ? Fmt.bytes(a.size) : "…").monospacedDigit() }.width(80)
+                TableColumn(String(localized: "Last used")) { a in
                     if running.contains(URL(fileURLWithPath: a.path).standardizedFileURL.path) {
-                        Text("Şu an açık").foregroundStyle(.green)
+                        Text("Open now").foregroundStyle(.green)
                     } else if let used = a.lastUsed {
                         Text(TR.ago(used)).foregroundStyle(Date().timeIntervalSince(used) > 90 * 86400 ? Color.orange : .secondary)
                     } else {
-                        Text("Kayıt yok").foregroundStyle(.orange)
-                            .help("macOS bu uygulamanın açıldığını kaydetmemiş. Hiç açılmamış olabilir; oturum açılışında ya da başka bir uygulama (ör. oyun başlatıcısı) tarafından açılanlar da kaydedilmez.")
+                        Text("No entries").foregroundStyle(.orange)
+                            .help("macOS hasn't recorded this app being opened. It may never have been opened; apps opened at login or by another app (e.g. a game launcher) aren't recorded either.")
                     }
                 }.width(130)
-                TableColumn("Açılış") { a in Text(a.useCount.map { "\($0) kez" } ?? "—").foregroundStyle(.secondary) }.width(70)
+                TableColumn(String(localized: "Launch")) { a in Text(a.useCount.map { String(localized: "\($0) times") } ?? "—").foregroundStyle(.secondary) }.width(70)
                 TableColumn("") { a in
                     HStack {
-                        Button("Kaldır…") { uninstalling = a }.controlSize(.small)
+                        Button("Remove…") { uninstalling = a }.controlSize(.small)
                         Button { storage.reveal(a.path) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.borderless)
                     }
                 }.width(120)
@@ -484,9 +484,9 @@ struct StorageAppsTab: View {
             .overlay {
                 if rows.isEmpty {
                     if storage.appsLoading && storage.apps.isEmpty {
-                        EmptyStateView(symbol: "square.grid.2x2", title: "Uygulamalar listeleniyor…", message: "Programlar klasörleri taranıyor; liste birkaç saniye içinde gelir.")
+                        EmptyStateView(symbol: "square.grid.2x2", title: String(localized: "Listing apps…"), message: String(localized: "Scanning the application folders; the list arrives in a few seconds."))
                     } else if !search.isEmpty {
-                        EmptyStateView(symbol: "magnifyingglass", title: "Eşleşen uygulama yok", message: "Aramayı değiştirip yeniden deneyin.")
+                        EmptyStateView(symbol: "magnifyingglass", title: String(localized: "No matching apps"), message: String(localized: "Change the search and try again."))
                     }
                 }
             }
@@ -510,13 +510,13 @@ struct UninstallSheet: View {
             HStack(spacing: 12) {
                 AppIconView(path: target.path, size: 48)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(target.name) kaldırılsın mı?").font(.title3.weight(.semibold))
-                    Text("Uygulama ve seçtiğiniz destek dosyaları Çöp Sepeti'ne taşınır. Gerekirse geri alabilirsiniz.").font(.callout).foregroundStyle(.secondary)
+                    Text("Remove \(target.name)?").font(.title3.weight(.semibold))
+                    Text("The app and the support files you chose are moved to the Trash. You can get them back if needed.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             Divider()
             if let l = leftovers {
-                Text(l.isEmpty ? "Geride kalacak destek dosyası bulunamadı." : "Uygulamanın Mac'e bıraktığı dosyalar:").font(.callout.weight(.semibold))
+                Text(l.isEmpty ? String(localized: "No support files would be left behind.") : String(localized: "Files the app left on the Mac:")).font(.callout.weight(.semibold))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(l, id: \.path) { f in
@@ -531,16 +531,16 @@ struct UninstallSheet: View {
                 }
                 .frame(maxHeight: 260)
             } else {
-                HStack { ProgressView().controlSize(.small); Text("Destek dosyaları aranıyor…").foregroundStyle(.secondary) }
+                HStack { ProgressView().controlSize(.small); Text("Looking for support files…").foregroundStyle(.secondary) }
             }
             if let e = error { Text(e).foregroundStyle(.red).font(.callout) }
             HStack {
-                Text("Toplam \(Fmt.bytes(total))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text("Total \(Fmt.bytes(total))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Kaldır") {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Remove") {
                     if let e = app.storage.uninstall(target, leftovers: Array(chosen)) { error = e }
-                    else { app.flash("\(target.name) kaldırıldı · \(Fmt.bytes(total))"); dismiss() }
+                    else { app.flash(String(localized: "\(target.name) removed · \(Fmt.bytes(total))")); dismiss() }
                 }
                 .buttonStyle(.borderedProminent).tint(.red).keyboardShortcut(.defaultAction).disabled(leftovers == nil)
             }
@@ -566,8 +566,8 @@ struct DiskActivityTab: View {
         HStack(alignment: .top, spacing: 14) {
             Card {
                 VStack(alignment: .leading, spacing: 8) {
-                    CardHeader(title: "Şu an diski kullananlar", symbol: "internaldrive", tint: .pink, subtitle: "Okuma + yazma hızı")
-                    if writers.isEmpty { Text("Şu an kayda değer disk etkinliği yok.").font(.callout).foregroundStyle(.secondary) }
+                    CardHeader(title: String(localized: "Using the disk right now"), symbol: "internaldrive", tint: .pink, subtitle: String(localized: "Read + write speed"))
+                    if writers.isEmpty { Text("No notable disk activity right now.").font(.callout).foregroundStyle(.secondary) }
                     ForEach(writers.prefix(14)) { g in
                         HStack(spacing: 8) {
                             AppIconView(path: g.path, size: 18)
@@ -582,12 +582,12 @@ struct DiskActivityTab: View {
             .frame(width: 360)
             Card {
                 VStack(alignment: .leading, spacing: 8) {
-                    CardHeader(title: "Dosya etkinliği (canlı)", symbol: "eye", tint: .pink, subtitle: "Hangi uygulama hangi dosyayı açıyor, yazıyor, siliyor") {
-                        Button(helper.fsWatching ? "Durdur" : "İzlemeyi Başlat") { Task { await helper.setFSWatch(!helper.fsWatching) } }
+                    CardHeader(title: String(localized: "File activity (live)"), symbol: "eye", tint: .pink, subtitle: String(localized: "Which app opens, writes and deletes which file")) {
+                        Button(helper.fsWatching ? String(localized: "Stop") : String(localized: "Start Watching")) { Task { await helper.setFSWatch(!helper.fsWatching) } }
                             .disabled(!helper.isConnected)
                     }
-                    if !helper.isConnected { HelperRequiredNote(feature: "Canlı dosya etkinliği") }
-                    TextField("Uygulama veya yol filtrele", text: $filter).textFieldStyle(.roundedBorder)
+                    if !helper.isConnected { HelperRequiredNote(feature: String(localized: "Live file activity")) }
+                    TextField("Filter app or path", text: $filter).textFieldStyle(.roundedBorder)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 3) {
                             ForEach(helper.fsEvents.suffix(800).reversed().filter { filter.isEmpty || $0.process.localizedCaseInsensitiveContains(filter) || $0.path.localizedCaseInsensitiveContains(filter) }) { e in
@@ -606,10 +606,10 @@ struct DiskActivityTab: View {
                     .overlay {
                         if helper.fsEvents.isEmpty && helper.isConnected {
                             EmptyStateView(symbol: "eye",
-                                           title: helper.fsWatching ? "Dosya etkinliği bekleniyor…" : "İzleme kapalı",
+                                           title: helper.fsWatching ? String(localized: "Waiting for file activity…") : String(localized: "Watching is off"),
                                            message: helper.fsWatching
-                                               ? "Bir uygulama dosya açtığında, yazdığında ya da sildiğinde burada anında görünür."
-                                               : "\"İzlemeyi Başlat\"a basın: hangi uygulamanın hangi dosyayı açtığı, yazdığı ve sildiği canlı listelenir. Dosya içerikleri okunmaz.")
+                                               ? String(localized: "When an app opens, writes or deletes a file, it shows up here instantly.")
+                                               : String(localized: "Press \"Start Watching\": which app opens, writes and deletes which file is listed live. File contents are not read."))
                         }
                     }
                 }
@@ -621,13 +621,13 @@ struct DiskActivityTab: View {
 enum FSOps {
     static func title(_ op: String) -> String {
         let o = op.lowercased()
-        if o.contains("write") || o.contains("wrdata") { return "Yazma" }
-        if o.contains("read") || o.contains("rddata") { return "Okuma" }
-        if o.contains("unlink") || o.contains("rmdir") { return "Silme" }
-        if o.contains("rename") { return "Ad değiştir" }
-        if o.contains("open") { return "Açma" }
-        if o.contains("mkdir") || o.contains("create") { return "Oluşturma" }
-        if o.contains("stat") || o.contains("getattr") { return "Bakma" }
+        if o.contains("write") || o.contains("wrdata") { return String(localized: "Write") }
+        if o.contains("read") || o.contains("rddata") { return String(localized: "Read") }
+        if o.contains("unlink") || o.contains("rmdir") { return String(localized: "Delete") }
+        if o.contains("rename") { return String(localized: "Rename") }
+        if o.contains("open") { return String(localized: "Open") }
+        if o.contains("mkdir") || o.contains("create") { return String(localized: "Create") }
+        if o.contains("stat") || o.contains("getattr") { return String(localized: "Look") }
         return op
     }
     static func color(_ op: String) -> Color {

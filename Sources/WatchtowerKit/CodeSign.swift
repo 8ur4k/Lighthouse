@@ -25,11 +25,11 @@ public struct SigningInfo: Codable, Hashable, Sendable {
         switch kind {
         case .apple: return "Apple"
         case .appStore: return "App Store"
-        case .developerID: return notarized == true ? "Onaylı geliştirici (noter onaylı)" : "Onaylı geliştirici"
-        case .otherCertificate: return "Özel sertifika"
-        case .adhoc: return "Geçici imza (ad-hoc)"
-        case .unsigned: return "İmzasız"
-        case .invalid: return "Bozuk / değiştirilmiş imza"
+        case .developerID: return notarized == true ? String(localized: "Approved developer (notarized)") : String(localized: "Approved developer")
+        case .otherCertificate: return String(localized: "Custom certificate")
+        case .adhoc: return String(localized: "Ad-hoc signature")
+        case .unsigned: return String(localized: "Unsigned")
+        case .invalid: return String(localized: "Broken / changed signature")
         }
     }
 }

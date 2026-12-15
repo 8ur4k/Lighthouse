@@ -98,7 +98,7 @@ final class CaptureEngine: @unchecked Sendable {
             guard dlt == 149 || dlt == 258 else {
                 pcap_close(p)
                 if let ifname { pcap_cleanup_pktap_interface(ifname) }
-                throw HelperFailure("Beklenmeyen bağlantı türü (\(dlt)); paketlerin süreç bilgisi okunamıyor")
+                throw HelperFailure("Unexpected link type (\(dlt)); the packets' process info can't be read")
             }
             var program = BPFProgram.normal(snaplen: 2048)
             if let err = BPFProgram.install(p, program) {
@@ -194,7 +194,7 @@ final class CaptureEngine: @unchecked Sendable {
             if n == -1 {
                 let msg = String(cString: pcap_geterr(p))
                 lock.lock()
-                errorText = "Paket yakalama durdu: \(msg)"
+                errorText = "Packet capture stopped: \(msg)"
                 lock.unlock()
                 Log.write("capture error: \(msg)")
                 break
@@ -216,7 +216,7 @@ final class CaptureEngine: @unchecked Sendable {
         received += 1
         if pk != nil { parsed += 1 }
         if received == 500 && parsed == 0 {
-            errorText = "Paket başlıkları tanınmadı (pktap biçimi farklı); süreç bazlı çözümleme devre dışı"
+            errorText = "Packet headers not recognized (different pktap format); per-process decoding disabled"
             Log.write("capture: 500 packets received, none parsed — unknown pktap header layout")
         }
         lock.unlock()
@@ -230,9 +230,9 @@ final class CaptureEngine: @unchecked Sendable {
                 if DNS.interesting(m.name) {
                     for ip in ips { addHost(ip: ip, host: m.name, source: "dns", lport: 0, rport: 0) }
                 }
-                info = "DNS yanıtı: \(m.name) → \(ips.prefix(2).joined(separator: ", "))\(ips.count > 2 ? " …" : "")"
+                info = "DNS answer: \(m.name) → \(ips.prefix(2).joined(separator: ", "))\(ips.count > 2 ? " …" : "")"
             } else {
-                info = "DNS sorgusu: \(DNS.typeName(m.qtype)) \(m.name)"
+                info = "DNS query: \(DNS.typeName(m.qtype)) \(m.name)"
                 if DNS.interesting(m.name) {
                     queried = m.name
                     noteQuery(m, time: ts, packet: pk)
@@ -241,10 +241,10 @@ final class CaptureEngine: @unchecked Sendable {
         } else if pk.proto == 6, pk.payloadEnd > pk.payloadStart {
             if let sni = TLSSniffer.serverName(b, start: pk.payloadStart, end: pk.payloadEnd) {
                 if pk.outbound { addHost(ip: pk.dst, host: sni, source: "sni", lport: pk.sport, rport: pk.dport) }
-                info = "Şifreli bağlantı (TLS) → \(sni)"
+                info = "Encrypted connection (TLS) → \(sni)"
             } else if let req = HTTPSniffer.request(b, start: pk.payloadStart, end: pk.payloadEnd) {
                 if pk.outbound { addHost(ip: pk.dst, host: req.host, source: "http", lport: pk.sport, rport: pk.dport) }
-                info = "Şifresiz HTTP \(req.method) \(req.host)\(req.path)"
+                info = "Unencrypted HTTP \(req.method) \(req.host)\(req.path)"
             }
         }
         if let queried { onQueryName?(queried) }
@@ -368,7 +368,7 @@ final class CaptureEngine: @unchecked Sendable {
 
     func captureToFile(path: String, pid: Int32?, seconds: Int) throws -> (packets: Int, bytes: Int) {
         lock.lock()
-        if fileCaptureBusy { lock.unlock(); throw HelperFailure("Zaten bir kayıt sürüyor") }
+        if fileCaptureBusy { lock.unlock(); throw HelperFailure("A capture is already running") }
         fileCaptureBusy = true
         lock.unlock()
         defer { lock.lock(); fileCaptureBusy = false; lock.unlock() }
@@ -378,7 +378,7 @@ final class CaptureEngine: @unchecked Sendable {
             if let ifname { pcap_cleanup_pktap_interface(ifname) }
         }
         guard let dumper = pcap_dump_open(p, path) else {
-            throw HelperFailure("Kayıt dosyası açılamadı: \(String(cString: pcap_geterr(p)))")
+            throw HelperFailure("The capture file could not be opened: \(String(cString: pcap_geterr(p)))")
         }
         let ctx = FileCaptureContext(dumper: dumper, pid: pid)
         let user = Unmanaged.passUnretained(ctx).toOpaque().assumingMemoryBound(to: UInt8.self)
@@ -407,7 +407,7 @@ final class CaptureEngine: @unchecked Sendable {
         }
         guard let p = pcap_create(device, &err) else {
             if let created { pcap_cleanup_pktap_interface(created) }
-            throw HelperFailure("pktap açılamadı: \(String(cString: err))")
+            throw HelperFailure("pktap could not be opened: \(String(cString: err))")
         }
         pcap_set_snaplen(p, snaplen)
         pcap_set_promisc(p, 0)
@@ -419,7 +419,7 @@ final class CaptureEngine: @unchecked Sendable {
             let msg = String(cString: pcap_geterr(p))
             pcap_close(p)
             if let created { pcap_cleanup_pktap_interface(created) }
-            throw HelperFailure("Paket yakalama başlatılamadı: \(msg)")
+            throw HelperFailure("Packet capture could not be started: \(msg)")
         }
         return (p, created)
     }

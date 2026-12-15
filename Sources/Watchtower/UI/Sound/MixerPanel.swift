@@ -187,9 +187,9 @@ struct MixerPanel: View {
         let m = app.mixer
         VStack(spacing: 10) {
             if expanded == "out" {
-                deviceList(title: "Ses Çıkışı", devices: m.outputs, selected: m.defaultOutputUID, follow: nil) { m.setDefaultOutput($0) }
+                deviceList(title: String(localized: "Sound Output"), devices: m.outputs, selected: m.defaultOutputUID, follow: nil) { m.setDefaultOutput($0) }
             } else if expanded == "in" {
-                deviceList(title: "Mikrofon", devices: m.inputs, selected: m.defaultInputUID, follow: nil) { m.setDefaultInput($0) }
+                deviceList(title: String(localized: "Microphone"), devices: m.inputs, selected: m.defaultInputUID, follow: nil) { m.setDefaultInput($0) }
             } else if let key = expanded, let a = m.apps.first(where: { $0.key == key }) {
                 let s = m.setting(key)
                 deviceList(title: a.name, devices: m.outputs, selected: s.outputUID ?? "", follow: m.outputName(nil)) { uid in
@@ -203,7 +203,7 @@ struct MixerPanel: View {
                 openWindow(id: "main")
                 NSApp.activate()
             } label: {
-                Text("Watchtower'da Aç").font(.system(size: 12, weight: .medium)).padding(.horizontal, 14).padding(.vertical, 6)
+                Text("Open in Watchtower").font(.system(size: 12, weight: .medium)).padding(.horizontal, 14).padding(.vertical, 6)
                     .glassEffect(.regular, in: .capsule)
             }
             .buttonStyle(.plain)
@@ -220,12 +220,12 @@ struct MixerPanel: View {
         let out = m.outputs.first { $0.uid == m.defaultOutputUID }
         let mic = m.inputs.first { $0.uid == m.defaultInputUID }
         HStack(spacing: 10) {
-            CCTile(symbol: out?.symbol ?? "speaker.wave.2", title: "Çıkış", subtitle: out?.name ?? "—", active: true) { expanded = "out" }
-            CCTile(symbol: "mic.fill", title: "Mikrofon", subtitle: mic?.name ?? "—", active: mic != nil) { expanded = "in" }
+            CCTile(symbol: out?.symbol ?? "speaker.wave.2", title: String(localized: "Output"), subtitle: out?.name ?? "—", active: true) { expanded = "out" }
+            CCTile(symbol: "mic.fill", title: String(localized: "Microphone"), subtitle: mic?.name ?? "—", active: mic != nil) { expanded = "in" }
         }
         CCModule {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Ses").font(.system(size: 13, weight: .semibold))
+                Text("Audio").font(.system(size: 13, weight: .semibold))
                 HStack(spacing: 8) {
                     Button { m.setMasterMuted(!m.masterMuted) } label: {
                         Image(systemName: m.masterMuted || m.masterVolume < 0.001 ? "speaker.slash.fill" : (out?.symbol ?? "speaker.wave.2.fill"))
@@ -244,17 +244,17 @@ struct MixerPanel: View {
         CCModule {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Uygulamalar").font(.system(size: 13, weight: .semibold))
+                    Text("Apps").font(.system(size: 13, weight: .semibold))
                     Spacer()
                     if !m.settings.isEmpty {
-                        Button("Sıfırla") { m.resetAll() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Button("Reset") { m.resetAll() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
                 if m.permission == .denied {
                     PermissionNote(compact: true)
                 }
                 if m.apps.isEmpty {
-                    Text("Şu an ses çalan bir uygulama yok. Bir uygulama ses çaldığında burada belirir.")
+                    Text("No app is playing sound right now. An app shows up here when it plays sound.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 6)
                 } else {
@@ -285,14 +285,14 @@ struct MixerPanel: View {
                 }
                 .padding(.bottom, 2)
                 if let follow {
-                    CCDeviceRow(symbol: "arrow.triangle.branch", title: "Sistemle aynı", subtitle: follow, selected: selected.isEmpty) { choose("") }
+                    CCDeviceRow(symbol: "arrow.triangle.branch", title: String(localized: "Same as system"), subtitle: follow, selected: selected.isEmpty) { choose("") }
                     Divider().opacity(0.4)
                 }
                 ForEach(devices) { d in
                     CCDeviceRow(symbol: d.symbol, title: d.name, selected: d.uid == selected) { choose(d.uid) }
                 }
                 if devices.isEmpty {
-                    Text("Aygıt bulunamadı").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Device not found").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -320,7 +320,7 @@ struct PanelAppRow: View {
                 if routedAway {
                     Text(m.outputName(s.outputUID)).font(.system(size: 10)).foregroundStyle(Color.accentColor).lineLimit(1)
                 }
-                Text(s.muted ? "Sessiz" : percentText(s.volume))
+                Text(s.muted ? String(localized: "Muted") : percentText(s.volume))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(s.muted ? Color.red : (s.volume > 1.001 ? Color.orange : Color.secondary))
             }
@@ -336,10 +336,10 @@ struct PanelAppRow: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(s.muted ? "Sesi aç" : "Sessize al")
+                .help(s.muted ? String(localized: "Unmute") : String(localized: "Mute"))
                 CCSlider(value: s.muted ? 0 : s.volume, boost: true, dimmed: s.muted, level: m.levels[appItem.key]) { m.setVolume(appItem.key, $0) }
                 CCRoundButton(symbol: routedAway ? "headphones" : "airplayaudio", active: routedAway, size: 26, action: openOutput)
-                    .help("Bu uygulamanın sesini başka bir çıkışa gönder")
+                    .help("Send this app's sound to another output")
             }
             if let err = m.routeErrors[appItem.key] {
                 Text(err).font(.system(size: 10)).foregroundStyle(.orange).padding(.leading, 30)
@@ -354,11 +354,11 @@ struct PermissionNote: View {
     var compact = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Ses kaydı izni gerekli", systemImage: "exclamationmark.triangle.fill").font(.system(size: compact ? 11 : 13, weight: .semibold))
+            Label("Audio recording permission needed", systemImage: "exclamationmark.triangle.fill").font(.system(size: compact ? 11 : 13, weight: .semibold))
                 .foregroundStyle(.orange)
-            Text("Uygulamaların sesini ayrı ayrı ayarlayabilmek için macOS'un \"Sistem sesi kaydı\" iznini Watchtower'a vermeniz gerekiyor. Ses hiçbir yere kaydedilmez, sadece yeniden çalınır.")
+            Text("To set each app's volume separately, give Watchtower macOS's \"System audio recording\" permission. The sound is never recorded anywhere, only played again.")
                 .font(.system(size: compact ? 10 : 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Gizlilik Ayarlarını Aç") { app.mixer.openPrivacySettings() }.controlSize(.small)
+            Button("Open Privacy Settings") { app.mixer.openPrivacySettings() }.controlSize(.small)
         }
     }
 }

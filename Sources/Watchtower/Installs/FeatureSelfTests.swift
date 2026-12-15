@@ -20,11 +20,11 @@ enum FeatureSelfTests {
         lines = []
         failures = 0
         let perm = AudioCapturePermission.current()
-        lines.append("İzin durumu: \(perm)")
+        lines.append(String(localized: "Permission state: \(perm)"))
         if perm == .unknown {
             let sem = DispatchSemaphore(value: 0)
             AudioCapturePermission.request { ok in
-                lines.append("İzin isteği sonucu: \(ok)")
+                lines.append(String(localized: "Permission request result: \(ok)"))
                 sem.signal()
             }
             _ = sem.wait(timeout: .now() + 60)
@@ -35,7 +35,7 @@ enum FeatureSelfTests {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
         p.arguments = [wav.path]
-        do { try p.run() } catch { check("afplay başlatıldı", false, "\(error)"); return finish(reportPath) }
+        do { try p.run() } catch { check(String(localized: "afplay started"), false, "\(error)"); return finish(reportPath) }
         defer { if p.isRunning { p.terminate() } }
 
         var object: AudioObjectID = 0
@@ -48,17 +48,17 @@ enum FeatureSelfTests {
             if object != 0 { break }
             usleep(100_000)
         }
-        check("afplay ses süreci bulundu", object != 0)
+        check(String(localized: "afplay audio process found"), object != 0)
         guard object != 0 else { return finish(reportPath) }
         let def = CAProp.defaultOutput
         let uid = CAProp.string(def, kAudioDevicePropertyDeviceUID) ?? ""
-        lines.append("Çıkış: \(CAProp.string(def, kAudioObjectPropertyName) ?? "?") (\(uid))")
+        lines.append(String(localized: "Output: \(CAProp.string(def, kAudioObjectPropertyName) ?? "?") (\(uid))"))
 
         func measure(_ gain: Float) -> Float? {
             do {
                 let r = try AppAudioRoute(key: "test", processObjects: [object], deviceUID: uid, gain: gain, muteOnly: false)
                 r.setActive(true)
-                check("yol çalışıyor (\(percentText(gain)))", r.running)
+                check(String(localized: "route works (\(percentText(gain)))"), r.running)
                 usleep(400_000)
                 _ = r.takePeak()
                 usleep(1_000_000)
@@ -66,22 +66,22 @@ enum FeatureSelfTests {
                 r.teardown()
                 return peak
             } catch {
-                check("yol kuruldu (\(percentText(gain)))", false, "\(error)")
+                check("route set up (\(percentText(gain)))", false, "\(error)")
                 return nil
             }
         }
         let half = measure(0.5)
         let double = measure(2.0)
-        if let half { check("%50 seviye ≈ 0,025", half > 0.018 && half < 0.032, String(format: "%.4f", half)) }
-        if let double { check("%200 seviye ≈ 0,1", double > 0.075 && double < 0.12, String(format: "%.4f", double)) }
-        if let half, let double, half > 0 { check("oran ≈ 4", abs(double / half - 4) < 0.6, String(format: "%.2f", double / half)) }
+        if let half { check("50% level ≈ 0.025", half > 0.018 && half < 0.032, String(format: "%.4f", half)) }
+        if let double { check("200% level ≈ 0.1", double > 0.075 && double < 0.12, String(format: "%.4f", double)) }
+        if let half, let double, half > 0 { check("ratio ≈ 4", abs(double / half - 4) < 0.6, String(format: "%.2f", double / half)) }
         do {
             let m = try AppAudioRoute(key: "mute", processObjects: [object], deviceUID: uid, gain: 0, muteOnly: true)
-            check("sessize alma yolu kuruldu", m.tapID != 0)
+            check("mute route set up", m.tapID != 0)
             usleep(300_000)
             m.teardown()
         } catch {
-            check("sessize alma yolu kuruldu", false, "\(error)")
+            check("mute route set up", false, "\(error)")
         }
         return finish(reportPath)
     }
@@ -108,24 +108,24 @@ enum FeatureSelfTests {
         failures = 0
         let h = InstallPaths.home
         let c1 = InstallPaths.classify("/Applications/Foo.app/Contents/MacOS/Foo")
-        check("uygulama paketi tek öğe", c1.key == "/Applications/Foo.app" && c1.category == .app, c1.key)
+        check(String(localized: "app bundle is a single item"), c1.key == "/Applications/Foo.app" && c1.category == .app, c1.key)
         let c2 = InstallPaths.classify("/Applications/Adobe Foo/Foo.app/Contents/Info.plist")
-        check("klasördeki uygulama", c2.key == "/Applications/Adobe Foo/Foo.app", c2.key)
+        check(String(localized: "app in a folder"), c2.key == "/Applications/Adobe Foo/Foo.app", c2.key)
         let c3 = InstallPaths.classify(h + "/Library/Application Support/Foo/cache/a.db")
-        check("destek klasörü", c3.key == h + "/Library/Application Support/Foo" && c3.category == .support, c3.key)
+        check(String(localized: "support folder"), c3.key == h + "/Library/Application Support/Foo" && c3.category == .support, c3.key)
         let c4 = InstallPaths.classify("/Library/LaunchDaemons/com.foo.helper.plist")
-        check("arka plan servisi", c4.category == .launchDaemon && c4.category.risk == 2)
+        check("background service", c4.category == .launchDaemon && c4.category.risk == 2)
         let c5 = InstallPaths.classify("/private/var/db/receipts/com.foo.pkg.bom")
-        check("paket kaydı tek öğe", c5.key == "/private/var/db/receipts/com.foo.pkg" && c5.category == .receipt, c5.key)
+        check(String(localized: "package receipt is a single item"), c5.key == "/private/var/db/receipts/com.foo.pkg" && c5.category == .receipt, c5.key)
         let c6 = InstallPaths.classify("/private/var/folders/ab/xyz/T/foo.tmp")
-        check("geçici dosya", c6.category == .temp)
+        check(String(localized: "temporary file"), c6.category == .temp)
         let c7 = InstallPaths.classify(h + "/.zshrc")
-        check("kabuk dosyası", c7.category == .shell)
-        check("yol normalleştirme", InstallPaths.normalize("/System/Volumes/Data/Applications/X.app") == "/Applications/X.app"
+        check(String(localized: "shell file"), c7.category == .shell)
+        check(String(localized: "path normalization"), InstallPaths.normalize("/System/Volumes/Data/Applications/X.app") == "/Applications/X.app"
               && InstallPaths.normalize("/etc/hosts") == "/private/etc/hosts" && InstallPaths.normalize("/tmp/a") == "/private/tmp/a")
-        check("gürültü ayıklanır", InstallPaths.isNoise(h + "/Library/Caches/com.apple.Safari/x") && InstallPaths.isNoise("/private/var/db/uuidtext/1")
+        check(String(localized: "noise is filtered out"), InstallPaths.isNoise(h + "/Library/Caches/com.apple.Safari/x") && InstallPaths.isNoise("/private/var/db/uuidtext/1")
               && !InstallPaths.isNoise("/Applications/Foo.app/x") && !InstallPaths.isNoise(h + "/Library/Application Support/Foo/x"))
-        check("hassas konum", InstallPaths.isSensitive("/Library/LaunchAgents/x.plist") && !InstallPaths.isSensitive(h + "/Documents/x"))
+        check("sensitive location", InstallPaths.isSensitive("/Library/LaunchAgents/x.plist") && !InstallPaths.isSensitive(h + "/Documents/x"))
 
         let btm = """
          #1:
@@ -146,7 +146,7 @@ enum FeatureSelfTests {
                           URL: /Users/501/Library/LaunchAgents/io.example.agent.plist
         """
         let parsed = InstallDetective.parseBTM(btm)
-        check("BTM ayrıştırma", parsed.count == 3 && parsed.values.contains { $0.name == "io.example.agent" } && parsed.values.contains { $0.name == "Foo Helper" && $0.detail.hasPrefix("login item") }
+        check(String(localized: "BTM parsing"), parsed.count == 3 && parsed.values.contains { $0.name == "io.example.agent" } && parsed.values.contains { $0.name == "Foo Helper" && $0.detail.hasPrefix("login item") }
               && parsed.values.contains { $0.name == "com.bar.daemon" }, parsed.values.map(\.name).joined(separator: ", "))
 
         // A made-up install: a support folder and a preferences file appear between the two listings.
@@ -164,19 +164,19 @@ enum FeatureSelfTests {
         let done = InstallDetective.finalize(r, before: before, shellBefore: [:])
         let sup = done.items.first { $0.path == support }
         let pr = done.items.first { $0.path == pref }
-        check("canlı kayıttaki öğe eklendi sayılır", sup?.status == .created, sup.map { "\($0.status)" } ?? "yok")
-        check("boyut ölçüldü", (sup?.size ?? 0) >= 300_000, Fmt.bytes(sup?.size ?? 0))
-        check("önce/sonra karşılaştırması kaçanı buldu", pr?.status == .created && pr?.category == .preferences, pr.map { "\($0.status)" } ?? "yok")
-        check("kaldırılabilir listede", done.removableItems.contains { $0.path == support } && done.removableItems.contains { $0.path == pref })
+        check(String(localized: "item in the live recording counts as added"), sup?.status == .created, sup.map { "\($0.status)" } ?? String(localized: "none"))
+        check(String(localized: "size measured"), (sup?.size ?? 0) >= 300_000, Fmt.bytes(sup?.size ?? 0))
+        check(String(localized: "before/after comparison found the missed one"), pr?.status == .created && pr?.category == .preferences, pr.map { "\($0.status)" } ?? String(localized: "none"))
+        check(String(localized: "in the removable list"), done.removableItems.contains { $0.path == support } && done.removableItems.contains { $0.path == pref })
         try? FileManager.default.removeItem(atPath: support)
         try? FileManager.default.removeItem(atPath: pref)
         let enc = (try? JSONEncoder().encode(done)).flatMap { try? JSONDecoder().decode(InstallReport.self, from: $0) }
-        check("rapor kaydedilip okunabiliyor", enc?.items.count == done.items.count)
+        check(String(localized: "report can be saved and read"), enc?.items.count == done.items.count)
         return finish(reportPath)
     }
 
     private static func finish(_ path: String?) -> Bool {
-        lines.append(failures == 0 ? "TAMAM" : "\(failures) HATA")
+        lines.append(failures == 0 ? String(localized: "OK") : String(localized: "\(failures) FAILED"))
         let text = lines.joined(separator: "\n") + "\n"
         if let path { try? text.write(toFile: path, atomically: true, encoding: .utf8) }
         print(text, terminator: "")

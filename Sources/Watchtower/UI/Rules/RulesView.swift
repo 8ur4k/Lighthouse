@@ -11,35 +11,35 @@ struct RulesView: View {
         let r = app.rules
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ScreenHeader(title: "Kurallar", subtitle: "İnternet engelleri, hız sınırları, alan adı engelleri ve otomatik uyarılar", symbol: "slider.horizontal.3", tint: .indigo)
+                ScreenHeader(title: String(localized: "Rules"), subtitle: String(localized: "Internet blocks, speed limits, domain blocks and automatic alerts"), symbol: "slider.horizontal.3", tint: .indigo)
                 EnforcementCard()
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardHeader(title: "Uygulama kuralları", symbol: "network.badge.shield.half.filled", tint: .indigo, subtitle: "Bir uygulamanın internetini tamamen kesin veya hızını sınırlayın") {
-                            Button { addingNet = true } label: { Label("Kural Ekle", systemImage: "plus") }
+                        CardHeader(title: String(localized: "App rules"), symbol: "network.badge.shield.half.filled", tint: .indigo, subtitle: String(localized: "Cut an app's internet completely or limit its speed")) {
+                            Button { addingNet = true } label: { Label("Add Rule", systemImage: "plus") }
                         }
                         if r.netRules.isEmpty {
-                            Text("Henüz kural yok. Ağ ekranında bir uygulamayı seçip \"Engelle\" ya da \"Hız sınırı\" diyerek de kural ekleyebilirsiniz.").font(.callout).foregroundStyle(.secondary)
+                            Text("No rules yet. You can also add a rule by choosing an app on the Network screen and picking \"Block\" or \"Speed limit\".").font(.callout).foregroundStyle(.secondary)
                         }
                         ForEach(r.netRules, id: \.id) { rule in NetRuleRow(rule: rule) }
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardHeader(title: "Engellenen alan adları", symbol: "nosign", tint: .red, subtitle: "Bu sitelere hiçbir uygulama ulaşamaz (alt alan adları dahil)")
+                        CardHeader(title: String(localized: "Blocked domains"), symbol: "nosign", tint: .red, subtitle: String(localized: "No app can reach these sites (subdomains included)"))
                         HStack {
-                            TextField("ör. reklam-sitesi.com", text: $newDomain).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                            TextField("e.g. ad-site.com", text: $newDomain).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
                                 .onSubmit(addDomain)
-                            Button("Engelle", action: addDomain).disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
+                            Button("Block", action: addDomain).disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
                             Spacer()
                         }
-                        if r.blockedDomains.isEmpty { Text("Engellenen alan adı yok.").font(.callout).foregroundStyle(.secondary) }
+                        if r.blockedDomains.isEmpty { Text("No blocked domains.").font(.callout).foregroundStyle(.secondary) }
                         FlowLayout(spacing: 6) {
                             ForEach(r.blockedDomains, id: \.self) { d in
                                 HStack(spacing: 5) {
                                     Image(systemName: "nosign").font(.caption2).foregroundStyle(.red)
                                     Text(d).font(.callout)
-                                    Button { r.unblockDomain(d); app.log(.rule, "\(d) engeli kaldırıldı", actor: "Siz") } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                                    Button { r.unblockDomain(d); app.log(.rule, String(localized: "\(d) unblocked"), actor: "You") } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                                         .buttonStyle(.plain).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 9).padding(.vertical, 5)
@@ -50,20 +50,20 @@ struct RulesView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardHeader(title: "Uyarılar", symbol: "bell.badge.fill", tint: .orange, subtitle: "Watchtower bu durumlarda size bildirim gönderir") {
-                            Button { addingAlert = true } label: { Label("Uyarı Ekle", systemImage: "plus") }
+                        CardHeader(title: String(localized: "Alerts"), symbol: "bell.badge.fill", tint: .orange, subtitle: String(localized: "Watchtower notifies you in these cases")) {
+                            Button { addingAlert = true } label: { Label("Add Alert", systemImage: "plus") }
                         }
                         ForEach(r.alertRules, id: \.id) { a in
                             HStack(spacing: 10) {
                                 Image(systemName: a.kind.symbol).foregroundStyle(.orange).frame(width: 22)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(a.summary).font(.callout)
-                                    if let f = a.lastFired { Text("Son tetiklenme \(TR.ago(f))").font(.caption2).foregroundStyle(.secondary) }
+                                    if let f = a.lastFired { Text("Last triggered \(TR.ago(f))").font(.caption2).foregroundStyle(.secondary) }
                                 }
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { a.enabled }, set: { var b = a; b.enabled = $0; r.upsertAlert(b) })).toggleStyle(.switch).labelsHidden().controlSize(.small)
                                 Button { r.removeAlert(a.id) } label: { Image(systemName: "trash") }.buttonStyle(.borderless).foregroundStyle(.secondary)
-                                    .help("Uyarıyı sil").accessibilityLabel("Uyarıyı sil")
+                                    .help("Delete alert").accessibilityLabel("Delete alert")
                             }
                         }
                     }
@@ -79,9 +79,9 @@ struct RulesView: View {
         var d = newDomain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let u = URL(string: d), let h = u.host { d = h }
         if d.hasPrefix("www.") { d = String(d.dropFirst(4)) }
-        guard d.contains("."), !d.contains(" ") else { app.flash("Geçerli bir alan adı yazın (ör. ornek.com)", ok: false); return }
+        guard d.contains("."), !d.contains(" ") else { app.flash(String(localized: "Enter a valid domain (e.g. example.com)"), ok: false); return }
         app.rules.blockDomain(d)
-        app.log(.rule, "\(d) engellendi", actor: "Siz")
+        app.log(.rule, String(localized: "\(d) blocked"), actor: "You")
         newDomain = ""
     }
 }
@@ -95,17 +95,17 @@ struct EnforcementCard: View {
                 Image(systemName: h.isConnected ? "checkmark.shield.fill" : "exclamationmark.shield.fill").font(.title2).foregroundStyle(h.isConnected ? .green : .orange)
                 VStack(alignment: .leading, spacing: 2) {
                     if h.isConnected {
-                        Text("Kurallar etkin ve uygulanıyor").font(.callout.weight(.semibold))
-                        Text("Şu an \(h.blockedFlows) bağlantı engelleniyor, \(h.limitedFlows) bağlantı sınırlandırılıyor. Kurallar Mac yeniden başlasa bile geçerli kalır.").font(.caption).foregroundStyle(.secondary)
+                        Text("Rules are active and being applied").font(.callout.weight(.semibold))
+                        Text("\(h.blockedFlows) connections are blocked and \(h.limitedFlows) limited right now. Rules stay in effect even after the Mac restarts.").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Kuralları uygulamak için yardımcı servis gerekli").font(.callout.weight(.semibold))
-                        Text("İnternet engelleme ve hız sınırı macOS'un güvenlik duvarıyla (pf) yapılır; bunun için bir kez yönetici izni gerekir.").font(.caption).foregroundStyle(.secondary)
+                        Text("The helper service is needed to apply rules").font(.callout.weight(.semibold))
+                        Text("Internet blocking and speed limits use macOS's firewall (pf); that needs administrator permission once.").font(.caption).foregroundStyle(.secondary)
                     }
                     if let e = h.enforcementError { Text(e).font(.caption).foregroundStyle(.red) }
                 }
                 Spacer()
                 if !h.isConnected {
-                    Button("Yardımcı Servisi Kur") { Task { _ = await h.install() } }.buttonStyle(.borderedProminent)
+                    Button("Install Helper Service") { Task { _ = await h.install() } }.buttonStyle(.borderedProminent)
                 }
             }
         }
@@ -122,19 +122,19 @@ struct NetRuleRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(r.appName).font(.callout.weight(.semibold))
-                    if r.action == .block { Pill(text: "İnternet kapalı", color: .red, symbol: "nosign") }
-                    else { Pill(text: "Sınırlı · ↓\(LimitText.kbps(r.downKbps)) ↑\(LimitText.kbps(r.upKbps))", color: .yellow, symbol: "speedometer") }
+                    if r.action == .block { Pill(text: String(localized: "Internet off"), color: .red, symbol: "nosign") }
+                    else { Pill(text: String(localized: "Limited · ↓\(LimitText.kbps(r.downKbps)) ↑\(LimitText.kbps(r.upKbps))"), color: .yellow, symbol: "speedometer") }
                 }
-                Text([r.scopeLabel, r.scopeLabel == nil ? ((r.hostSuffixes ?? []) + (r.remoteAddrs ?? [])).nilIfEmpty.map { "Yalnız: " + $0.joined(separator: ", ") } : nil, "Eklenme \(TR.ago(r.createdAt))"].compactMap { $0 }.joined(separator: " · "))
+                Text([r.scopeLabel, r.scopeLabel == nil ? ((r.hostSuffixes ?? []) + (r.remoteAddrs ?? [])).nilIfEmpty.map { String(localized: "Only: ") + $0.joined(separator: ", ") } : nil, "Eklenme \(TR.ago(r.createdAt))"].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()
             Toggle("", isOn: Binding(get: { r.enabled }, set: { app.rules.setEnabled(r.id, $0) })).toggleStyle(.switch).labelsHidden().controlSize(.small)
             Button {
                 app.rules.remove(ruleID: r.id)
-                app.log(.rule, "\(r.appName) kuralı kaldırıldı", actor: "Siz")
+                app.log(.rule, String(localized: "\(r.appName) rule removed"), actor: "You")
             } label: { Image(systemName: "trash") }.buttonStyle(.borderless).foregroundStyle(.secondary)
-            .help("Kuralı kaldır").accessibilityLabel("Kuralı kaldır")
+            .help("Remove rule").accessibilityLabel("Remove rule")
         }
         .opacity(r.enabled ? 1 : 0.55)
     }
@@ -151,30 +151,30 @@ struct AddNetRuleSheet: View {
     var body: some View {
         let apps = app.network.apps.filter { !$0.isVPNCarrier }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         VStack(alignment: .leading, spacing: 16) {
-            Text("Uygulama kuralı ekle").font(.title3.weight(.semibold))
-            Picker("Uygulama", selection: $appKey) {
-                Text("Seçin…").tag("")
+            Text("Add app rule").font(.title3.weight(.semibold))
+            Picker("App", selection: $appKey) {
+                Text("Choose…").tag("")
                 ForEach(apps) { a in Text(a.name).tag(a.id) }
             }
-            Picker("Ne yapılsın?", selection: $block) {
-                Text("İnterneti tamamen kes").tag(true)
-                Text("Hızını sınırla").tag(false)
+            Picker("What should happen?", selection: $block) {
+                Text("Cut the internet completely").tag(true)
+                Text("Limit its speed").tag(false)
             }
             .pickerStyle(.radioGroup)
             if !block {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text("İndirme en fazla"); Spacer(); Text(Fmt.rate(down * 125)).monospacedDigit() }
+                    HStack { Text("Download at most"); Spacer(); Text(Fmt.rate(down * 125)).monospacedDigit() }
                     Slider(value: $down, in: 64...100_000, step: 64)
-                    HStack { Text("Yükleme en fazla"); Spacer(); Text(Fmt.rate(up * 125)).monospacedDigit() }
+                    HStack { Text("Upload at most"); Spacer(); Text(Fmt.rate(up * 125)).monospacedDigit() }
                     Slider(value: $up, in: 64...50_000, step: 64)
                 }
                 .font(.callout)
             }
-            if !app.helper.isConnected { HelperRequiredNote(feature: "Kuralların uygulanması") }
+            if !app.helper.isConnected { HelperRequiredNote(feature: String(localized: "Applying rules")) }
             HStack {
                 Spacer()
-                Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Ekle") {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Add") {
                     guard let a = app.network.app(appKey) else { return }
                     let paths = a.path.map { [$0] } ?? []
                     if block { app.blockApp(key: a.id, name: a.name, paths: paths) }
@@ -200,31 +200,31 @@ struct AddAlertSheet: View {
         let netApps = app.network.apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let groups = app.processes.groups.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         VStack(alignment: .leading, spacing: 16) {
-            Text("Uyarı ekle").font(.title3.weight(.semibold))
-            Picker("Ne zaman?", selection: $kind) {
+            Text("Add alert").font(.title3.weight(.semibold))
+            Picker("When?", selection: $kind) {
                 ForEach(AlertRule.Kind.allCases, id: \.self) { k in Text(k.title).tag(k) }
             }
             if kind == .appDataPerDay || kind == .appCPU || kind == .appMemory {
-                Picker("Uygulama", selection: $appKey) {
-                    Text("Herhangi bir uygulama").tag("")
+                Picker("App", selection: $appKey) {
+                    Text("Any app").tag("")
                     if kind == .appDataPerDay { ForEach(netApps) { a in Text(a.name).tag(a.id) } }
                     else { ForEach(groups) { g in Text(g.name).tag(g.id) } }
                 }
             }
             if kind.needsThreshold {
                 HStack {
-                    Text("Eşik")
+                    Text("Threshold")
                     TextField("", value: $threshold, format: .number).textFieldStyle(.roundedBorder).frame(width: 110)
                     Text(kind.unit)
                 }
             }
             HStack {
                 Spacer()
-                Button("Vazgeç") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Ekle") {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Add") {
                     let name = kind == .appDataPerDay ? app.network.app(appKey)?.name : app.processes.group(appKey)?.name
                     app.rules.upsertAlert(AlertRule(kind: kind, appKey: appKey.isEmpty ? nil : appKey, appName: appKey.isEmpty ? nil : name, threshold: threshold))
-                    app.log(.rule, "Uyarı eklendi", detail: kind.title, actor: "Siz")
+                    app.log(.rule, String(localized: "Alert added"), detail: kind.title, actor: "You")
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
@@ -284,29 +284,29 @@ struct ActivityView: View {
         // Stored newest first (ActivityLog inserts at 0): keep that order, the latest event on top.
         let events = app.activity.events.filter { e in
             (kind == nil || e.kind == kind)
-            && (actor == 0 || (actor == 1 && e.actor == "Siz") || (actor == 2 && (e.actor ?? "Watchtower") == "Watchtower") || (actor == 3 && e.actor != nil && e.actor != "Siz" && e.actor != "Watchtower"))
+            && (actor == 0 || (actor == 1 && (e.actor == "You" || e.actor == "Siz")) || (actor == 2 && (e.actor ?? "Watchtower") == "Watchtower") || (actor == 3 && e.actor != nil && e.actor != "You" && e.actor != "Siz" && e.actor != "Watchtower"))
             && (search.isEmpty || e.title.localizedCaseInsensitiveContains(search) || (e.detail ?? "").localizedCaseInsensitiveContains(search))
         }
         let days = Dictionary(grouping: events) { Calendar.current.startOfDay(for: $0.time) }.sorted { $0.key > $1.key }
         VStack(alignment: .leading, spacing: 14) {
-            ScreenHeader(title: "Etkinlik", subtitle: "Watchtower'ın gördüğü ve yapılan her şey: ne, ne zaman, kim yaptı", symbol: "clock.arrow.circlepath", tint: .gray) {
-                Button("Geçmişi Temizle") { confirmClear = true }.disabled(app.activity.events.isEmpty)
+            ScreenHeader(title: String(localized: "Activity"), subtitle: String(localized: "Everything Watchtower saw and everything done: what, when, who did it"), symbol: "clock.arrow.circlepath", tint: .gray) {
+                Button("Clear History") { confirmClear = true }.disabled(app.activity.events.isEmpty)
             }
             HStack(spacing: 10) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        KindChip(title: "Tümü", symbol: "square.grid.2x2", color: .secondary, on: kind == nil) { kind = nil }
+                        KindChip(title: String(localized: "All"), symbol: "square.grid.2x2", color: .secondary, on: kind == nil) { kind = nil }
                         ForEach(ActivityEvent.Kind.allCases, id: \.self) { k in
                             KindChip(title: k.title, symbol: k.symbol, color: k.color, on: kind == k) { kind = kind == k ? nil : k }
                         }
                     }
                 }
-                SegPicker($actor, [(0, "Herkes"), (1, "Siz"), (2, "Watchtower"), (3, "Yapay zeka")])
+                SegPicker($actor, [(0, String(localized: "Everyone")), (1, String(localized: "You")), (2, "Watchtower"), (3, String(localized: "AI"))])
                     .frame(width: 330)
-                TextField("Ara", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
+                TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
             }
             if events.isEmpty {
-                EmptyStateView(symbol: "clock", title: "Kayıt yok", message: "Yeni uygulamalar, değişiklikler, uyarılar ve yaptığınız işlemler burada zaman çizelgesi olarak birikir.")
+                EmptyStateView(symbol: "clock", title: String(localized: "No entries"), message: String(localized: "New apps, changes, alerts and actions you take build up here as a timeline."))
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
@@ -325,14 +325,14 @@ struct ActivityView: View {
             }
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
-        .confirmationDialog("Tüm etkinlik geçmişi silinsin mi?", isPresented: $confirmClear) {
-            Button("Geçmişi Sil", role: .destructive) { app.activity.clear() }
+        .confirmationDialog("Delete the whole activity history?", isPresented: $confirmClear) {
+            Button("Delete History", role: .destructive) { app.activity.clear() }
         }
     }
 
     func dayTitle(_ d: Date) -> String {
-        if Calendar.current.isDateInToday(d) { return "Bugün" }
-        if Calendar.current.isDateInYesterday(d) { return "Dün" }
+        if Calendar.current.isDateInToday(d) { return String(localized: "Today") }
+        if Calendar.current.isDateInYesterday(d) { return String(localized: "Yesterday") }
         return TR.day(d)
     }
 }
@@ -372,7 +372,7 @@ struct ActivityRow: View {
                 if let d = e.detail, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer()
-            if let a = e.actor { Pill(text: a, color: a == "Siz" ? .blue : (a == "Watchtower" ? .secondary : .pink), symbol: a == "Siz" ? "person.fill" : (a == "Watchtower" ? "binoculars.fill" : "sparkles")) }
+            if let a = e.actor { Pill(text: a == "You" ? String(localized: "You") : a, color: a == "You" || a == "Siz" ? .blue : (a == "Watchtower" ? .secondary : .pink), symbol: a == "You" || a == "Siz" ? "person.fill" : (a == "Watchtower" ? "binoculars.fill" : "sparkles")) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().opacity(0.3).padding(.leading, 76) }

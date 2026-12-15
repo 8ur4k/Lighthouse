@@ -277,7 +277,7 @@ final class NetworkEngine: @unchecked Sendable {
                         host: hostEntry?.host, remoteIP: f.remoteAddr, remotePort: f.remotePort, localPort: f.localPort,
                         isUDP: f.isUDP, trafficClass: f.trafficClass, appName: ident.groupName, execName: ident.execName,
                         isVPNCarrier: isCarrier && !isRelay && kind != .vpn, isAppleSystem: ident.isAppleSystem, viaVPN: kind == .vpn)
-                    fc = FlowClass(category: isRelay ? .dpiRelay : r.category, label: isRelay ? "DPI Bypass aktarımı" : r.label,
+                    fc = FlowClass(category: isRelay ? .dpiRelay : r.category, label: isRelay ? String(localized: "DPI Bypass relay") : r.label,
                                    host: hostEntry?.host, source: hostEntry?.source.rawValue, org: org)
                     flowClass[key] = fc
                 }
@@ -491,18 +491,18 @@ enum PortNames {
     static let tcp: [Int: String] = [
         20: "FTP-veri", 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS", 80: "HTTP", 110: "POP3", 123: "NTP", 143: "IMAP",
         443: "HTTPS", 445: "SMB", 465: "SMTPS", 548: "AFP", 587: "SMTP", 631: "IPP", 853: "DNS-over-TLS", 993: "IMAPS", 995: "POP3S",
-        1080: "SOCKS", 1194: "OpenVPN", 1433: "MSSQL", 1883: "MQTT", 3000: "Geliştirme", 3306: "MySQL", 3389: "RDP", 5000: "Geliştirme",
+        1080: "SOCKS", 1194: "OpenVPN", 1433: "MSSQL", 1883: "MQTT", 3000: String(localized: "Development"), 3306: "MySQL", 3389: "RDP", 5000: String(localized: "Development"),
         5222: "XMPP", 5223: "Apple Push", 5228: "Google Push", 5432: "PostgreSQL", 5900: "VNC", 6379: "Redis", 7000: "AirPlay",
-        8080: "HTTP-alt", 8443: "HTTPS-alt", 9000: "Geliştirme", 27017: "MongoDB", 27036: "Steam", 51820: "WireGuard",
+        8080: "HTTP-alt", 8443: "HTTPS-alt", 9000: String(localized: "Development"), 27017: "MongoDB", 27036: "Steam", 51820: "WireGuard",
     ]
     static let udp: [Int: String] = [
-        53: "DNS", 67: "DHCP", 68: "DHCP", 123: "NTP", 137: "NetBIOS", 138: "NetBIOS", 319: "PTP saat eşitleme", 320: "PTP saat eşitleme",
+        53: "DNS", 67: "DHCP", 68: "DHCP", 123: "NTP", 137: "NetBIOS", 138: "NetBIOS", 319: String(localized: "PTP clock sync"), 320: String(localized: "PTP clock sync"),
         443: "QUIC (HTTP/3)", 500: "IKE (VPN)",
         1900: "SSDP", 3478: "STUN", 4500: "IPsec NAT-T", 5353: "mDNS", 19302: "STUN (Google)", 51820: "WireGuard",
     ]
     static func name(_ port: Int, udp: Bool, appKey: String? = nil) -> String? {
         // Control Center listens on 5000 and 7000 for "AirPlay Receiver"; elsewhere 5000 is usually a dev server.
-        if let appKey, appKey.hasSuffix("/ControlCenter.app"), port == 5000 || port == 7000 { return "AirPlay alıcısı" }
+        if let appKey, appKey.hasSuffix("/ControlCenter.app"), port == 5000 || port == 7000 { return String(localized: "AirPlay receiver") }
         return udp ? (self.udp[port] ?? tcp[port]) : (tcp[port] ?? self.udp[port])
     }
 }

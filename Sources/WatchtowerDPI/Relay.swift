@@ -1127,7 +1127,7 @@ final class RelayEngine: @unchecked Sendable {
         guard !c.recorded, c.firstSent, (c.appKnown && !c.retryable) || force else { return }
         c.recorded = true
         let key = c.app?.key ?? "?"
-        let name = c.app?.name ?? "Bilinmeyen"
+        let name = c.app?.name ?? "Unknown"
         var a = appStats[key] ?? RelayAppStat(key: key, name: name)
         a.connections += 1
         if !c.method.isEmpty { a.desynced += 1 }

@@ -280,7 +280,7 @@ final class HopWatch: @unchecked Sendable {
             }
             guard pcap_datalink(p) == DLT_EN10MB else {
                 pcap_close(p)
-                throw Failure(description: "bağlantı türü desteklenmiyor")
+                throw Failure(description: "link type not supported")
             }
             _ = pcap_setdirection(p, PCAP_D_IN)
             var prog = bpf_program()

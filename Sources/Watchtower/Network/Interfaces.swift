@@ -11,11 +11,11 @@ enum IfaceKind: String, Sendable {
         case .wifi: return "Wi‑Fi"
         case .ethernet: return "Ethernet"
         case .vpn: return "VPN"
-        case .loopback: return "Yerel (loopback)"
-        case .cellular: return "Hücresel"
-        case .bridge: return "Köprü"
+        case .loopback: return String(localized: "Local (loopback)")
+        case .cellular: return String(localized: "Cellular")
+        case .bridge: return String(localized: "Bridge")
         case .awdl: return "AirDrop/Continuity"
-        case .other: return "Diğer"
+        case .other: return String(localized: "Other")
         }
     }
 
@@ -78,10 +78,10 @@ struct WiFiInfo: Sendable {
     var snr: Int { rssi - noise }
     var quality: String {
         if rssi == 0 { return "—" }
-        if rssi >= -55 { return "Mükemmel" }
-        if rssi >= -65 { return "İyi" }
-        if rssi >= -72 { return "Orta" }
-        return "Zayıf"
+        if rssi >= -55 { return String(localized: "Excellent") }
+        if rssi >= -65 { return String(localized: "Good") }
+        if rssi >= -72 { return String(localized: "Fair") }
+        return String(localized: "Weak")
     }
 }
 
@@ -254,8 +254,8 @@ enum InterfaceKit {
         default: w.phyMode = "—"
         }
         switch iface.security() {
-        case .none: w.security = "Açık (şifresiz!)"
-        case .WEP: w.security = "WEP (güvensiz)"
+        case .none: w.security = String(localized: "Open (no password!)")
+        case .WEP: w.security = String(localized: "WEP (insecure)")
         case .wpaPersonal, .wpaPersonalMixed: w.security = "WPA"
         case .wpa2Personal: w.security = "WPA2"
         case .wpa3Personal, .wpa3Transition: w.security = "WPA3"

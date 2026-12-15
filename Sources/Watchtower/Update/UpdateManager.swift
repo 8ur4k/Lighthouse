@@ -95,12 +95,12 @@ final class UpdateManager {
                 if pendingJustUpdated {
                     pendingJustUpdated = false
                     justUpdated = history.first { $0.build == UpdateManager.currentBuild }
-                    if let j = justUpdated { onEvent?("Watchtower \(j.version) sürümüne güncellendi", j.notes.joined(separator: " · ")) }
+                    if let j = justUpdated { onEvent?(String(localized: "Watchtower was updated to version \(j.version)"), j.notes.joined(separator: " · ")) }
                 }
                 if feed.latest.build > UpdateManager.currentBuild {
                     if available?.build != feed.latest.build {
-                        onEvent?("Watchtower \(feed.latest.version) (\(feed.latest.build)) güncellemesi hazır", feed.latest.notes.joined(separator: " · "))
-                        Notifier.shared.send(id: "update-\(feed.latest.build)", title: "Watchtower güncellemesi hazır", body: "Sürüm \(feed.latest.version): " + feed.latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
+                        onEvent?(String(localized: "Watchtower update \(feed.latest.version) (\(feed.latest.build)) is ready"), feed.latest.notes.joined(separator: " · "))
+                        Notifier.shared.send(id: "update-\(feed.latest.build)", title: String(localized: "Watchtower update ready"), body: String(localized: "Version \(feed.latest.version): ") + feed.latest.notes.prefix(2).joined(separator: " · "), cooldown: 0)
                     }
                     available = feed.latest
                     state = .available
@@ -109,7 +109,7 @@ final class UpdateManager {
                     state = .upToDate
                 }
             } catch {
-                state = url.isFileURL && !FileManager.default.fileExists(atPath: url.path) ? .upToDate : .failed("Güncelleme bilgisi okunamadı")
+                state = url.isFileURL && !FileManager.default.fileExists(atPath: url.path) ? .upToDate : .failed(String(localized: "Update information could not be read"))
             }
         }
     }
@@ -154,7 +154,7 @@ final class UpdateManager {
         let fm = FileManager.default
         let stage = stagingDir.appendingPathComponent(String(rel.build), isDirectory: true)
         try? fm.removeItem(at: stage)
-        do { try fm.createDirectory(at: stage, withIntermediateDirectories: true) } catch { state = .failed("Geçici klasör oluşturulamadı"); return }
+        do { try fm.createDirectory(at: stage, withIntermediateDirectories: true) } catch { state = .failed(String(localized: "A temporary folder could not be created")); return }
         let src: URL
         if rel.url.contains("://"), let u = URL(string: rel.url) { src = u }
         else if feed == UpdateManager.githubFeed {
@@ -169,29 +169,29 @@ final class UpdateManager {
             } else {
                 let (tmp, resp) = try await URLSession.shared.download(for: UpdateManager.request(src))
                 if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-                    state = .failed("İndirilemedi (HTTP \(h.statusCode))"); return
+                    state = .failed(String(localized: "Download failed (HTTP \(h.statusCode))")); return
                 }
                 try fm.moveItem(at: tmp, to: zip)
             }
-        } catch { state = .failed("İndirilemedi: \(error.localizedDescription)"); return }
+        } catch { state = .failed(String(localized: "Download failed: \(error.localizedDescription)")); return }
         state = .verifying
         let remote = !src.isFileURL
         let ok: Bool = await Task.detached {
             guard let expected = rel.sha256 else { return !remote }   // a download must carry its checksum
             return FileHash.sha256(zip.path) == expected.lowercased()
         }.value
-        guard ok else { state = .failed("Dosya doğrulaması başarısız (SHA-256 uyuşmuyor)"); return }
+        guard ok else { state = .failed(String(localized: "File check failed (SHA-256 mismatch)")); return }
         let unzip = await Task.detached { Shell.runFull("/usr/bin/ditto", ["-x", "-k", zip.path, stage.appendingPathComponent("x").path], timeout: 120) }.value
-        guard unzip.status == 0 else { state = .failed("Arşiv açılamadı"); return }
-        guard let appName = (try? fm.contentsOfDirectory(atPath: stage.appendingPathComponent("x").path))?.first(where: { $0.hasSuffix(".app") }) else { state = .failed("Arşivde uygulama yok"); return }
+        guard unzip.status == 0 else { state = .failed(String(localized: "The archive could not be opened")); return }
+        guard let appName = (try? fm.contentsOfDirectory(atPath: stage.appendingPathComponent("x").path))?.first(where: { $0.hasSuffix(".app") }) else { state = .failed(String(localized: "No app in the archive")); return }
         let newApp = stage.appendingPathComponent("x").appendingPathComponent(appName)
         guard let info = NSDictionary(contentsOf: newApp.appendingPathComponent("Contents/Info.plist")),
-              info["CFBundleIdentifier"] as? String == WT.appBundleID else { state = .failed("Paket kimliği uyuşmuyor"); return }
+              info["CFBundleIdentifier"] as? String == WT.appBundleID else { state = .failed(String(localized: "Bundle ID mismatch")); return }
         if let leaf = CodeSign.ownLeafCertificateHash() {
             let valid = await Task.detached { CodeSign.validate(path: newApp.path, leafHash: leaf) }.value
-            guard valid else { state = .failed("Yeni sürümün imzası doğrulanamadı; kurulum durduruldu"); return }
+            guard valid else { state = .failed(String(localized: "The new version's signature could not be verified; installation stopped")); return }
         } else if remote {
-            state = .failed("Bu kopyanın imzası okunamadı; indirilen sürüm doğrulanamadığı için kurulmadı"); return
+            state = .failed(String(localized: "This copy's signature could not be read; the downloaded version could not be verified, so it was not installed")); return
         }
         state = .installing
         let target = Bundle.main.bundlePath
@@ -210,12 +210,12 @@ final class UpdateManager {
         /usr/bin/open "$TARGET"
         """
         let scriptURL = stage.appendingPathComponent("install.sh")
-        do { try script.write(to: scriptURL, atomically: true, encoding: .utf8) } catch { state = .failed("Kurulum betiği yazılamadı"); return }
-        onEvent?("Güncelleme kuruluyor: \(rel.version)", rel.notes.joined(separator: " · "))
+        do { try script.write(to: scriptURL, atomically: true, encoding: .utf8) } catch { state = .failed(String(localized: "The install script could not be written")); return }
+        onEvent?(String(localized: "Installing update: \(rel.version)"), rel.notes.joined(separator: " · "))
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "nohup /bin/sh '\(scriptURL.path)' >/dev/null 2>&1 &"]
-        do { try p.run() } catch { state = .failed("Kurulum başlatılamadı"); return }
+        do { try p.run() } catch { state = .failed(String(localized: "Installation could not be started")); return }
         p.waitUntilExit()
         try? await Task.sleep(nanoseconds: 300_000_000)
         AppModel.shared.quitNow()
