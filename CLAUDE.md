@@ -325,6 +325,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   then shows only as an orange dot on the version + gear pill at the top left (`SidebarSettingsButton`), which opens
   Settings on the Updates tab (install there, or "Remind Me in the Sidebar"). A newer build shows again. The sidebar
   cards (`UpdateStripCard`) do nothing on click: "Not Now" and "Update" share their bottom row.
+- Settings: the Modules and Updates tab icons turn orange with a red dot while an update waits (`SettingsTabIcon`, a
+  non-template image: the toolbar ignores colours on template ones), and orange cards above the form
+  (`SettingsUpdateCards`: app update with notes, module updates with one button) show it first. A form row's
+  `listRowBackground` is not drawn in a grouped Settings form, hence cards outside the form.
 - Settings › Modules (`ModulesSettings`, replaced the Helper Service tab): helper, DPI and Replay with state, build,
   Install / Update / Reinstall / Remove each. `--demo-show settings/<tab>` opens a Settings tab in demo mode.
   The feed is checked every 10 min, on wake and on app activation (≥ 60 s apart). `--demo --demo-updates` shows fake
