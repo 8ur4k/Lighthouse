@@ -186,6 +186,8 @@ final class AppModel {
         try? fm.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: AppPaths.quarantineDir, withIntermediateDirectories: true)
 
+        if WT.isDemo { DemoData.start(self); return }
+
         Notifier.shared.setUp()
         Notifier.shared.onOpen = { [weak self] key in self?.openFromNotification(key) }
 

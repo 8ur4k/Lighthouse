@@ -65,7 +65,14 @@ final class IdentityCache: @unchecked Sendable {
         return r > 0 ? r : nil
     }
 
+    /// Demo mode (`--demo`): made-up processes; real ones are never looked up.
+    nonisolated(unsafe) var demo: [Int32: ProcIdentity] = [:]
+
     func identity(pid: Int32, startTime: Date? = nil, comm: String? = nil) -> ProcIdentity {
+        if WT.isDemo {
+            return demo[pid] ?? ProcIdentity(pid: pid, path: nil, execName: "process", displayName: "process", appBundlePath: nil, appName: nil,
+                                             bundleID: nil, groupKey: "demo-\(pid)", groupName: "process", groupPath: nil, isAppleSystem: true, role: nil, args: [])
+        }
         let st = startTime?.timeIntervalSince1970 ?? 0
         lock.lock()
         if let c = cache[pid], startTime == nil || abs(c.start - st) < 1 {

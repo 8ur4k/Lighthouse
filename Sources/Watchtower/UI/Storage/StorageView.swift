@@ -93,7 +93,7 @@ struct VolumeCard: View {
         let tint: Color = freeFrac < 0.1 ? .red : .purple
         Card(padding: 12) {
             HStack(spacing: 12) {
-                RingGauge(value: usedFrac, tint: tint, lineWidth: 5, label: "%\(Int(usedFrac * 100))")
+                RingGauge(value: usedFrac, tint: tint, lineWidth: 5, label: String(localized: "\(Int(usedFrac * 100))%"))
                     .frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {

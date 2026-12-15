@@ -192,7 +192,7 @@ struct DiskMapView: View {
                     Image(nsImage: IconCache.shared.icon(forPath: storage.realPath(h.idx))).resizable().frame(width: 34, height: 34)
                     Text(tree.name(h.idx)).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                     Text(Fmt.bytes(tree.size[Int(h.idx)])).font(.title3.weight(.bold).monospacedDigit())
-                    Text("%" + String(Int((Double(tree.size[Int(h.idx)]) / parentSize * 100).rounded())) + String(localized: " · of this folder")).font(.caption).foregroundStyle(.secondary)
+                    Text(String(localized: "\(Int((Double(tree.size[Int(h.idx)]) / parentSize * 100).rounded()))% of this folder")).font(.caption).foregroundStyle(.secondary)
                 } else {
                     Image(systemName: "square.grid.3x3.fill").font(.title2).foregroundStyle(.secondary)
                     Text("\(String(h.otherCount)) small items").font(.callout.weight(.semibold)).lineLimit(1)

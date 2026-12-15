@@ -125,7 +125,7 @@ struct NetRuleRow: View {
                     if r.action == .block { Pill(text: String(localized: "Internet off"), color: .red, symbol: "nosign") }
                     else { Pill(text: String(localized: "Limited · ↓\(LimitText.kbps(r.downKbps)) ↑\(LimitText.kbps(r.upKbps))"), color: .yellow, symbol: "speedometer") }
                 }
-                Text([r.scopeLabel, r.scopeLabel == nil ? ((r.hostSuffixes ?? []) + (r.remoteAddrs ?? [])).nilIfEmpty.map { String(localized: "Only: ") + $0.joined(separator: ", ") } : nil, "Eklenme \(TR.ago(r.createdAt))"].compactMap { $0 }.joined(separator: " · "))
+                Text([r.scopeLabel, r.scopeLabel == nil ? ((r.hostSuffixes ?? []) + (r.remoteAddrs ?? [])).nilIfEmpty.map { String(localized: "Only: ") + $0.joined(separator: ", ") } : nil, String(localized: "Added \(TR.ago(r.createdAt))")].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()

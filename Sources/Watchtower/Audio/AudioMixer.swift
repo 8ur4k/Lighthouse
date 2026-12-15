@@ -339,6 +339,7 @@ final class AudioMixer {
 
     func viewAppeared() {
         visibleCount += 1
+        if WT.isDemo { return }   // made-up levels (DemoData)
         readMaster()
         guard meterTimer == nil else { return }
         let t = Timer(timeInterval: 1.0 / 12, repeats: true) { _ in

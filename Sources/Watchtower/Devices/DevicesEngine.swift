@@ -4,6 +4,7 @@ import IOBluetooth
 import CoreBluetooth
 import CoreAudio
 import CoreMediaIO
+import WatchtowerKit
 
 // MARK: - Models ----------------------------------------------------------------------------------
 
@@ -168,7 +169,7 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
     var displays: [DisplayInfo] = []
     var nearby: [NearbyDevice] = []
     var radarOn = false
-    var bluetoothAuthorized: Bool { CBManager.authorization == .allowedAlways }
+    var bluetoothAuthorized: Bool { WT.isDemo || CBManager.authorization == .allowedAlways }
     var lastError: String?
     var cameraInUse: Bool { cameras.contains { $0.inUse } }
     var micClients: [AudioClient] { audioClients.filter(\.input) }

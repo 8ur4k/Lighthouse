@@ -37,7 +37,6 @@
 " · bypassing the VPN" = " · VPN'i atlıyor";
 " · continues in the next packets" = " · devamı sonraki paketlerde";
 " · fallback: %@" = " · yedek: %@";
-" · of this folder" = " · bu klasörün";
 " · through DPI Bypass" = " · DPI Bypass üzerinden";
 " · through the VPN tunnel" = " · VPN tünelinden";
 " · to the Trash" = " · Çöp Sepeti'ne";
@@ -154,6 +153,7 @@
 "%@ — frame %@" = "%1$@ — kare %2$@";
 "%@ → %@ blocked" = "%1$@ → %2$@ engellendi";
 "%@ → %@ speed limited" = "%1$@ → %2$@ hızı sınırlandı";
+"%@%%" = "%%%@";
 "%@: %lld items added" = "%1$@: %2$lld öğe eklendi";
 "%@: nothing lasting changed, no report kept." = "%@: kalıcı bir değişiklik olmadı, rapor tutulmadı.";
 "%lld AirTag-like devices have been detected for more than 10 minutes. Your sleeping Mac or AirPods can send this signal too; if it isn't yours and keeps showing up as you move, use \"Scan for unknown items\" in the Find My app on your iPhone." = "%lld AirTag benzeri cihaz 10 dakikadan uzun süredir algılanıyor. Uykudaki Mac'iniz ya da AirPods'unuz da bu sinyali yayabilir; size ait değilse ve konumunuz değişse de görünmeye devam ederse, iPhone'daki Bul uygulamasıyla \"Bilinmeyen öğeleri tara\" seçeneğini kullanın.";
@@ -211,7 +211,10 @@
 "%lld unrelated operations filtered out" = "%lld ilgisiz işlem ayıklandı";
 "%lld wakeups/s" = "%lld uyanma/sn";
 "%lld · %lld apps" = "%1$lld · %2$lld uygulama";
+"%lld%%" = "%%%lld";
 "%lld%% of the total space is free." = "Toplam alanın %%%lld'i boş.";
+"%lld%% of this folder" = "Bu klasörün %%%lld kadarı";
+"%lld%% · %@" = "%%%1$lld · %2$@";
 "+%@ local" = "+%@ yerel";
 "+%@ macOS frees if needed" = "+%@ macOS gerekirse boşaltır";
 "+%lld more servers" = "+%lld sunucu daha";
@@ -224,6 +227,7 @@
 "0 · stop" = "0 · durdur";
 "0%: off · 100%: strongest (the voice may sound a bit metallic)" = "%0: kapalı · %100: en güçlü (ses biraz metalikleşebilir)";
 "2.4 GHz is crowded and slow; connect to a 5 GHz network if you can." = "2,4 GHz kalabalık ve yavaştır; destekleniyorsa 5 GHz ağa bağlanın.";
+"25.6 GB can be cleaned up safely" = "25,6 GB güvenle temizlenebilir";
 "30 days" = "30 gün";
 "30-second capture saved: Downloads/Watchtower Captures" = "30 saniyelik kayıt kaydedildi: İndirilenler/Watchtower Kayıtları";
 "7 days" = "7 gün";
@@ -288,6 +292,7 @@
 "API key found — AI features are on" = "API anahtarı bulundu — yapay zeka özellikleri açık";
 "About %@" = "Yaklaşık %@";
 "About %@ W on average. It shortens battery life and may spin up the fan." = "Ortalama yaklaşık %@ W. Pil ömrünü kısaltır ve fanı çalıştırabilir.";
+"About 640 KB/s for the last few minutes: iCloud Photos is syncing new pictures." = "Son birkaç dakikadır yaklaşık 640 KB/sn: iCloud Fotoğrafları yeni resimleri eşzamanlıyor.";
 "About this setting" = "Bu ayar hakkında bilgi";
 "Access" = "Erişim";
 "Accessibility (control the computer)" = "Erişilebilirlik (bilgisayarı kontrol)";
@@ -323,7 +328,8 @@
 "Add to Claude Desktop…" = "Claude Masaüstüne Ekle…";
 "Add to Delete List" = "Silme Listesine Ekle";
 "Add to delete list" = "Silme listesine ekle";
-"Added" = "Eklendi";
+"Added" = "Eklenme";
+"Added %@" = "Eklenme %@";
 "Added in the last 7 days." = "Son 7 gün içinde eklendi.";
 "Added to folder" = "Klasöre eklendi";
 "Added. Restart Claude." = "Eklendi. Claude'u yeniden başlatın.";
@@ -577,6 +583,7 @@
 "Caches" = "Önbellekler";
 "Caches, logs and developer leftovers recreate themselves." = "Önbellekler, günlükler ve geliştirici artıkları kendiliğinden yeniden oluşur.";
 "Caches, logs, leftovers of removed apps, old downloads, installers, developer leftovers and more." = "Önbellekler, günlükler, kaldırılmış uygulamalardan kalanlar, eski indirmeler, yükleyiciler, geliştirici artıkları ve daha fazlası.";
+"Caches, old logs and installer files that apps recreate or no longer need." = "Uygulamaların yeniden oluşturduğu ya da artık gerekmeyen önbellekler, eski günlükler ve yükleyici dosyaları.";
 "Calculating sizes…" = "Boyutlar hesaplanıyor…";
 "Calendars" = "Takvim";
 "Call NAT traversal (STUN)" = "Görüşme NAT geçişi (STUN)";
@@ -1134,6 +1141,7 @@
 "Give Watchtower Full Disk Access to see which apps can access your camera, microphone, screen and files." = "Hangi uygulamanın kameranıza, mikrofonunuza, ekranınıza ve dosyalarınıza erişebildiğini görmek için Watchtower'a Tam Disk Erişimi verin.";
 "Give the fake packet an invalid sequence number" = "Sahte pakete geçersiz sıra numarası ver";
 "Global launch agent" = "Genel başlatma aracı";
+"Go" = "Git";
 "Go inside" = "İçine gir";
 "Go module cache" = "Go modül önbelleği";
 "Go modules" = "Go modülleri";
@@ -1856,6 +1864,7 @@
 "Photos" = "Fotoğraflar";
 "Photos and videos in Messages. They are personal data; rather than deleting them, set Messages > Settings to delete old messages automatically." = "Mesajlar'daki fotoğraf ve videolar. Kişisel veridir; silmek yerine Mesajlar > Ayarlar'dan eski mesajları otomatik silmeyi tercih edin.";
 "Photos are uploading/downloading." = "Fotoğraf yükleme/indirme sürüyor.";
+"Photos is uploading a lot" = "Fotoğraflar çok veri yüklüyor";
 "Photos library" = "Fotoğraflar kitaplığı";
 "Photos library. Don't delete files inside it; use the Photos app." = "Fotoğraflar kitaplığı. İçinden dosya silmeyin; Fotoğraflar uygulamasını kullanın.";
 "Picture" = "Görüntü";
@@ -1973,7 +1982,7 @@
 "Record" = "Kayıt";
 "Record 30 s (.pcap)" = "30 sn kaydet (.pcap)";
 "Record an installation" = "Bir kurulumu kayda alın";
-"Recording" = "Kaydediyor";
+"Recording" = "Kaydediliyor";
 "Recording could not be started: %@" = "Kayıt başlatılamadı: %@";
 "Recording finished because nothing changed for a while." = "Bir süredir değişiklik olmadığı için kayıt bitirildi.";
 "Recording resumes on its own once free space is above %@ GB." = "Boş alan %@ GB'ın üstüne çıkınca kayıt kendiliğinden sürer.";
@@ -3231,4 +3240,3 @@
 "↓ Today" = "↓ Bugün";
 "⌥F10 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor." = "Varsayılan ⌥F10. Basınca tampondaki son dakikalar kaydedilir ve bir bildirim çıkar; bildirime tıklarsanız düzenleyici açılır.";
 "⌫ clears · ⎋ cancels" = "⌫ temizler · ⎋ vazgeçer";
-"Go" = "Git";

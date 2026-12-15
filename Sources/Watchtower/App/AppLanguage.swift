@@ -23,7 +23,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     static var current: AppLanguage {
-        AppLanguage(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .english
+        let d = UserDefaults.standard
+        if let v = d.string(forKey: defaultsKey) { return AppLanguage(rawValue: v) ?? .english }
+        // Up to 1.5 the interface was Turkish only: a copy that was already set up keeps Turkish, a new one starts in English.
+        let lang: AppLanguage = d.bool(forKey: "onboardingDone") ? .turkish : .english
+        d.set(lang.rawValue, forKey: defaultsKey)
+        return lang
     }
 
     /// The language the running process actually loaded (it can differ from `current` until a restart).
@@ -33,6 +38,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
     /// Writes the chosen language for the app and the Replay agent. Called at launch before any text is loaded.
     static func applyPreference() {
+        if WT.isDemo { return }   // the demo copy gets its language from its arguments and must not change the user's
         let langs = [current.rawValue]
         if UserDefaults.standard.stringArray(forKey: "AppleLanguages") != langs {
             UserDefaults.standard.set(langs, forKey: "AppleLanguages")

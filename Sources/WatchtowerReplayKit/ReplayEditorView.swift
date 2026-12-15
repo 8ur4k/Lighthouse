@@ -219,7 +219,7 @@ enum EdTheme {
         }
     }
 
-    static func percent(_ g: Double) -> String { g <= 0.001 ? String(localized: "Muted") : "%" + String(Int((g * 100).rounded())) }
+    static func percent(_ g: Double) -> String { g <= 0.001 ? String(localized: "Muted") : String(localized: "\(Int((g * 100).rounded()))%") }
     static func seconds(_ s: Double) -> String { s < 0.05 ? String(localized: "None") : String(format: "%.1f sn", s) }
 }
 

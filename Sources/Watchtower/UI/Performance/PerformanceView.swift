@@ -361,7 +361,7 @@ struct CPUTab: View {
                             }
                             .chartForegroundStyleScale([String(localized: "Apps"): Color.orange.gradient, String(localized: "System (kernel)"): Color.red.gradient])
                             .chartYScale(domain: 0...100)
-                            .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("%\(Int(d))") } } } }
+                            .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))%") } } } }
                             .chartXAxis(.hidden)
                             .frame(height: 170)
                         }
@@ -494,7 +494,7 @@ struct MemoryTab: View {
                         .chartForegroundStyleScale([String(localized: "Memory used"): Color.green, String(localized: "Compressed"): Color.purple])
                         .chartYScale(domain: 0...100)
                         .chartXAxis(.hidden)
-                        .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("%\(Int(d))") } } } }
+                        .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))%") } } } }
                         .frame(height: 140)
                     }
                 }
@@ -530,7 +530,7 @@ struct GPUTab: View {
                             }
                             .chartYScale(domain: 0...100)
                             .chartXAxis(.hidden)
-                            .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("%\(Int(d))") } } } }
+                            .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.06)); AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))%") } } } }
                             .frame(height: 170)
                         }
                     }
@@ -572,10 +572,10 @@ struct EnergyTab: View {
                 if b.present {
                     Card {
                         HStack(spacing: 20) {
-                            RingGauge(value: b.percent / 100, tint: b.percent < 20 ? .red : .green, lineWidth: 9, label: "%\(Int(b.percent))", caption: b.isCharging ? String(localized: "charging") : (b.externalConnected ? "prizde" : "pilde"))
+                            RingGauge(value: b.percent / 100, tint: b.percent < 20 ? .red : .green, lineWidth: 9, label: String(localized: "\(Int(b.percent))%"), caption: b.isCharging ? String(localized: "charging") : (b.externalConnected ? "prizde" : "pilde"))
                                 .frame(width: 110, height: 110)
                             Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 8) {
-                                GridRow { Text("Battery health").foregroundStyle(.secondary); Text("%\(Int(b.healthPercent)) · \(b.condition)"); Text("Cycles").foregroundStyle(.secondary); Text("\(b.cycleCount)") }
+                                GridRow { Text("Battery health").foregroundStyle(.secondary); Text("\(Int(b.healthPercent))% · \(b.condition)"); Text("Cycles").foregroundStyle(.secondary); Text("\(b.cycleCount)") }
                                 GridRow { Text("Temperature").foregroundStyle(.secondary); Text(String(format: "%.1f °C", b.temperatureC)); Text("Power").foregroundStyle(.secondary); Text(String(format: "%.1f W", abs(b.watts))) }
                                 GridRow { Text("Time left").foregroundStyle(.secondary); Text(b.timeRemainingMinutes.map { String(localized: "\($0 / 60) h \($0 % 60) min") } ?? String(localized: "calculating")); Text("Adapter").foregroundStyle(.secondary); Text(b.adapterWatts.map { "\($0) W" } ?? "—") }
                                 GridRow { Text("Capacity").foregroundStyle(.secondary); Text("\(b.maxCapacity) / \(b.designCapacity) mAh"); Text(""); Text("") }
