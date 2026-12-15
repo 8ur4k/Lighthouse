@@ -132,7 +132,25 @@ final class AudioMixer {
     }
 
     func stop() {
+        guard started else { return }
+        started = false
         engine.stopAll()
+    }
+
+    var isRunning: Bool { started }
+
+    /// Self Control mode: seconds between safety scans (2 = normal) and level meter updates per second (12 = normal).
+    @ObservationIgnored private(set) var meterHz: Double = 12
+
+    func setLoad(scanInterval: Double, meterHz hz: Double) {
+        engine.setScanInterval(scanInterval)
+        guard hz != meterHz else { return }
+        meterHz = hz
+        if meterTimer != nil {
+            meterTimer?.invalidate()
+            meterTimer = nil
+            startMeterTimer()
+        }
     }
 
     // MARK: State from the engine
@@ -341,8 +359,12 @@ final class AudioMixer {
         visibleCount += 1
         if WT.isDemo { return }   // made-up levels (DemoData)
         readMaster()
+        startMeterTimer()
+    }
+
+    private func startMeterTimer() {
         guard meterTimer == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 12, repeats: true) { _ in
+        let t = Timer(timeInterval: 1.0 / meterHz, repeats: true) { _ in
             MainActor.assumeIsolated { AppModel.shared.mixer.tickMeters() }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -401,8 +423,19 @@ final class MixerEngine: @unchecked Sendable {
     private var idleSince: [String: Date] = [:]
     private let ownPid = getpid()
 
+    private var scanInterval: Double = 2
+
+    func setScanInterval(_ s: Double) {
+        queue.async {
+            guard s != self.scanInterval else { return }
+            self.scanInterval = s
+            self.timer?.schedule(deadline: .now() + s, repeating: s)
+        }
+    }
+
     func start(settings: [String: MixerAppSetting], allowed: Bool) {
         queue.async {
+            self.stopped = false
             self.settings = settings
             self.allowed = allowed
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.schedule(delay: 0.03) }
@@ -415,8 +448,8 @@ final class MixerEngine: @unchecked Sendable {
             }
             // Safety net for anything the listeners miss (and the idle timers of routes).
             let t = DispatchSource.makeTimerSource(queue: self.queue)
-            t.schedule(deadline: .now() + 2, repeating: 2)
-            t.setEventHandler { [weak self] in self?.scan() }
+            t.schedule(deadline: .now() + self.scanInterval, repeating: self.scanInterval)
+            t.setEventHandler { [weak self] in SelfMeter.measure("mixer") { self?.scan() } }
             t.resume()
             self.timer = t
             self.scan()
@@ -442,6 +475,20 @@ final class MixerEngine: @unchecked Sendable {
             stopped = true
             timer?.cancel()
             timer = nil
+            if let listener {
+                let sys = AudioObjectID(kAudioObjectSystemObject)
+                for sel in [kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyDevices,
+                            kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice] {
+                    var a = CAProp.addr(sel)
+                    AudioObjectRemovePropertyListenerBlock(sys, &a, queue, listener)
+                }
+                for p in watchedProcesses {
+                    var a = CAProp.addr(kAudioProcessPropertyIsRunningOutput)
+                    AudioObjectRemovePropertyListenerBlock(p, &a, queue, listener)
+                }
+            }
+            listener = nil
+            watchedProcesses.removeAll()
             for r in routes.values { r.teardown() }
             routes.removeAll()
         }
@@ -460,7 +507,7 @@ final class MixerEngine: @unchecked Sendable {
         pending = true
         queue.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.pending = false
-            self?.scan()
+            SelfMeter.measure("mixer") { self?.scan() }
         }
     }
 

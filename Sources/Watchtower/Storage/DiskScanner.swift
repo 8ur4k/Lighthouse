@@ -88,7 +88,7 @@ final class DiskScanner: @unchecked Sendable {
             active += 1
             cond.unlock()
 
-            let subdirs = scanDirectory(index: item.0, path: item.1, buffer: &buffer)
+            let subdirs = SelfMeter.measure("storage") { scanDirectory(index: item.0, path: item.1, buffer: &buffer) }
 
             cond.lock()
             queue.append(contentsOf: subdirs)

@@ -177,7 +177,7 @@ struct UpdateSettings: View {
                     Spacer()
                     if u.available == nil { Button("Check Now") { u.check() } }
                 }
-                Toggle("Check for updates automatically", isOn: $prefs.autoCheckUpdates)
+                Toggle("Check for updates automatically", isOn: Binding(get: { prefs.autoCheckUpdates }, set: { on in prefs.autoCheckUpdates = on; app.updater.setAutoCheck(on) }))
                 Text("Every 10 minutes while Watchtower is open, and when the Mac wakes.").font(.caption).foregroundStyle(.secondary)
             }
             if u.isDismissed || app.modules.isDismissed {

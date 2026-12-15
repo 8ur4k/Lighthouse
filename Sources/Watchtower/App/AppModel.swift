@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, dpi, replay, assistant
+    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, dpi, replay, selfControl, assistant
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return String(localized: "Activity")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
+        case .selfControl: return String(localized: "Self Control")
         case .assistant: return String(localized: "Assistant")
         }
     }
@@ -36,6 +37,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return "clock.arrow.circlepath"
         case .dpi: return "globe.europe.africa.fill"
         case .replay: return "record.circle"
+        case .selfControl: return "waveform.path.ecg"
         case .assistant: return "sparkles"
         }
     }
@@ -53,6 +55,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return .gray
         case .dpi: return .mint
         case .replay: return .red
+        case .selfControl: return .cyan
         case .assistant: return .pink
         }
     }
@@ -151,12 +154,15 @@ final class AppModel {
     let replay = ReplayClient()
     let mixer = AudioMixer()
     let installs = InstallDetective()
+    let selfControl = SelfMonitor()
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps
     var performanceTab: PerformanceTab = .apps
     var securityTab: SecurityTab = .overview
     var devicesTab: DevicesTab = .bluetooth
+    var selfControlTab: SelfControlTab = .features
+    var selfControlOpen: Set<SelfFeature> = []
     var selectedNetApp: String?
     var selectedGroup: String?
     var selectedPID: Int32?
@@ -190,14 +196,17 @@ final class AppModel {
 
         Notifier.shared.setUp()
         Notifier.shared.onOpen = { [weak self] key in self?.openFromNotification(key) }
+        OwnThreads.rememberMainThread()
+        // Self Control: modes first, then only the features left on.
+        for f in SelfFeature.allCases where !f.modes.isEmpty && f != .replay { applyMode(f) }
 
-        system.start()
+        if !selfControl.storedOff(.system) { system.start() }
         processes.helper = helper
-        processes.start()
+        if !selfControl.storedOff(.processes) { processes.start() }
 
         network.onNewApp = { [weak self] key, name in self?.newNetworkApp(key: key, name: name) }
         network.onSnapshot = { [weak self] snap in self?.networkSample(snap) }
-        network.start()
+        if !selfControl.storedOff(.network) { network.start() }
 
         helper.onConnected = { [weak self] in
             guard let self else { return }
@@ -212,7 +221,7 @@ final class AppModel {
         dpi.start()
         replay.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
         replay.start()
-        mixer.start()
+        if !selfControl.storedOff(.mixer) { mixer.start() }
         installs.start()
         rules.onPolicyChange = { [weak self] p in
             guard let self else { return }
@@ -232,9 +241,10 @@ final class AppModel {
             Notifier.shared.send(id: "launch-\(item.id)", title: String(localized: "New startup item"), body: String(localized: "\(item.displayName) added itself to run at startup. (\(item.riskTitle))"), cooldown: 0)
         }
         security.start()
+        if selfControl.storedOff(.security) { security.pauseWatching() }
 
         devices.onEvent = { [weak self] k, t, d, s in self?.log(k, t, detail: d, severity: s) }
-        devices.start()
+        if !selfControl.storedOff(.devices) { devices.start() }
 
         permissions.refresh()
         ai.start()
@@ -251,11 +261,12 @@ final class AppModel {
         timers.append(Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.security.auditProcesses(self.processes.processes)
                 self.storage.refreshVolumes()
                 self.permissions.refresh()
             }
         })
+        scheduleSecurityAudit()
+        selfControl.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }

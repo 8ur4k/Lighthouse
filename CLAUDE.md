@@ -341,6 +341,26 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   The feed is checked every 10 min, on wake and on app activation (≥ 60 s apart). `--demo --demo-updates` shows fake
   updates; `--demo-show not-now` presses Not Now (demo never writes these defaults).
 
+## Self Control (1.7) notes
+- `SelfControl/` + `UI/SelfControl`: section "Self Control" (Öz Denetim) shows what Watchtower itself costs: every own
+  process (app, helper, DPI, Replay agent/editor, watchtower-mcp bridges, and tools any of them start, two levels deep;
+  tools map to a feature by name in `SelfSampler.toolFeature`, fs_usage to Install Detective / Storage / helper) plus
+  the app split by feature: main thread → Interface, Core Audio IO threads → Sound Mixer, `SelfMeter.measure("<feature>")`
+  blocks → that feature (thread CPU clock; keep blocks short), the rest → Other. Memory/disk of in-app features cannot be
+  split (shown as the app's); their energy is estimated by CPU share. Root processes: helper `procStats`, else `ps` every 5 s.
+- Ratings (`ImpactScale`, 7 steps None…Critical): CPU as share of all cores (a whole busy core ≥ "A lot"), memory as share
+  of RAM, network as share of the line (`NetCapacity`: highest speed held 3 s, half-life 30 days, modest fallback until
+  ≥ 4 Mbit/s was seen), GPU %, disk and energy absolute (energy steps ×2 without a battery). +1 step while the Mac is busy
+  (CPU ≥ 85 %, memory pressure (+2 critical), line ≥ 70 % full, on battery). The DPI relay's traffic is other apps' and
+  never rated. `Watchtower --self-selftest` checks the split and the scale.
+- Switches and modes (LITE/ECO/NORMAL/ULTRA/MONSTER, NORMAL = old behaviour) live in `SelfControlActions`: on/off of the
+  app's own monitors is stored in `selfControl.settings` (UserDefaults `selfControl.settings`) and honoured in
+  `AppModel.start`; DPI, Replay, MCP, update checks and Install Detective keep their own setting. Modes tune intervals
+  (UIBeat, system, processes, nettop 5/2/1 s, security audit timer, devices, mixer scan/meters, Self Control sampling);
+  Replay's modes are presets of resolution/fps/quality, the user's own values kept in `replayBaseline` and restored on
+  NORMAL. A new feature or a new periodic job: add it to `SelfFeature` (texts for every mode) and measure its work.
+- Demo: `DemoSelfControl.swift`; `--demo-show selfControl/<features|processes>/<feature,…>` opens and scrolls to cards.
+
 ## Layout
 - `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
   sockets), Nettop parser/runner, HelperProtocol (commands/events, NetPolicy), CodeSign, ProcCounters, Fmt.

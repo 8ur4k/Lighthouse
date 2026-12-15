@@ -48,7 +48,7 @@ final class AgentServer {
         let key = ObjectIdentifier(conn)
         connections[key] = (conn, session)
         conn.onLine = { [weak self] data in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(data, conn: conn, session: session) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { SelfMeter.measure("ai") { self?.handle(data, conn: conn, session: session) } } }
         }
         conn.onClose = { [weak self] in
             DispatchQueue.main.async {

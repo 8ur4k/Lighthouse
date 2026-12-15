@@ -118,6 +118,10 @@ enum DemoData {
                 case .security: if let v = SecurityTab(rawValue: t) { app.securityTab = v }
                 case .devices: if let v = DevicesTab(rawValue: t) { app.devicesTab = v }
                 case .storage: if let v = StorageModel.Tab(rawValue: t) { app.storage.tab = v }
+                case .selfControl:
+                    if let v = SelfControlTab(rawValue: t) { app.selfControlTab = v }
+                    // selfControl/features/replay,interface: those cards open.
+                    if parts.count > 2 { app.selfControlOpen = Set(parts[2].split(separator: ",").compactMap { SelfFeature(rawValue: String($0)) }) }
                 default: break
                 }
                 if app.section == .network, parts.count > 2 { app.selectedNetApp = parts[2] }
@@ -136,6 +140,7 @@ enum DemoData {
         stepSystem(app, now)
         stepProcesses(app, now)
         stepNetwork(app, now)
+        stepSelf(app)
         if app.mixer.started {
             app.mixer.levels = ["/System/Applications/Music.app": Float(sway(0.4, 1, 0.6)), "/System/Applications/FaceTime.app": Float(sway(0.5, 2, 0.7)),
                                 "/Applications/Safari.app": Float(sway(0.25, 3, 0.8))]
