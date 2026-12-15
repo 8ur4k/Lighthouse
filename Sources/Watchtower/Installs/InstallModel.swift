@@ -337,7 +337,8 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var riskyItems: [InstallItem] { items.filter { $0.category.risk >= 2 && $0.status != .temporary } }
     var duration: TimeInterval { (ended ?? Date()).timeIntervalSince(started) }
     var removableItems: [InstallItem] {
-        items.filter { $0.status == .created && $0.category.removable && $0.removedAt == nil && FileManager.default.fileExists(atPath: $0.path) }
+        items.filter { $0.status == .created && $0.category.removable && $0.removedAt == nil && !InstallPaths.isSystemManaged($0.path)
+            && FileManager.default.fileExists(atPath: $0.path) }
     }
     var laterChanges: [InstallLaterChange] { later ?? [] }
     var isFollowing: Bool { uninstalledAt == nil && followStopped != true && (followUntil ?? .distantPast) > Date() }
@@ -494,6 +495,15 @@ enum InstallPaths {
             return false
         }
         return noisePrefixes.contains { p.hasPrefix($0) }
+    }
+
+    /// macOS's own bookkeeping inside install places: hidden entries (`/Library/SystemExtensions/.staging`,
+    /// `/Library/Receipts/.InstallHistory…`) and system extensions, which only `sysextd` may remove. Never offered for removal.
+    static func isSystemManaged(_ p: String) -> Bool {
+        if p.hasPrefix("/Library/SystemExtensions/") || p.hasPrefix("/Library/Apple/") { return true }
+        guard !shellFiles.contains(p), !p.hasPrefix(home + "/") else { return false }
+        let name = (p as NSString).lastPathComponent
+        return name.hasPrefix(".") && roots.contains { p.hasPrefix($0.prefix) && $0.category != .cli }
     }
 
     static func isSensitive(_ p: String) -> Bool {
