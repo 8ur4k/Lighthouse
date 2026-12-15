@@ -28,6 +28,8 @@ struct MainView: View {
         }
         .sheet(isPresented: $app.showOnboarding) { OnboardingView() }
         .sheet(item: $updater.justUpdated) { rel in WhatsNewView(release: rel) }
+        // On its own view: two sheets on the same view get in each other's way.
+        .background { ModulesUpdatedHost() }
         .onChange(of: app.ai.isAvailable) { _, on in if !on && app.section == .assistant { app.section = .overview } }
     }
 }
@@ -329,7 +331,9 @@ struct SidebarStatus: View {
                     title: rel.isTest ? String(localized: "Test build ready: \(String(rel.build))") : String(localized: "Update ready: \(rel.version)"),
                     subtitle: app.modules.anyBusy ? String(localized: "Can be installed once the modules are updated") : updateStateText,
                     busy: busy,
-                    help: rel.notes.joined(separator: "\n"),
+                    help: rel.shownNotes.joined(separator: "\n"),
+                    notes: .init(title: rel.isTest ? String(localized: "Test build \(String(rel.build))") : "Watchtower \(rel.version)",
+                                 items: rel.shownNotes, link: rel.pageURL),
                     updateTitle: String(localized: "Update"),
                     updateDisabled: app.modules.anyBusy,
                     onNotNow: { app.updater.dismiss() },
@@ -454,10 +458,14 @@ struct WhatsNewView: View {
             }
             Divider()
             Text("What's New").font(.headline)
-            ForEach(release.notes, id: \.self) { n in
-                Label(n, systemImage: "sparkle").font(.callout)
+            ForEach(release.shownNotes, id: \.self) { n in
+                Label(n, systemImage: "sparkle").font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            HStack { Spacer(); Button("Great") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
+            HStack {
+                OpenChangesButton(url: release.pageURL)
+                Spacer()
+                Button("Great") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
         }
         .padding(24)
         .frame(width: 460)
@@ -512,6 +520,8 @@ struct ModuleUpdateStrip: View {
                 subtitle: subtitle(list),
                 busy: mu.running,
                 help: helpText(list),
+                notes: list.isEmpty ? nil : .init(title: String(localized: "Module updates"),
+                                                  items: list.map { "\($0.title): \($0.notes)" }, link: app.updater.currentPageURL),
                 updateTitle: String(localized: "Update"),
                 updateDisabled: mu.anyBusy || list.isEmpty || mu.appUpdateBusy,
                 onNotNow: { mu.dismiss() },
@@ -552,6 +562,8 @@ struct UpdateStripCard: View {
     var subtitle: String
     var busy: Bool
     var help: String
+    /// What the update brings, behind a "What's new?" link on the card.
+    var notes: UpdateNotes? = nil
     var updateTitle: String
     var updateDisabled: Bool
     var onNotNow: () -> Void
@@ -569,6 +581,7 @@ struct UpdateStripCard: View {
                     Text(title).font(.caption.weight(.semibold)).lineLimit(1)
                     Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let notes, !busy { WhatsNewLink(notes: notes, tint: tint).padding(.top, 2) }
                 }
                 Spacer(minLength: 0)
             }

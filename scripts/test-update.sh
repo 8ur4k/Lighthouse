@@ -2,7 +2,8 @@
 # Builds a test version and offers it only to Watchtower on this Mac: within a second or two the running app shows
 # "Test build ready" in the sidebar. Nothing is published. When you are happy with it, publish with scripts/release.sh.
 #
-#   scripts/test-update.sh "What changed"        (separate several notes with |)
+#   scripts/test-update.sh "What changed" "Ne değişti"   (separate several notes with |; the second text is the
+#                                                         same notes in Turkish, shown in the app to Turkish users)
 #
 # Test builds live in ~/Library/Application Support/Watchtower/Local Updates (the app finds that folder by itself).
 # The first test build after a release moves VERSION to the next patch version; scripts/release.sh then publishes it.
@@ -10,6 +11,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 NOTES="${1:-Test build}"
+NOTES_TR="${2:-}"
 
 VERSION="$(tr -d '[:space:]' < VERSION)"
 RELEASED="$(/usr/bin/python3 -c 'import json,sys
@@ -32,7 +34,7 @@ rm -f "$LOCAL/$ZIP"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$ROOT/dist/Watchtower.app" "$LOCAL/$ZIP"
 SHA="$(shasum -a 256 "$LOCAL/$ZIP" | awk '{print $1}')"
 SIZE="$(stat -f %z "$LOCAL/$ZIP")"
-/usr/bin/python3 "$ROOT/scripts/write-feed.py" "$LOCAL" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" --test
+/usr/bin/python3 "$ROOT/scripts/write-feed.py" "$LOCAL" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" ${NOTES_TR:+--tr "$NOTES_TR"} --test
 
 # Keep only the 3 newest test archives
 ls -1t "$LOCAL"/Watchtower-*.zip 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done

@@ -193,8 +193,17 @@ struct UpdateSettings: View {
                 Section("Release notes") {
                     ForEach(u.history.prefix(12)) { r in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("\(r.isTest ? String(localized: "Test build") : r.version) (\(String(r.build)))\(r.date.map { " · \(SettingsDates.pretty($0))" } ?? "")").font(.callout.weight(.semibold))
-                            ForEach(r.notes, id: \.self) { n in Text("• " + n).font(.caption).foregroundStyle(.secondary) }
+                            HStack {
+                                Text("\(r.isTest ? String(localized: "Test build") : r.version) (\(String(r.build)))\(r.date.map { " · \(SettingsDates.pretty($0))" } ?? "")").font(.callout.weight(.semibold))
+                                Spacer()
+                                if !r.isTest {
+                                    Button { NSWorkspace.shared.open(r.pageURL) } label: { Image(systemName: "arrow.up.right.square") }
+                                        .buttonStyle(.borderless).help("See all changes on GitHub")
+                                }
+                            }
+                            ForEach(r.shownNotes, id: \.self) { n in
+                                Text("• " + n).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                 }

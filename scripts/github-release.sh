@@ -27,12 +27,18 @@ PY
 )
 NOTES_FILE="$(mktemp)"
 trap 'rm -f "$NOTES_FILE"' EXIT
-/usr/bin/python3 - "$FEED" "$VERSION" > "$NOTES_FILE" <<'PY'
+/usr/bin/python3 - "$FEED" "$VERSION" "$(gh release list --limit 100 --json tagName -q '.[].tagName' 2>/dev/null | tr '\n' ' ')" > "$NOTES_FILE" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
-e = next(h for h in d.get("history", [d["latest"]]) if h["version"] == sys.argv[2])
+hist = d.get("history", [d["latest"]])
+e = next(h for h in hist if h["version"] == sys.argv[2])
+published = set(sys.argv[3].split())
 print("## What's new\n")
-for n in e["notes"]: print(f"- {n}")
+for n in e["notes"]: print(f"- {n}")   # English: the app shows the translations itself
+# The full list of changes since the previous published release (the app's "See all changes" opens this page).
+prev = next((h["version"] for h in hist if h["build"] < e["build"] and "v" + h["version"] in published and h["version"] != e["version"]), None)
+if prev:
+    print(f"\n**Full changelog:** https://github.com/8ur4k/watchtower/compare/v{prev}...v{e['version']}")
 print(f"""
 ---
 

@@ -65,9 +65,10 @@ struct AppUpdateBanner: View {
                         .font(.title3.weight(.semibold))
                     Text("You have \(UpdateManager.currentVersion) (\(String(UpdateManager.currentBuild))). Watchtower restarts to install it.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    ForEach(release.notes.prefix(6), id: \.self) { n in
+                    ForEach(release.shownNotes, id: \.self) { n in
                         Text("• " + n).font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
+                    OpenChangesButton(url: release.pageURL).buttonStyle(.link).font(.caption).padding(.top, 2)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 6) {
@@ -113,6 +114,7 @@ struct ModuleUpdatesBanner: View {
                     if mods.contains(where: { $0 != .replay }) {
                         Text("Your Mac password is asked once.").font(.caption).foregroundStyle(.secondary)
                     }
+                    OpenChangesButton(url: app.updater.currentPageURL).buttonStyle(.link).font(.caption).padding(.top, 2)
                 }
                 Spacer(minLength: 8)
                 if mu.running {
