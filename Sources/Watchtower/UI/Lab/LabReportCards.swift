@@ -7,6 +7,7 @@ struct LabReportCards: View {
     var lab: InstallLabInfo
     @ViewState private var showAllHTTP = false
     @ViewState private var showAllLog = false
+    @ViewState private var showSystem = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -16,6 +17,37 @@ struct LabReportCards: View {
             if !lab.http.isEmpty { httpCard }
             if !lab.guestEvents.isEmpty { guestLogCard }
             if !lab.executed.isEmpty { executedCard }
+            if let sys = lab.systemItems, !sys.isEmpty { systemCard(sys) }
+        }
+    }
+
+    private func systemCard(_ items: [LabSystemItem]) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                CardHeader(title: String(localized: "macOS's own background work"), symbol: "apple.logo", tint: .secondary,
+                           subtitle: String(localized: "\(items.count) changes that look like macOS's own, kept apart")) {
+                    Button(showSystem ? "Hide" : "Show") { showSystem.toggle() }.buttonStyle(.borderless)
+                }
+                Text("Caches, preferences and databases named after Apple's own services (App Store, Family Sharing, Gatekeeper…). Launch items, apps and helpers are never put here, whatever their name.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if showSystem {
+                    ForEach(items) { it in
+                        HStack(spacing: 8) {
+                            Text(InstallPaths.display(it.path)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).help(it.path)
+                            Spacer()
+                            Text(Self.systemReason(it.reason)).font(.caption).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func systemReason(_ r: String) -> String {
+        switch r {
+        case "appleService": return String(localized: "named after an Apple service")
+        case "appleFolder": return String(localized: "inside Apple's folders")
+        default: return String(localized: "system database")
         }
     }
 

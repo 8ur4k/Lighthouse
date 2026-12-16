@@ -47,6 +47,12 @@ enum LabAI {
                 ["folder": .string(AIPrivacy.path($0.path)), "created": .num($0.created), "changed": .num($0.modified), "deleted": .num($0.deleted)]
             })
         }
+        if let sys = l.systemItems, !sys.isEmpty {
+            // Kept out of the items by name only (Apple service names, com.apple folders): the AI may still judge them.
+            o["kept_apart_as_macos_own_background_work_by_name"] = .array(sys.prefix(40).map {
+                ["path": .string(AIPrivacy.path($0.path)), "status": .string($0.status.rawValue), "why": .string($0.reason)]
+            })
+        }
         if !l.guestEvents.isEmpty {
             var kinds: [String: Int] = [:]
             for e in l.guestEvents { kinds[e.kind, default: 0] += 1 }

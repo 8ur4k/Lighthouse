@@ -122,6 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if args.contains("--lab-selftest") {
             exit(LabSelfTest.run() ? 0 : 1)
         }
+        if let i = args.firstIndex(of: "--lab-guestlog"), i + 2 < args.count {   // <mounted Data volume> <minutes back>: the guest log events
+            let root = URL(fileURLWithPath: args[i + 1]), minutes = Double(args[i + 2]) ?? 60
+            let events = LabGuestLog.events(root: root, from: Date().addingTimeInterval(-minutes * 60), to: Date())
+            for e in events.prefix(40) { print(e.kind, e.process, e.text.prefix(160)) }
+            print("events:", events.count)
+            exit(0)
+        }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
             MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
             return
