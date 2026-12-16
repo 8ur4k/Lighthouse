@@ -58,6 +58,12 @@ final class LabSession: NSObject, VZVirtualMachineDelegate, NSWindowDelegate {
         ])
         window.contentView = root
         window.title = title
+        if ProcessInfo.processInfo.environment["WT_LAB_DEV"] == "1" {
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.watchtower.lab.type"), object: nil, queue: .main) { [weak self] n in
+                guard let self, let text = n.object as? String else { return }
+                LabKeyboard.type(text, into: self.view, window: self.window)
+            }
+        }
         window.delegate = self
         window.contentAspectRatio = NSSize(width: 2560, height: 1664 + 52 * 2)
         window.setFrameAutosaveName("WatchtowerLabWindow")
@@ -138,4 +144,61 @@ final class ClosureButton: NSButton {
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc private func fire() { handler() }
+}
+
+/// Typing into the lab Mac with real key codes for its Turkish Q keyboard (development aid: `WT_LAB_DEV=1` makes the lab
+/// listen for the distributed notification `io.watchtower.lab.type`, whose object is the text; never on otherwise).
+enum LabKeyboard {
+    // (key code, shift, option) for the Turkish Q layout.
+    static let map: [Character: (UInt16, Bool, Bool)] = {
+        var m: [Character: (UInt16, Bool, Bool)] = [:]
+        let letters: [(Character, UInt16)] = [("a", 0), ("s", 1), ("d", 2), ("f", 3), ("h", 4), ("g", 5), ("z", 6), ("x", 7), ("c", 8), ("v", 9),
+            ("b", 11), ("q", 12), ("w", 13), ("e", 14), ("r", 15), ("y", 16), ("t", 17), ("o", 31), ("u", 32), ("ı", 34), ("p", 35),
+            ("l", 37), ("j", 38), ("i", 39), ("k", 40), ("ş", 41), ("n", 45), ("m", 46), ("ğ", 33), ("ü", 30), ("ö", 43), ("ç", 47)]
+        for (c, k) in letters {
+            m[c] = (k, false, false)
+            let up: Character = c == "i" ? "İ" : c == "ı" ? "I" : Character(String(c).uppercased(with: Locale(identifier: "tr_TR")))
+            m[up] = (k, true, false)
+        }
+        let digits: [(Character, UInt16)] = [("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("9", 25), ("7", 26), ("8", 28), ("0", 29)]
+        for (c, k) in digits { m[c] = (k, false, false) }
+        let shifted: [(Character, UInt16)] = [("!", 18), ("'", 19), ("+", 21), ("%", 23), ("&", 22), ("/", 26), ("(", 28), (")", 25), ("=", 29),
+                                              ("?", 27), ("_", 24), (";", 42), (":", 44)]
+        for (c, k) in shifted { m[c] = (k, true, false) }
+        m["*"] = (27, false, false); m["-"] = (24, false, false); m["."] = (44, false, false); m[","] = (42, false, false)
+        m[" "] = (49, false, false); m["\n"] = (36, false, false); m["\t"] = (48, false, false); m["\u{8}"] = (51, false, false)
+        m["@"] = (12, false, true); m["\""] = (50, false, false)
+        return m
+    }()
+
+    static func type(_ text: String, into view: NSView, window: NSWindow) {
+        var delay = 0.0
+        for ch in text {
+            guard let (code, shift, opt) = map[ch] else { continue }
+            // With the left-key device bits (NX_DEVICELSHIFTKEYMASK 0x2, NX_DEVICELALTKEYMASK 0x20): the lab Mac reads those.
+            var flags: NSEvent.ModifierFlags = []
+            if shift { flags.formUnion(NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.shift.rawValue | 0x2)) }
+            if opt { flags.formUnion(NSEvent.ModifierFlags(rawValue: NSEvent.ModifierFlags.option.rawValue | 0x20)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                func mod(_ on: Bool) {
+                    var f: NSEvent.ModifierFlags = []
+                    if on { f = flags }
+                    let code: UInt16 = shift ? 56 : 58
+                    if let e = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                                isARepeat: false, keyCode: code) { view.flagsChanged(with: e) }
+                }
+                if !flags.isEmpty { mod(true) }
+                defer { if !flags.isEmpty { mod(false) } }
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: String(ch),
+                                                charactersIgnoringModifiers: String(ch), isARepeat: false, keyCode: code) {
+                        if type == .keyDown { view.keyDown(with: e) } else { view.keyUp(with: e) }
+                    }
+                }
+            }
+            delay += 0.06
+        }
+    }
 }

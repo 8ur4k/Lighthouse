@@ -196,7 +196,8 @@ final class LabSetup {
 
     static func makePassword() -> String {
         let words = ["kartal", "deniz", "bulut", "nehir", "orman", "yildiz", "toprak", "ruzgar"]
-        return words.randomElement()!.capitalized + String(Int.random(in: 10...99)) + ["!", ".", "*"].randomElement()!
+        // Lower case and digits only: easy to type into the lab Mac whatever keyboard it is set to.
+        return words.randomElement()! + String(Int.random(in: 1000...9999))
     }
 
     private func finished(_ err: Error?) {
