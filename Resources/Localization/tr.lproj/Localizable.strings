@@ -3613,9 +3613,9 @@
 "Analysis Lab" = "Analiz Laboratuvarı";
 "Try a file in a throwaway virtual Mac before it touches yours." = "Bir dosyayı Mac'inize dokunmadan önce atılabilir bir sanal Mac'te deneyin.";
 "Set up the lab" = "Laboratuvarı kur";
-"Once: macOS is downloaded from Apple (about 17 GB) and installed in a virtual Mac." = "Bir kez: macOS Apple'dan indirilir (yaklaşık 17 GB) ve bir sanal Mac'e kurulur.";
+"Once: macOS is downloaded from Apple (about 26 GB, deleted after installing) and installed in a virtual Mac." = "Bir kez: macOS Apple'dan indirilir (yaklaşık 26 GB, kurulumdan sonra silinir) ve bir sanal Mac'e kurulur.";
 "Set Up the Lab" = "Laboratuvarı Kur";
-"Needs about 30 GB free while installing; afterwards about 20 GB." = "Kurulum sırasında yaklaşık 30 GB, sonrasında yaklaşık 20 GB boş alan gerekir.";
+"Needs about 60 GB free while installing; afterwards about 25 GB." = "Kurulum sırasında yaklaşık 60 GB, sonrasında yaklaşık 25 GB boş alan gerekir.";
 "Downloading macOS for the lab" = "Laboratuvar için macOS indiriliyor";
 "Installing macOS in the lab Mac" = "macOS laboratuvar Mac'ine kuruluyor";
 "One last step: the lab Mac's first start" = "Son adım: laboratuvar Mac'inin ilk açılışı";

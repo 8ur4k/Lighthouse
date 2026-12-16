@@ -46,7 +46,7 @@ private struct LabStateCard: View {
                 switch s.phase {
                 case .none, .failed:
                     CardHeader(title: String(localized: "Set up the lab"), symbol: "testtube.2", tint: .teal,
-                               subtitle: String(localized: "Once: macOS is downloaded from Apple (about 17 GB) and installed in a virtual Mac."))
+                               subtitle: String(localized: "Once: macOS is downloaded from Apple (about 26 GB, deleted after installing) and installed in a virtual Mac."))
                     explainer
                     if s.phase == .failed, !s.message.isEmpty {
                         Label(s.message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
@@ -54,7 +54,7 @@ private struct LabStateCard: View {
                     HStack {
                         Button { lab.install() } label: { Label(s.phase == .failed ? String(localized: "Try Again") : String(localized: "Set Up the Lab"), systemImage: "arrow.down.circle") }
                             .buttonStyle(.borderedProminent).tint(.teal).disabled(lab.labRunning || !lab.isAvailable)
-                        Text("Needs about 30 GB free while installing; afterwards about 20 GB.").font(.caption).foregroundStyle(.secondary)
+                        Text("Needs about 60 GB free while installing; afterwards about 25 GB.").font(.caption).foregroundStyle(.secondary)
                     }
                 case .downloading, .installing:
                     CardHeader(title: s.phase == .downloading ? String(localized: "Downloading macOS for the lab") : String(localized: "Installing macOS in the lab Mac"),
