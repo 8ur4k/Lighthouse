@@ -20,6 +20,14 @@ extension InstallDetective {
             "file_operations": .num(r.eventCount),
             "live_file_trace": .bool(!r.fileWatchMissing),
         ]
+        if r.trace == "endpointSecurity" {
+            o["process_tracing"] = .string("endpoint_security_exact" + ((r.traceLost ?? 0) + (r.traceCapped ?? 0) > 0 ? "_some_events_missed" : "_nothing_missed"))
+        }
+        if let u = r.unrelated, !u.isEmpty {
+            // Proven by the process tree to be other, already installed software: only how many and whose.
+            o["other_software_changes"] = ["items": .num(u.count),
+                                           "by": .array(Array(Set(u.map { $0.owner.display })).sorted().prefix(10).map { .string(AIPrivacy.text($0)) })]
+        }
         o["apps"] = .array(r.subjects.map { s in
             var a: [String: JSONValue] = ["name": .string(s.name), "path": .string(AIPrivacy.path(s.path)), "size": .string(Fmt.bytes(s.size))]
             if let b = s.bundleID { a["bundle_id"] = .string(b) }
@@ -38,6 +46,10 @@ extension InstallDetective {
             var a: [String: JSONValue] = ["id": .string(id), "path": .string(AIPrivacy.path(it.path)), "kind": .string(it.category.rawValue),
                                           "status": .string(it.replaced == true ? "replaced" : it.status.rawValue), "size": .string(Fmt.bytes(it.size))]
             if !it.processes.isEmpty { a["written_by"] = .array(it.processes.prefix(5).map { .string($0) }) }
+            if let w = it.writers, !w.isEmpty {
+                a["writer_signers"] = .array(Array(Set(w.map { $0.apple == true ? "Apple" : ($0.team ?? "unsigned or ad-hoc") })).sorted().map { .string($0) })
+            }
+            if let origin = it.origin { a["origin"] = .string(origin == .install ? "installation_process_tree" : "apple_tool_not_linked") }
             else if it.existedBefore && it.status != .deleted { a["writer_unknown"] = .bool(true) }
             if let d = it.detail { a["detail"] = .string(AIPrivacy.text(d)) }
             if it.later == true { a["appeared_after_install_days"] = .string(days(it.firstSeen)) }
@@ -91,7 +103,7 @@ extension AIService {
     static let installSystem = String(localized: """
     You are the security analyst of Watchtower, a macOS monitoring app. The user is not technical; write plain, short English.
     You get only metadata of what one installation did on a Mac, never file contents: the app (name, bundle id, version, code signature), every place it added, replaced, changed or deleted (path, kind, status, size, which processes wrote there, what a background item runs), background items it registered, Terminal start-up files it changed (line counts only), servers contacted, installer packages, and what it did in the days after the installation.
-    Judge whether this is normal for this kind of app, and point out anything suspicious, for example: starting at login or as a root service without a clear reason, privileged helpers, system extensions, Terminal start-up file changes, changes to system settings or to other apps' files, deleting things it did not create, a missing or ad-hoc signature, unexpected servers, new background items or changes long after the installation. Many of these are normal for some apps (an updater, a VPN, a driver): say so when it fits. An item marked writer_unknown changed while the recording ran, but no process of the installation was seen writing it: it may be unrelated (another app updating itself at the same time), so say that instead of blaming the installation. Never claim certainty; you never act yourself, you only advise.
+    Judge whether this is normal for this kind of app, and point out anything suspicious, for example: starting at login or as a root service without a clear reason, privileged helpers, system extensions, Terminal start-up file changes, changes to system settings or to other apps' files, deleting things it did not create, a missing or ad-hoc signature, unexpected servers, new background items or changes long after the installation. Many of these are normal for some apps (an updater, a VPN, a driver): say so when it fits. An item marked writer_unknown changed while the recording ran, but no process of the installation was seen writing it: it may be unrelated (another app updating itself at the same time), so say that instead of blaming the installation. origin installation_process_tree means the writer was proven to be the installer, the new app or a program they started; apple_tool_not_linked means only Apple's own tools (Finder, cp, cfprefsd) wrote it. other_software_changes were made by other, already installed apps at the same time and are not part of this installation: never count them against it. Never claim certainty; you never act yourself, you only advise.
     Return ONLY this JSON:
     {"title":"short title","summary":"2-4 sentences","risk":"low"|"medium"|"high","verdict":"one-sentence advice","points":["what looks normal or worth knowing", "..."],"suspicious":[{"id":"<item id from the data>","reason":"why, 1-2 short sentences","risk":"low"|"medium"|"high"}],"actions":["a concrete step the user can take", "..."]}
     "suspicious" lists only items given in the data, by their id; leave it empty when nothing is suspicious. If the user left a note, take it into account first.

@@ -12,6 +12,7 @@ final class HelperServer: @unchecked Sendable {
     let enforcer = Enforcer()
     let capture = CaptureEngine()
     let fs = FSWatcher()
+    let es = ESWatcher()
 
     private var server: UnixSocketServer?
     private let lock = NSLock()
@@ -57,6 +58,7 @@ final class HelperServer: @unchecked Sendable {
         capture.onEvent = { [weak self] topic, data in self?.broadcast(topic, data) }
         capture.onQueryName = { [weak self] name in self?.enforcer.noteQueried(name) }
         fs.onEvents = { [weak self] events in self?.broadcast(HelperEvent.fs, ["e": .array(events)]) }
+        es.onEvents = { [weak self] data in self?.broadcast(HelperEvent.es, data) }
         if privileged {
             enforcer.start()
             capture.start()
@@ -81,6 +83,7 @@ final class HelperServer: @unchecked Sendable {
         statusTimer?.cancel()
         capture.stop()
         fs.stop()
+        es.stop()
         if privileged { enforcer.shutdown() }
         server?.stop()
         Log.write("helper stopped")
@@ -134,6 +137,7 @@ final class HelperServer: @unchecked Sendable {
         if empty {
             capture.setWatch([])
             fs.stop()
+            es.stop()
         }
     }
 
@@ -278,6 +282,30 @@ final class HelperServer: @unchecked Sendable {
                 }
                 return ["enabled": .bool(args["enabled"]?.boolValue == true)]
             }
+        case HelperCmd.esWatch:
+            respond(c, id) {
+                try self.requireRoot()
+                if args["enabled"]?.boolValue == true {
+                    func list(_ k: String, _ maxCount: Int) -> [String] {
+                        (args[k]?.arrayValue ?? []).prefix(maxCount).compactMap(\.stringValue).filter { $0.hasPrefix("/") && $0.count < 512 }
+                    }
+                    var cfg = ESWatcher.Config()
+                    let events = (args["events"]?.arrayValue ?? []).compactMap(\.stringValue).filter { ESWatcher.allowedEvents.contains($0) }
+                    if !events.isEmpty { cfg.events = Array(Set(events)).sorted() }
+                    cfg.drop = list("drop", 300)
+                    cfg.focus = list("prefixes", 300)
+                    cfg.cap = args["cap"]?.intValue ?? 4000
+                    self.es.configure(cfg)
+                    self.es.start()
+                    // eslogger refuses at once without the Endpoint Security permission (Full Disk Access).
+                    Thread.sleep(forTimeInterval: 0.4)
+                    return ["enabled": .bool(self.es.isRunning), "error": self.es.lastError.map { .string($0) } ?? .null]
+                }
+                self.es.stop()
+                return ["enabled": false]
+            }
+        case HelperCmd.esSample:
+            respond(c, id) { self.es.sample() }
         case HelperCmd.disableLaunchItem:
             respond(c, id, background: true) { try self.launchItem(args) }
         case HelperCmd.uninstall:
@@ -471,6 +499,7 @@ final class HelperServer: @unchecked Sendable {
         enforcer.clearAll()
         capture.stop()
         fs.stop()
+        es.stop()
         let fm = FileManager.default
         try? fm.removeItem(atPath: WT.helperPlistPath)
         try? fm.removeItem(atPath: WT.helperInstallPath)

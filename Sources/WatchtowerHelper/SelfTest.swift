@@ -194,6 +194,91 @@ enum SelfTest {
             try? FileManager.default.removeItem(at: sample)
         }
 
+        // Endpoint Security (eslogger) lines: the exact process and the right path for every event kind.
+        do {
+            func proc(_ pid: Int, _ exe: String, ppid: Int = 1, platform: Bool = true, team: Any = NSNull(), sid: String = "x") -> [String: Any] {
+                ["audit_token": ["pid": pid, "euid": 501], "ppid": ppid, "original_ppid": ppid, "executable": ["path": exe, "path_truncated": false],
+                 "signing_id": sid, "team_id": team, "is_platform_binary": platform, "responsible_audit_token": ["pid": 900]]
+            }
+            var seq = 100
+            func line(_ type: String, _ event: [String: Any], _ p: [String: Any]) -> String {
+                seq += 1
+                let o: [String: Any] = ["schema_version": 1, "event_type": 1, "global_seq_num": seq, "seq_num": seq, "time": "2026-12-16T03:00:00.000000000Z",
+                                        "event": [type: event], "process": p]
+                let d = try! JSONSerialization.data(withJSONObject: o, options: [.withoutEscapingSlashes])
+                return String(decoding: d, as: UTF8.self)
+            }
+            let bash = proc(4321, "/bin/bash", ppid: 4300)
+            let dir = ["path": "/Users/u/Library/LaunchAgents"]
+            let create = ESWatcher.compact(line: line("create", ["destination_type": 1, "destination": ["new_path": ["dir": dir, "filename": "a.plist", "mode": 420]]], bash))
+            check("es: create (new path)", create?.path == "/Users/u/Library/LaunchAgents/a.plist" && create?.pid == 4321 && create?.ppid == 4300
+                  && create?.exe == "/bin/bash" && create?.platform == true && create?.responsiblePid == 900, "\(String(describing: create))")
+            let created2 = ESWatcher.compact(line: line("create", ["destination_type": 0, "destination": ["existing_file": ["path": "/tmp/x"]]], bash))
+            check("es: create (existing file)", created2?.path == "/tmp/x")
+            let ren = ESWatcher.compact(line: line("rename", ["source": ["path": "/a/old"], "destination_type": 1,
+                                                              "destination": ["new_path": ["dir": ["path": "/a"], "filename": "new"]]], bash))
+            check("es: rename", ren?.op == "rename" && ren?.path == "/a/new" && ren?.path2 == "/a/old")
+            let chrome = proc(777, "/Applications/Google Chrome.app/Contents/Frameworks/x/GoogleUpdater", platform: false, team: "EQHXZ8M8AV", sid: "com.google.GoogleUpdater")
+            let close = ESWatcher.compact(line: line("close", ["modified": true, "target": ["path": "/Applications/Google Chrome.app/Contents/Info.plist"]], chrome))
+            check("es: close of a written file → write with signer", close?.op == "write" && close?.teamID == "EQHXZ8M8AV" && close?.platform == false)
+            let fork = ESWatcher.compact(line: line("fork", ["child": proc(5000, "/bin/bash", ppid: 4321)], bash))
+            check("es: fork names the child", fork?.op == "fork" && fork?.pid == 5000 && fork?.ppid == 4321)
+            let exec = ESWatcher.compact(line: line("exec", ["target": proc(5000, "/bin/sh", ppid: 4321), "script": ["path": "/Volumes/X/install.sh"], "args": ["sh", "install.sh"]], bash))
+            check("es: exec names the new program and script", exec?.op == "exec" && exec?.exe == "/bin/sh" && exec?.path2 == "/Volumes/X/install.sh")
+            let btm = ESWatcher.compact(line: line("btm_launch_item_add", ["instigator": bash, "item": ["item_url": "file:///Users/u/Library/LaunchAgents/a.plist", "item_type": 2],
+                                                                           "executable_path": "/Users/u/.hidden/run"], proc(300, "/usr/libexec/backgroundtaskmanagementd")))
+            check("es: login item names who asked for it", btm?.op == "btm_add" && btm?.pid == 4321 && btm?.path == "/Users/u/Library/LaunchAgents/a.plist"
+                  && btm?.path2 == "/Users/u/.hidden/run")
+            check("es: event type from bytes", ESWatcher.eventType(line("unlink", ["target": ["path": "/x"]], bash)) == "unlink")
+
+            // A stream: unwritten closes are dropped before parsing, focused paths pass, kernel drops are counted.
+            let sample = FileManager.default.temporaryDirectory.appendingPathComponent("wt-es-flood.txt")
+            var text = ""
+            for i in 0..<3000 { text += line("close", ["modified": false, "target": ["path": "/Users/u/Library/Caches/\(i)"]], bash) + "\n" }
+            text += line("create", ["destination_type": 1, "destination": ["new_path": ["dir": ["path": "/Users/u/Library/Application Support"], "filename": "NewApp"]]], bash) + "\n"
+            seq += 5   // 5 events the kernel dropped
+            text += line("unlink", ["target": ["path": "/Users/u/Library/Application Support/Other"]], bash) + "\n"
+            try? text.write(to: sample, atomically: true, encoding: .utf8)
+            let w = ESWatcher()
+            let got = ESCounter()
+            w.onEvents = { data in got.add(data) }
+            w.configure(ESWatcher.Config(events: ["create"], drop: [], focus: ["/Users/u/Library/Application Support/"], cap: 4000))
+            w.testCommand = ("/bin/sh", ["-c", "cat '\(sample.path)'; sleep 30"])
+            w.start()
+            Thread.sleep(forTimeInterval: 1.5)
+            let t0 = Date()
+            w.stop()
+            let stopTime = Date().timeIntervalSince(t0)
+            Thread.sleep(forTimeInterval: 0.3)
+            check("es stream: only written files and changes passed on", got.paths.contains("/Users/u/Library/Application Support/NewApp")
+                  && got.paths.contains("/Users/u/Library/Application Support/Other") && got.paths.count == 2, "\(got.paths.count) paths")
+            check("es stream: events lost by the kernel are counted", got.lost == 5, "lost \(got.lost)")
+            check("es stream: stop doesn't wait", stopTime < 0.5 && !w.isRunning, String(format: "%.3f s", stopTime))
+
+            // Throughput of the byte filter + parse (eslogger can print tens of MB/s while an install runs).
+            var big = Data()
+            for _ in 0..<20 { big.append(Data(text.utf8)) }
+            let w2 = ESWatcher()
+            let got2 = ESCounter()
+            w2.onEvents = { data in got2.add(data) }
+            w2.configure(ESWatcher.Config(events: ["create"], drop: [], focus: ["/Users/u/"], cap: 20_000))
+            let bigFile = FileManager.default.temporaryDirectory.appendingPathComponent("wt-es-big.txt")
+            try? big.write(to: bigFile)
+            w2.testCommand = ("/bin/cat", [bigFile.path])
+            let t1 = Date()
+            w2.start()
+            while got2.paths.count < 2 && Date().timeIntervalSince(t1) < 20 { Thread.sleep(forTimeInterval: 0.05) }
+            let mbps = Double(big.count) / 1_000_000 / max(0.001, Date().timeIntervalSince(t1))
+            w2.stop()
+            #if DEBUG
+            print("INFO  es stream: \(Int(mbps)) MB/s in a debug build (measure with the release build: ~500 MB/s)")
+            #else
+            check("es stream: keeps up (\(Int(mbps)) MB/s)", mbps > 40, "\(Int(mbps)) MB/s")
+            #endif
+            try? FileManager.default.removeItem(at: sample)
+            try? FileManager.default.removeItem(at: bigFile)
+        }
+
         check("domain validation", validHostname("cdn.discordapp.com") && !validHostname("1.2.3.4") && !validHostname("bad host.com"))
 
         // Root deletion rules (checked without deleting anything)
@@ -332,4 +417,16 @@ private final class Counter: @unchecked Sendable {
     private(set) var total = 0
     private(set) var focused = false
     func add(_ n: Int, focused f: Bool) { lock.lock(); total += n; if f { focused = true }; lock.unlock() }
+}
+
+private final class ESCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var paths: Set<String> = []
+    private(set) var lost = 0
+    func add(_ data: JSONValue) {
+        lock.lock()
+        for e in data["e"]?.arrayValue ?? [] { if let p = e[10]?.stringValue, !p.isEmpty { paths.insert(p) } }
+        lost = max(lost, data["lost"]?.intValue ?? 0)
+        lock.unlock()
+    }
 }

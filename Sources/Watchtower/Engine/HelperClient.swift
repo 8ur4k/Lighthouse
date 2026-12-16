@@ -58,6 +58,10 @@ struct FSActivityEvent: Identifiable, Sendable {
     var op: String
     var path: String
     var bytes: Int64
+    /// Endpoint Security only: the exact writer, where it came from and the installed program it belongs to.
+    var writer: InstallWriter? = nil
+    var origin: InstallOrigin? = nil
+    var owner: InstallWriter? = nil
 }
 
 /// Connection to the privileged helper daemon (root): firewall, packet attribution, privileged actions.
@@ -109,6 +113,14 @@ final class HelperClient {
     @ObservationIgnored private var fsDetective = false
     /// Every fs batch also goes here (install detective).
     @ObservationIgnored var fsSink: (([FSActivityEvent]) -> Void)?
+    /// Endpoint Security (helper build 5): the install detective's stream when it works, fs_usage otherwise.
+    @ObservationIgnored var esSink: (([ESEvent]) -> Void)?
+    var esActive = false
+    /// Why eslogger could not run (no Full Disk Access for the helper…); fs_usage is used instead.
+    var esError: String?
+    @ObservationIgnored var esLost = 0
+    @ObservationIgnored var esCapped = 0
+    var supportsES: Bool { isConnected && (helperBuild ?? 1) >= 5 }
 
     var isConnected: Bool { status == .connected }
     var isInstalled: Bool { FileManager.default.fileExists(atPath: WT.helperInstallPath) }
@@ -172,7 +184,9 @@ final class HelperClient {
                 }
                 captureActive = hello["capture"]?["running"]?.boolValue ?? false
                 captureError = hello["capture"]?["error"]?.stringValue
-                _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "packets", "fs"]])
+                esActive = false
+                esError = nil
+                _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "packets", "fs", "es"]])
                 onConnected?()
             } catch {
                 status = .failed(error.localizedDescription)
@@ -231,6 +245,16 @@ final class HelperClient {
                 if fsEvents.count > 4000 { fsEvents.removeFirst(fsEvents.count - 4000) }
             }
             if !batch.isEmpty { fsSink?(batch) }
+        case HelperEvent.es:
+            esLost = data["lost"]?.intValue ?? esLost
+            esCapped = data["capped"]?.intValue ?? esCapped
+            let batch = (data["e"]?.arrayValue ?? []).compactMap { $0.arrayValue.flatMap(ESEvent.init) }
+            if !batch.isEmpty { esSink?(batch) }
+            if data["stopped"]?.boolValue == true, esActive {
+                esActive = false
+                esError = data["error"]?.stringValue ?? String(localized: "Endpoint Security stopped")
+                Task { await self.syncFS() }   // carry on with fs_usage
+            }
         case HelperEvent.enforcement:
             blockedFlows = data["blocked"]?.intValue ?? 0
             limitedFlows = data["limited"]?.intValue ?? 0
@@ -439,15 +463,34 @@ final class HelperClient {
 
     /// The install detective's own switch for the same stream (either user keeps it running).
     func setDetectiveFS(_ on: Bool) async {
+        if on && !fsDetective { esError = nil }   // try Endpoint Security again (Full Disk Access may have been granted since)
         fsDetective = on
         await syncFS()
     }
 
-    /// Sends the current fs_usage state again (after the helper restarted, it is off).
+    /// Sends the current fs_usage / Endpoint Security state again (after the helper restarted, both are off).
     func syncFS() async {
-        let on = fsWatching || fsDetective
+        if fsDetective && supportsES && esError == nil {
+            if !esActive {
+                esLost = 0
+                esCapped = 0
+                let res = try? await request(HelperCmd.esWatch, [
+                    "enabled": true,
+                    "drop": .array(InstallPaths.noisePrefixes.filter { !$0.hasPrefix("/Volumes/") }.map { .string($0) }),
+                    "prefixes": .array((InstallPaths.focusPrefixes + ["/Volumes/"]).map { .string($0) }),
+                    "cap": .num(8000),
+                ], timeout: 10)
+                esActive = res?["enabled"]?.boolValue == true
+                if !esActive { esError = res?["error"]?.stringValue ?? String(localized: "Endpoint Security could not start") }
+                if esActive { _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "fs", "packets", "es"]]) }
+            }
+        } else if esActive {
+            esActive = false
+            _ = try? await request(HelperCmd.esWatch, ["enabled": false])
+        }
+        let on = fsWatching || (fsDetective && !esActive)
         var args: JSONValue = ["enabled": .bool(on)]
-        if on && fsDetective, case .object(var o) = args {
+        if on && fsDetective && !esActive, case .object(var o) = args {
             // Helper 7: trace without the noisy system processes, drop noise paths, send install places first.
             o["focus"] = [
                 "exclude": .array(InstallPaths.excludedProcesses.map { .string($0) }),
@@ -458,6 +501,6 @@ final class HelperClient {
             args = .object(o)
         }
         _ = try? await request(HelperCmd.fsUsage, args)
-        if on { _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "fs", "packets"]]) }
+        if on { _ = try? await request(HelperCmd.subscribe, ["topics": ["hosts", "dns", "enforcement", "fs", "packets", "es"]]) }
     }
 }

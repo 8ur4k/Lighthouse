@@ -25,6 +25,7 @@ struct InstallReportView: View {
                 if !r.backedUpItems.isEmpty || r.backupNote != nil || app.installs.backingUp.contains(r.id)
                     || r.items.contains(where: { $0.backupNote != nil }) { InstallBackupCard(report: r) }
                 itemsCard
+                if let u = r.unrelated, !u.isEmpty { InstallUnrelatedCard(items: u) }
                 HStack(alignment: .top, spacing: 16) {
                     InstallCategoryBreakdown(report: r)
                     InstallProcessBreakdown(report: r)
@@ -117,7 +118,26 @@ struct InstallReportView: View {
                     Label("The helper service was not connected during this recording: the report was made from a before/after comparison of important locations.",
                           systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                 }
+                traceLine
             }
+        }
+    }
+
+    @ViewBuilder private var traceLine: some View {
+        let r = report
+        if r.trace == "endpointSecurity" {
+            let missed = (r.traceLost ?? 0) + (r.traceCapped ?? 0)
+            if missed == 0 {
+                Label("Recorded with Endpoint Security: every write names its exact program and who signed it, and no event was missed.",
+                      systemImage: "checkmark.shield.fill").font(.caption).foregroundStyle(.green)
+            } else {
+                Label("Recorded with Endpoint Security, but \(String(missed)) events were missed while the Mac was very busy; the before/after comparison covers what they changed.",
+                      systemImage: "exclamationmark.shield.fill").font(.caption).foregroundStyle(.orange)
+            }
+        } else if r.trace == "fsUsage" {
+            Label(r.traceNote.map { String(localized: "Recorded with fs_usage (program names only). Endpoint Security was not available: \($0)") }
+                  ?? String(localized: "Recorded with fs_usage (program names only)."),
+                  systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
     }
 
@@ -300,6 +320,11 @@ private struct TimelineRow: View {
 }
 
 private struct ItemRow: View {
+    static func writerText(_ w: InstallWriter) -> String {
+        if w.apple == true { return w.display + " (Apple)" }
+        if let t = w.team { return w.display + " (\(t))" }
+        return w.display + " " + String(localized: "(unsigned)")
+    }
     var item: InstallItem
     var emphasized = false
     var flag: InstallAIFlag? = nil
@@ -317,11 +342,22 @@ private struct ItemRow: View {
                     if it.later == true { Pill(text: String(localized: "After install"), color: .blue, symbol: "eye.fill").help("Appeared after the report was finished") }
                     if it.backup != nil { Pill(text: String(localized: "Copy kept"), color: .indigo, symbol: "clock.arrow.circlepath").help("Its earlier state is kept with the report and can be put back") }
                     if it.removedAt != nil { Pill(text: String(localized: "Removed"), color: .secondary) }
+                    if it.origin == .install {
+                        Pill(text: String(localized: "Proven"), color: .green, symbol: "checkmark.seal.fill")
+                            .help("Endpoint Security showed that the installer, the new app or a program they started did this.")
+                    } else if it.origin == .system {
+                        Pill(text: String(localized: "Apple tool"), color: .secondary, symbol: "applelogo")
+                            .help("Only Apple's own programs (Finder, cp, a shell…) wrote this, and none of them could be linked to the installation. It is listed because it appeared in a place installs use.")
+                    }
                     if let f = flag { Pill(text: String(localized: "AI: suspicious"), color: InstallAIRisk.color(f.risk), symbol: "sparkles").help(f.reason) }
                 }
                 if emphasized { Text(it.category.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if let d = it.detail { Text(d).font(.caption).foregroundStyle(emphasized ? .orange : .secondary).lineLimit(2) }
-                if !it.processes.isEmpty || it.touches > 0 {
+                if let w = it.writers, !w.isEmpty {
+                    Text(([String(localized: "By: ") + w.prefix(4).map(Self.writerText).joined(separator: ", "),
+                           it.touches > 1 ? String(localized: "\(it.touches) file operations") : nil] as [String?]).compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).help(w.map(\.path).joined(separator: "\n"))
+                } else if !it.processes.isEmpty || it.touches > 0 {
                     Text(([it.processes.isEmpty ? nil : String(localized: "By: ") + it.processes.prefix(4).joined(separator: ", "),
                            it.touches > 1 ? String(localized: "\(it.touches) file operations") : nil] as [String?]).compactMap { $0 }.joined(separator: " · "))
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)

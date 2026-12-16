@@ -181,7 +181,62 @@ enum FeatureSelfTests {
         let enc = (try? JSONEncoder().encode(done)).flatMap { try? JSONDecoder().decode(InstallReport.self, from: $0) }
         check(String(localized: "report can be saved and read"), enc?.items.count == done.items.count)
         undoAndFollowChecks(tag: tag)
+        lineageChecks(tag: tag)
         return finish(reportPath)
+    }
+
+    /// Endpoint Security: who did a write, decided from the process tree (made-up pids above the system's range).
+    private static func lineageChecks(tag: String) {
+        let h = InstallPaths.home
+        let L = ProcessLineage()
+        let t = Date()
+        func ev(_ pid: Int32, _ exe: String, ppid: Int32 = 1, orig: Int32 = 0, resp: Int32 = 0, platform: Bool, op: String = "write", path: String = "/x", path2: String = "") {
+            L.note(ESEvent(time: t, pid: pid, ppid: ppid, originalPpid: orig, responsiblePid: resp, exe: exe, platform: platform, op: op, path: path, path2: path2))
+        }
+        let seeds = ["/Volumes/Foo", h + "/Applications/Foo.app"]
+        func origin(_ pid: Int32, before: Bool = true) -> InstallOrigin {
+            ProcessLineage.origin(L.chain(pid), home: h, isSeed: { p in seeds.contains { p == $0 || p.hasPrefix($0 + "/") } }, existedBefore: { _ in before }).0
+        }
+        // The disk image's app is a script (/bin/bash runs it); it starts cp.
+        ev(900_100, "/bin/bash", platform: true, op: "exec", path: "/bin/bash", path2: "/Volumes/Foo/Foo.app/Contents/MacOS/run")
+        ev(900_101, "/bin/bash", ppid: 900_100, platform: true, op: "fork")
+        ev(900_101, "/bin/cp", ppid: 900_100, platform: true, op: "exec", path: "/bin/cp")
+        check(String(localized: "a program started by the installer is the install"), origin(900_101) == .install)
+        // Its child outlives it (re-parented to launchd): the original parent still links it.
+        ev(900_102, "/bin/sh", ppid: 1, orig: 900_100, platform: true)
+        check(String(localized: "a child that outlived the installer is still the install"), origin(900_102) == .install)
+        // An XPC service working for the new app.
+        ev(900_103, "/System/Library/Frameworks/X.framework/XPCServices/S.xpc/Contents/MacOS/S", resp: 900_104, platform: true)
+        ev(900_104, h + "/Applications/Foo.app/Contents/MacOS/Foo", platform: false)
+        check(String(localized: "a service working for the new app is the install"), origin(900_103) == .install)
+        // Another app updating itself at the same time (its updater starts ditto).
+        ev(900_200, "/Applications/Google Chrome.app/Contents/Frameworks/U.framework/Helpers/GoogleUpdater", platform: false)
+        ev(900_201, "/usr/bin/ditto", ppid: 900_200, platform: true)
+        check(String(localized: "another app updating itself is not the install"), origin(900_201) == .other)
+        check(String(localized: "a program that arrived during the recording is not called old software"), origin(900_201, before: false) == .system)
+        // What the user runs in Terminal (Homebrew's own ruby is not Apple's) decides by the usual rules.
+        ev(900_300, "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", platform: true)
+        ev(900_301, "/bin/zsh", ppid: 900_300, platform: true)
+        ev(900_302, "/opt/homebrew/Library/Homebrew/vendor/portable-ruby/current/bin/ruby", ppid: 900_301, platform: false)
+        check(String(localized: "a command run in Terminal is the user's"), origin(900_302) == .system)
+        ev(900_400, "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder", platform: true)
+        check(String(localized: "Finder copying is judged by the place"), origin(900_400) == .system)
+        let w = InstallWriter(L.chain(900_101).first!)
+        check(String(localized: "the writer of a script app is named after its script"), InstallWriter(L.chain(900_100).first!).name == "run" && w.name == "cp")
+
+        // An item only another app touched is left out even when the before/after listing finds it new.
+        let foreign = h + "/Library/Application Support/io.watchtower.\(tag).other"
+        let before = InstallPaths.snapshot()
+        var r = InstallReport(title: "Test", trigger: .manual, started: Date())
+        try? FileManager.default.createDirectory(atPath: foreign, withIntermediateDirectories: true)
+        let updater = InstallWriter(name: "GoogleUpdater", path: "/Applications/Google Chrome.app/x/GoogleUpdater", team: "EQHXZ8M8AV")
+        r.unrelated = [InstallUnrelated(path: foreign, writer: updater, owner: updater, count: 3, first: Date())]
+        r.ended = Date()
+        let done = InstallDetective.finalize(r, before: before, shellBefore: [:])
+        check(String(localized: "another app's new folder stays out of the report"), !done.items.contains { $0.path == foreign } && done.unrelated?.count == 1)
+        try? FileManager.default.removeItem(atPath: foreign)
+        let (payload, _) = InstallDetective.aiPayload(done, note: nil)
+        check(String(localized: "AI data: other apps' changes only as a count"), payload.compactString().contains("other_software_changes") && !payload.compactString().contains(h + "/"))
     }
 
     /// Replaced / changed / deleted items, their copies, following the app after the report, the AI payload.

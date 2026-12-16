@@ -88,6 +88,9 @@ public enum HelperCmd {
     public static let installBackupDelete = "installBackupDelete"
     /// Helper build 4: whether the helper has Full Disk Access (mounting a snapshot needs it, even as root).
     public static let fullDiskAccess = "fullDiskAccess"
+    /// Helper build 5: Endpoint Security events through eslogger (see the helper's `ESWatcher`).
+    public static let esWatch = "esWatch"
+    public static let esSample = "esSample"
     public static let runDiagnostics = "diagnostics"
 }
 
@@ -100,6 +103,9 @@ public enum HelperEvent {
     public static let packets = "packets"
     /// {"e":[[epoch,pid,"proc","op","path",bytes],...]}
     public static let fs = "fs"
+    /// {"e":[[epoch,pid,ppid,origPpid,respPid,"exe","signingID","teamID",platform,"op","path","path2",euid],...],"lost":N,"capped":N,
+    /// "stopped":bool?,"error":"…"?} (helper build 5)
+    public static let es = "es"
     /// {"blocked":N,"limited":N,"rules":N,"lastError":"..."}
     public static let enforcement = "enforcement"
     public static let log = "log"

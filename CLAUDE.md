@@ -341,6 +341,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (bundle id / name ≥ 4 letters) or a launch plist running its files, Terminal lines naming it (60 s poll). Those become
   `later` changes / `later` items (removable). Anything else needs a recording: "Record While It Runs" resumes the report with
   fs_usage while the app runs (now, or armed for its next launch).
+- Endpoint Security (helper build 5, `ESWatcher` + app `Installs/InstallLineage`): during a recording the helper runs Apple's
+  `/usr/bin/eslogger` (it holds the ES entitlement; needs the helper's Full Disk Access) instead of fs_usage, byte-filters it
+  (unwritten `close`s dropped before parsing, ~500 MB/s release) and sends compact events with pid/ppid/original ppid/
+  responsible pid, executable, signing id, team id, platform flag; `global_seq_num` gaps are counted (`traceLost`), nothing
+  is dropped silently. Event names, focus/drop paths and the cap come from the app (helper only checks them), so tuning needs
+  no new helper. The app keeps the process tree (`ProcessLineage`; exec keeps the script path: a script app runs as
+  /bin/bash) and decides each write's origin: `install` (chain holds a seed — subject apps, the disk image, the opened file,
+  items the recording added — or Apple's installer), `other` (a non-Apple program installed before the recording, outside a
+  terminal's chain: another app updating itself) or `system` (only Apple tools: the old place rules decide). `other` writes go
+  to `unrelated` (shown apart, never removed/copied; FSEvents for those keys are dropped too); installed software writing into
+  a seed becomes a seed (app managers) and its earlier writes come back at finish. eslogger failing → fs_usage as before.
 - AI review (`Installs/InstallAI`): the whole report as metadata (paths with ~, kinds, status, sizes, writers, launch
   programs, signer, servers, later changes; Terminal lines only as counts) → `aiReview` with flagged items by id.
 
