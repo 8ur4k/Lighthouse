@@ -1,17 +1,16 @@
 import Foundation
-import WatchtowerKit
 
 /// Reads a lab Mac's disk from the outside, after it has shut down: the raw disk image is attached (read only, not
 /// shown in Finder) and its Data volume mounted in the lab folder. Nothing runs inside the lab Mac for this.
-enum LabDisk {
-    struct Mounted {
-        let wholeDisk: String
-        let root: URL
+public enum LabDisk {
+    public struct Mounted {
+        public let wholeDisk: String
+        public let root: URL
     }
 
-    enum Failure: LocalizedError {
+    public enum Failure: LocalizedError {
         case attach(String), noData, mount(String)
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case .attach(let s): return String(localized: "The lab Mac's disk could not be opened: \(s)")
             case .noData: return String(localized: "The lab Mac's disk has no readable data volume.")
@@ -21,7 +20,7 @@ enum LabDisk {
     }
 
     @discardableResult
-    static func run(_ tool: String, _ args: [String]) -> (Int32, Data, String) {
+    public static func run(_ tool: String, _ args: [String]) -> (Int32, Data, String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = args
@@ -34,9 +33,11 @@ enum LabDisk {
         return (p.terminationStatus, d, String(decoding: e, as: UTF8.self))
     }
 
-    static func mount(_ image: URL, at mountPoint: URL) throws -> Mounted {
-        let (st, out, err) = run("/usr/bin/hdiutil", ["attach", "-imagekey", "diskimage-class=CRawDiskImage", "-nomount", "-readonly",
-                                                     "-noverify", "-noautofsck", "-plist", image.path])
+    /// `writable`: for putting a file in before the lab Mac starts (never while it runs).
+    public static func mount(_ image: URL, at mountPoint: URL, writable: Bool = false) throws -> Mounted {
+        var args = ["attach", "-imagekey", "diskimage-class=CRawDiskImage", "-nomount", "-noverify", "-noautofsck", "-plist"]
+        if !writable { args.append("-readonly") }
+        let (st, out, err) = run("/usr/bin/hdiutil", args + [image.path])
         guard st == 0, let plist = try? PropertyListSerialization.propertyList(from: out, format: nil) as? [String: Any],
               let ents = plist["system-entities"] as? [[String: Any]] else { throw Failure.attach(err.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let devs = ents.compactMap { $0["dev-entry"] as? String }
@@ -62,33 +63,33 @@ enum LabDisk {
         }
         guard let dataDev else { detach(whole); throw Failure.noData }
         try? FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
-        let (ms, _, merr) = run("/usr/sbin/diskutil", ["mount", "readOnly", "-mountPoint", mountPoint.path, dataDev])
+        let (ms, _, merr) = run("/usr/sbin/diskutil", ["mount"] + (writable ? [] : ["readOnly"]) + ["-mountPoint", mountPoint.path, dataDev])
         guard ms == 0 else { detach(whole); throw Failure.mount(merr.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return Mounted(wholeDisk: whole, root: mountPoint)
     }
 
-    static func detach(_ whole: String) {
+    public static func detach(_ whole: String) {
         if run("/usr/bin/hdiutil", ["detach", whole]).0 != 0 { run("/usr/bin/hdiutil", ["detach", "-force", whole]) }
     }
 
-    static func unmount(_ m: Mounted) { detach(m.wholeDisk) }
+    public static func unmount(_ m: Mounted) { detach(m.wholeDisk) }
 
     // MARK: listing
 
-    struct Entry {
-        var size: Int64
-        var modified: Double
-        var born: Double
-        var dir: Bool
+    public struct Entry: Sendable {
+        public var size: Int64
+        public var modified: Double
+        public var born: Double
+        public var dir: Bool
     }
 
     /// Places on the lab Mac's Data volume that say nothing about what a program did (its own indexes and logs).
-    static let skipped: [String] = ["/.Spotlight-V100", "/.fseventsd", "/.DocumentRevisions-V100", "/.TemporaryItems", "/private/var/db/diagnostics",
+    public static let skipped: [String] = ["/.Spotlight-V100", "/.fseventsd", "/.DocumentRevisions-V100", "/.TemporaryItems", "/private/var/db/diagnostics",
                                     "/private/var/db/uuidtext", "/private/var/vm", "/private/var/db/Spotlight", "/System/Library/Caches",
                                     "/private/var/db/dyld", "/Library/Caches/com.apple.amsengagementd.classicdatavault"]
 
     /// Every file and folder of the mounted volume (paths from the volume root, e.g. "/Users/emre/Desktop").
-    static func list(_ root: URL) -> [String: Entry] {
+    public static func list(_ root: URL) -> [String: Entry] {
         var out: [String: Entry] = [:]
         out.reserveCapacity(400_000)
         let base = root.path
@@ -106,14 +107,14 @@ enum LabDisk {
         return out
     }
 
-    static func save(_ list: [String: Entry], to url: URL) throws {
+    public static func save(_ list: [String: Entry], to url: URL) throws {
         var s = ""
         s.reserveCapacity(list.count * 90)
         for (p, e) in list { s += "\(p)\t\(e.size)\t\(e.modified)\t\(e.born)\t\(e.dir ? 1 : 0)\n" }
         try s.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    static func load(_ url: URL) -> [String: Entry]? {
+    public static func load(_ url: URL) -> [String: Entry]? {
         guard let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var out: [String: Entry] = [:]
         out.reserveCapacity(400_000)
