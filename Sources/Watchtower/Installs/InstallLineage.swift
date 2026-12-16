@@ -160,9 +160,9 @@ final class ProcessLineage {
     }
 
     /// Apple's installer processes: what they write is part of an install.
-    static let installerExecutables: Set<String> = ["installer", "Installer", "installd", "system_installd", "package_script_service",
-                                                    "shove", "Installer Progress", "PackageKit", "DiskImageMounter", "storedownloadd",
-                                                    "appstoreagent", "App Store"]
+    /// (Not installd / appstoreagent: they also update other apps in the background on their own.)
+    static let installerExecutables: Set<String> = ["installer", "Installer", "system_installd", "package_script_service",
+                                                    "shove", "Installer Progress", "PackageKit"]
 
     /// Places where installed software lives: a program there that was installed before the recording is not the install.
     static func isInstalledSoftwarePlace(_ path: String, home: String) -> Bool {

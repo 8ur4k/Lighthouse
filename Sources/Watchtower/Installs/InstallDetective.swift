@@ -76,6 +76,7 @@ final class InstallDetective {
     @ObservationIgnored private var programBefore: [String: Bool] = [:]
     @ObservationIgnored private var otherKeys: [String: Date] = [:]
     @ObservationIgnored private var esUsed = false
+    @ObservationIgnored private var closing = false
 
     // Watchers
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -120,7 +121,7 @@ final class InstallDetective {
     }
 
     func prepareForExit() {
-        if live != nil { finish(reason: String(localized: "Recording stopped while Watchtower was quitting")) }
+        if live != nil { finishNow(reason: String(localized: "Recording stopped while Watchtower was quitting")) }
         if dirty, let r = live { save(r) }
         for id in laterDirty { if let r = reports.first(where: { $0.id == id }) { save(r) } }
         laterDirty = []
@@ -350,6 +351,24 @@ final class InstallDetective {
 
     /// Ends the recording and writes the report.
     func finish(reason: String? = nil) {
+        guard live != nil, !finalizing, !closing else { return }
+        // The helper sends Endpoint Security events every half second: wait for the last batch, so a change made in the
+        // final moment is judged with its program (not by FSEvents alone).
+        if esUsed {
+            closing = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.closing = false
+                    self.finishNow(reason: reason)
+                }
+            }
+            return
+        }
+        finishNow(reason: reason)
+    }
+
+    private func finishNow(reason: String?) {
         guard live != nil, !finalizing else { return }
         drainFSEvents(all: true)
         reviveUnrelated()
@@ -576,7 +595,7 @@ final class InstallDetective {
                     // installer (an app manager such as Setapp); what it did so far comes back at the end.
                     seedPaths.insert(owner.path)
                     origin = .install
-                } else if !r.items.contains(where: { $0.path == key }) {
+                } else {
                     // Only places installs use are worth showing (a project folder of another app never counts anyway).
                     if category != .other && category != .temp {
                         noteUnrelated(&r, key: key, writer: e.writer ?? owner, owner: owner, time: e.time, deleted: FSUsageOp.isDelete(e.op) && path == key)
@@ -590,7 +609,10 @@ final class InstallDetective {
                 if let i = r.unrelated?.firstIndex(where: { $0.path == key }) { r.unrelated?[i].count += 1 }
                 continue
             }
-            guard origin == .install || isRelevant(process: e.process, path: path, key: key, category: category, items: r.items) else {
+            // With Endpoint Security the writer is known: names are no longer guessed from (a "bash" writing a temporary
+            // file somewhere is not an installer just because of its name).
+            guard origin == .install || isRelevant(process: e.process, path: path, key: key, category: category, items: r.items,
+                                                    exact: origin == .system) else {
                 r.otherEventCount += 1
                 continue
             }
@@ -659,14 +681,14 @@ final class InstallDetective {
     static let coreInstallers: Set<String> = ["Installer", "installer", "installd", "system_installd", "package_script_service",
                                               "package_script_s", "shove", "PackageKit", "Installer Progress"]
 
-    private func isRelevant(process: String, path: String, key: String, category: InstallCategory, items: [InstallItem]) -> Bool {
+    private func isRelevant(process: String, path: String, key: String, category: InstallCategory, items: [InstallItem], exact: Bool = false) -> Bool {
         if InstallPaths.isSensitive(path) { return true }
         let short = String(process.prefix(15))
-        let named = !process.isEmpty && (relevantNames.contains(process) || relevantNames.contains(short))
+        let named = !exact && !process.isEmpty && (relevantNames.contains(process) || relevantNames.contains(short))
         let installerName = Self.installerNames.contains(process) || Self.installerNames.contains(short)
         // The recorded app (and its helpers) may write anywhere, e.g. a dot folder in the home folder.
         if named && !installerName { return true }
-        if Self.coreInstallers.contains(process) || Self.coreInstallers.contains(short) { return true }
+        if !exact && (Self.coreInstallers.contains(process) || Self.coreInstallers.contains(short)) { return true }
         // Everything else only counts in the places installs use (a shell or git writing in a project folder does not).
         guard category != .other, category != .temp || named else { return false }
         if named { return true }
@@ -778,7 +800,9 @@ final class InstallDetective {
             if r.unrelated?.isEmpty == true { r.unrelated = nil }
         }
         let unrelatedKeys = Set((r.unrelated ?? []).map(\.path))
-        for (key, birth) in after where before[key] == nil && !r.items.contains(where: { $0.path == key }) && !unrelatedKeys.contains(key) {
+        let endedAt = (r.ended ?? Date()).addingTimeInterval(1)
+        for (key, birth) in after where before[key] == nil && !r.items.contains(where: { $0.path == key }) && !unrelatedKeys.contains(key)
+            && birth <= endedAt {
             let (_, category, _) = InstallPaths.classify(key)
             r.items.append(InstallItem(path: key, category: category, status: .created, touches: 0, processes: [],
                                        firstSeen: max(birth, r.started), lastSeen: max(birth, r.started)))
