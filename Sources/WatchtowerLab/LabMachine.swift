@@ -85,8 +85,8 @@ enum LabMachine {
     }
 
     /// An instant copy of the clean lab Mac for one run (APFS clone: costs only what the run changes).
-    static func cloneBase(to dir: URL) throws -> Files {
-        let src = Files(dir: Lab.base), dst = Files(dir: dir)
+    static func cloneBase(to dir: URL, from base: URL = Lab.base) throws -> Files {
+        let src = Files(dir: base), dst = Files(dir: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for (a, b) in [(src.disk, dst.disk), (src.aux, dst.aux), (src.hardware, dst.hardware), (src.identifier, dst.identifier), (src.mac, dst.mac)] {
             try? FileManager.default.removeItem(at: b)

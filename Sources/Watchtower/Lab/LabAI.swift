@@ -31,6 +31,9 @@ enum LabAI {
             })
             if l.http.count > 60 { o["web_requests_not_listed"] = .num(l.http.count - 60) }
         }
+        if !l.executed.isEmpty {
+            o["programs_that_ran"] = .array(l.executed.filter { !$0.hasPrefix("/System/") && !$0.hasPrefix("/usr/libexec/") }.prefix(40).map { .string(AIPrivacy.path($0)) })
+        }
         if !l.dnsNames.isEmpty { o["names_looked_up"] = .array(l.dnsNames.prefix(60).map { .string($0) }) }
         if !l.refused.isEmpty {
             var byReason: [String: Int] = [:]

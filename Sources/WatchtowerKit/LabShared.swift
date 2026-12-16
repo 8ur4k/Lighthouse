@@ -11,6 +11,10 @@ public enum Lab {
     public static var ipswPart: URL { dir.appendingPathComponent("restore.ipsw.part") }
     /// The clean lab Mac every analysis starts from.
     public static var base: URL { dir.appendingPathComponent("base", isDirectory: true) }
+    /// The clean lab Mac plus the recorder of the detailed mode (an APFS clone of `base`: only the difference takes space).
+    public static var detailedBase: URL { dir.appendingPathComponent("base-detailed", isDirectory: true) }
+    /// Where the recorder inside a detailed lab Mac sends what it sees (the lab's router).
+    public static let agentPort: UInt16 = 7001
     public static var runs: URL { dir.appendingPathComponent("runs", isDirectory: true) }
     public static var stateFile: URL { dir.appendingPathComponent("state.json") }
     public static var caDir: URL { dir.appendingPathComponent("ca", isDirectory: true) }

@@ -6,14 +6,15 @@ import WatchtowerKit
 /// 2. with the lab Mac off, photos and documents are written into its disk from here, plus a one-time login script;
 ///    the lab Mac starts again, the script sets it up (name, no sleep, auto login, the lab certificate, some browsing)
 ///    and shuts it down;
-/// 3. a quiet run without any file: what macOS changes by itself in a run, left out of every report later.
+/// 3. a quiet run without any file: what macOS changes by itself in a run, left out of every report later;
+/// 4. a copy of the clean Mac with the detailed mode's recorder installed (`Lab.detailedBase`).
 final class LabSetup {
     private var session: LabSession?
     private var state = LabState.load()
     private var stage = 0
     private var steps: [String] = []
 
-    static let stages = ["assistant", "provision", "quiet"]
+    static let stages = ["assistant", "provision", "quiet", "agent"]
     private var stageFile: URL { Lab.dir.appendingPathComponent("setup-stage.txt") }
 
     func start() {
@@ -39,7 +40,8 @@ final class LabSetup {
             switch stage {
             case 0: try assistant()
             case 1: try provision()
-            default: try quietRun()
+            case 2: try quietRun()
+            default: try agentBase()
             }
         } catch {
             state = LabState.load()
@@ -55,7 +57,7 @@ final class LabSetup {
         state.message = String(localized: "Waiting for the lab Mac's Setup Assistant.")
         state.save()
         let s = try newSession(LabMachine.Files(dir: Lab.base), ca: false, title: String(localized: "Analysis Lab — one-time setup"))
-        s.setStatus(String(localized: "Set up the lab Mac once (1 of 3)"),
+        s.setStatus(String(localized: "Set up the lab Mac once (1 of 4)"),
                     String(localized: "In Setup Assistant: name \(state.fullName), account \(state.account), password \(state.password). Do not sign in with an Apple Account. Skip everything optional."))
         _ = s.addButton(String(localized: "Done, Continue"), symbol: "checkmark.circle", prominent: true) { [weak self] in
             guard let self else { return }
@@ -83,20 +85,12 @@ final class LabSetup {
         defer { try? FileManager.default.removeItem(at: lifeScript) }
         let (st, _, err) = LabDisk.run("/bin/bash", [lifeScript.path, home.path])
         if st != 0 { NSLog("lab life script: %@", err) }
-        // The one-time login script.
-        let script = home.appendingPathComponent(".lab-firstrun.sh")
-        try LabProvision.script(account: state.account, fullName: state.fullName, password: state.password).write(to: script, atomically: true, encoding: .utf8)
-        chmod(script.path, 0o700)
-        let agents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
-        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
-        let plist: [String: Any] = ["Label": "io.lab.firstrun", "ProgramArguments": ["/bin/bash", "/Users/\(state.account)/.lab-firstrun.sh"], "RunAtLoad": true]
-        let pd = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        try pd.write(to: agents.appendingPathComponent("io.lab.firstrun.plist"))
-        chmod(agents.appendingPathComponent("io.lab.firstrun.plist").path, 0o644)
+        try Self.writeFirstRun(home: home, account: state.account,
+                               script: LabProvision.script(account: state.account, fullName: state.fullName, password: state.password))
         LabDisk.unmount(m)
 
         let s = try newSession(LabMachine.Files(dir: Lab.base), ca: true, title: String(localized: "Analysis Lab — one-time setup"))
-        s.setStatus(String(localized: "Preparing the lab Mac (2 of 3)"),
+        s.setStatus(String(localized: "Preparing the lab Mac (2 of 4)"),
                     String(localized: "If it asks, log in as \(state.account) with the password \(state.password). The rest happens by itself and the lab Mac shuts down (a few minutes)."))
         s.stack.onRouterRequest = { [weak self] path in
             DispatchQueue.main.async { self?.routerStep(path) }
@@ -109,6 +103,20 @@ final class LabSetup {
         s.start()
     }
 
+    /// A login script that runs once inside the lab Mac (written into its disk while it is off).
+    static func writeFirstRun(home: URL, account: String, script text: String) throws {
+        let script = home.appendingPathComponent(".lab-firstrun.sh")
+        try text.write(to: script, atomically: true, encoding: .utf8)
+        chmod(script.path, 0o700)
+        let agents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+        let plist: [String: Any] = ["Label": "io.lab.firstrun", "ProgramArguments": ["/bin/bash", "/Users/\(account)/.lab-firstrun.sh"], "RunAtLoad": true]
+        let pd = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        let url = agents.appendingPathComponent("io.lab.firstrun.plist")
+        try pd.write(to: url)
+        chmod(url.path, 0o644)
+    }
+
     private func routerStep(_ path: String) {
         guard path.hasPrefix("/step/") else { return }
         let step = String(path.dropFirst(6))
@@ -116,7 +124,8 @@ final class LabSetup {
         let names = ["start": String(localized: "starting"), "settings": String(localized: "settings"), "cert-ok": String(localized: "certificate trusted"),
                      "cert-failed": String(localized: "certificate NOT trusted"), "terminal": String(localized: "Terminal history"),
                      "browsing": String(localized: "browsing"), "done": String(localized: "done, shutting down")]
-        session?.setStatus(String(localized: "Preparing the lab Mac (2 of 3)"), String(localized: "Step: \(names[step] ?? step)"))
+        session?.setStatus(stage == 3 ? String(localized: "Adding the detailed recorder (4 of 4)") : String(localized: "Preparing the lab Mac (2 of 4)"),
+                           String(localized: "Step: \(names[step] ?? step)"))
         if step == "cert-ok" { state.hasRootCertificate = true; state.save() }
         if step == "cert-failed" { state.hasRootCertificate = false; state.save() }
     }
@@ -129,14 +138,40 @@ final class LabSetup {
         try? FileManager.default.removeItem(at: dir)
         let files = try LabMachine.cloneBase(to: dir)
         let s = try newSession(files, ca: false, title: String(localized: "Analysis Lab — one-time setup"))
-        s.setStatus(String(localized: "Last step (3 of 3)"), String(localized: "The lab Mac runs untouched for 4 minutes, so later reports can leave out what macOS changes by itself."))
-        s.onStopped = { [weak self] err in self?.finished(err) }
+        s.setStatus(String(localized: "Measuring (3 of 4)"), String(localized: "The lab Mac runs untouched for 4 minutes, so later reports can leave out what macOS changes by itself."))
+        s.onStopped = { [weak self] err in if let err { self?.finished(err) } else { self?.next(3) } }
         s.onCloseRequest = { [weak self] in self?.quit(); return false }
         s.start()
+        let token = s
         DispatchQueue.main.asyncAfter(deadline: .now() + 240) { [weak self] in
-            self?.session?.setStatus(String(localized: "Shutting the lab Mac down…"))
-            self?.session?.shutDown { self?.finished(nil) }
+            guard let self, self.session === token else { return }
+            self.session?.setStatus(String(localized: "Shutting the lab Mac down…"))
+            self.session?.onStopped = { _ in }
+            self.session?.shutDown { self.next(3) }
         }
+    }
+
+    // 4. The detailed mode's copy: the clean Mac plus the recorder, installed by a login script.
+    private func agentBase() throws {
+        state.message = String(localized: "Adding the detailed recorder…")
+        state.save()
+        try? FileManager.default.removeItem(at: Lab.detailedBase)
+        let files = try LabMachine.cloneBase(to: Lab.detailedBase)
+        let m = try LabDisk.mount(files.disk, at: Lab.dir.appendingPathComponent("mnt-setup", isDirectory: true), writable: true)
+        try Self.writeFirstRun(home: m.root.appendingPathComponent("Users/\(state.account)"), account: state.account,
+                               script: LabProvision.agentInstall(account: state.account, password: state.password))
+        LabDisk.unmount(m)
+        steps = []
+        let s = try newSession(files, ca: false, title: String(localized: "Analysis Lab — one-time setup"))
+        s.stack.routerFiles = ["/": Data()]
+        s.setStatus(String(localized: "Adding the detailed recorder (4 of 4)"), String(localized: "This happens by itself; the lab Mac shuts down when done."))
+        s.stack.onRouterRequest = { [weak self] path in DispatchQueue.main.async { self?.routerStep(path) } }
+        s.onStopped = { [weak self] err in
+            guard let self else { return }
+            if err == nil, self.steps.contains("done") { self.finished(nil) } else { self.stopped(err) }
+        }
+        s.onCloseRequest = { [weak self] in self?.quit(); return false }
+        s.start()
     }
 
     private func newSession(_ files: LabMachine.Files, ca: Bool, title: String) throws -> LabSession {
@@ -211,12 +246,21 @@ final class LabRun {
         do {
             status.phase = .preparing
             status.save(id)
-            let files = try LabMachine.cloneBase(to: dir)
+            let detailed = cfg.watch == .detailed
+            if detailed, !FileManager.default.fileExists(atPath: Lab.detailedBase.appendingPathComponent("disk.img").path) {
+                fail(String(localized: "The detailed mode's copy of the lab Mac is missing: run the lab setup again.")); return
+            }
+            let files = try LabMachine.cloneBase(to: dir, from: detailed ? Lab.detailedBase : Lab.base)
             try Self.place(URL(fileURLWithPath: cfg.file), in: files)
             let log = LabNetLog(url: dir.appendingPathComponent("network.jsonl"))
             let net = LabNetConfig(mode: cfg.internet == .fake ? .fake : .mediated, tls: cfg.https == .read ? .intercept : .passthrough, timeOffset: 0)
             let stack = LabStack(config: net, log: log, tls: nil)
             stack.tls = try LabTLS(dir: Lab.caDir, queue: stack.q)
+            if detailed {
+                let url = dir.appendingPathComponent("agent.log")
+                FileManager.default.createFile(atPath: url.path, contents: nil)
+                stack.agentSink = try FileHandle(forWritingTo: url)
+            }
             let name = (cfg.file as NSString).lastPathComponent
             let s = try LabSession(files: files, stack: stack, title: String(localized: "Analysis Lab — \(name)"))
             session = s

@@ -19,6 +19,9 @@ struct InstallLabInfo: Codable, Hashable, Sendable {
     var userFiles: [LabUserFolder] = []
     var guestEvents: [LabGuestEvent] = []
     var noiseDropped = 0
+    /// Detailed mode: programs that ran in the lab Mac (paths, home shown as this Mac's), and how they were recorded.
+    var executed: [String] = []
+    var agentMode: String?               // "es" (Endpoint Security) | "fs" (fs_usage)
     var notes: [String] = []
 
     var bytesOut: Int64 { hosts.reduce(0) { $0 + $1.up } }
