@@ -80,7 +80,7 @@ struct LabReportCards: View {
                             Pill(text: String(localized: "Refused the lab certificate"), color: .orange, symbol: "lock.trianglebadge.exclamationmark")
                                 .help("It would not talk through the lab's certificate (certificate pinning), so what it sent stayed encrypted.")
                         } else if h.tls == "intercepted" {
-                            Pill(text: String(localized: "Read"), color: .indigo, symbol: "lock.open")
+                            Pill(text: String(localized: "Read by the lab"), color: .indigo, symbol: "lock.open")
                         }
                         Spacer()
                         Text(h.ports.map(String.init).joined(separator: ", ")).font(.caption.monospaced()).foregroundStyle(.tertiary)
