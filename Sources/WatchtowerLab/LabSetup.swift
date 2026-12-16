@@ -91,7 +91,7 @@ final class LabSetup {
 
         let s = try newSession(LabMachine.Files(dir: Lab.base), ca: true, title: String(localized: "Analysis Lab — one-time setup"))
         s.setStatus(String(localized: "Preparing the lab Mac (2 of 4)"),
-                    String(localized: "If it asks, log in as \(state.account) with the password \(state.password). The rest happens by itself and the lab Mac shuts down (a few minutes)."))
+                    String(localized: "Log in as \(state.account) with the password \(state.password), and type the same password once more when it asks to change certificate trust settings. The rest happens by itself and the lab Mac shuts down (a few minutes)."))
         s.stack.onRouterRequest = { [weak self] path in
             DispatchQueue.main.async { self?.routerStep(path) }
         }
