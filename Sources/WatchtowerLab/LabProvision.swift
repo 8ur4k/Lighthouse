@@ -27,6 +27,8 @@ step() { curl -s -m 5 "$G/step/$1" >/dev/null 2>&1; }
 H="/Users/$U"
 step start
 
+# The full name exactly (typed in Setup Assistant, maybe without capitals or Turkish letters).
+S dscl . -create "/Users/$U" RealName "__FULL__"
 # An ordinary computer name (Setup Assistant names a virtual one after the virtual machine).
 S scutil --set ComputerName "__FIRST__’s MacBook Air"
 S scutil --set LocalHostName "__FIRSTASCII__s-MacBook-Air"
