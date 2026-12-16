@@ -604,6 +604,11 @@ final class InstallDetective {
                     continue
                 }
             }
+            // macOS's preferences service writes an app's settings for it: a file named after the new app is the install's.
+            if origin == .system, e.writer?.name == "cfprefsd", path.contains("/Preferences/"),
+               subjectIDs.contains(where: { (path as NSString).lastPathComponent.hasPrefix($0 + ".") }) {
+                origin = .install
+            }
             // FSEvents (no process) for an item only other installed software has been writing: theirs too.
             if !fromHelper, esUsed, let seen = otherKeys[key], now.timeIntervalSince(seen) < 30, !r.items.contains(where: { $0.path == key }) {
                 if let i = r.unrelated?.firstIndex(where: { $0.path == key }) { r.unrelated?[i].count += 1 }
