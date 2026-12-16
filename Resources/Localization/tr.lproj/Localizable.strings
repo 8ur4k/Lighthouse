@@ -3645,8 +3645,8 @@
 "Watching" = "İzleme";
 "Invisible" = "Görünmez";
 "Detailed" = "Ayrıntılı";
-"Nothing of Watchtower runs inside the lab Mac: its disk, its own logs and the network are compared afterwards. A program has nothing to notice." = "Laboratuvar Mac'inin içinde Watchtower'a ait hiçbir şey çalışmaz: diski, kendi kayıtları ve ağ sonradan karşılaştırılır. Programın fark edeceği bir şey yoktur.";
-"A small recorder inside the lab Mac also notes which program did each thing, step by step. A careful program could notice it." = "Laboratuvar Mac'inin içindeki küçük bir kaydedici her şeyi hangi programın yaptığını da adım adım not eder. Dikkatli bir program bunu fark edebilir.";
+"Nothing of Watchtower runs inside the lab Mac: its disk, its own logs and the network are compared afterwards. A program has nothing to notice. The clock cannot be moved forward in this mode." = "Laboratuvar Mac'inin içinde Watchtower'a ait hiçbir şey çalışmaz: diski, kendi kayıtları ve ağ sonradan karşılaştırılır. Programın fark edeceği bir şey yoktur. Bu modda saat ileri alınamaz.";
+"A small recorder inside the lab Mac also notes which program did each thing, step by step, and can move the lab Mac's clock forward. A careful program could notice it." = "Laboratuvar Mac'inin içindeki küçük bir kaydedici her şeyi hangi programın yaptığını da adım adım not eder ve laboratuvar Mac'inin saatini ileri alabilir. Dikkatli bir program bunu fark edebilir.";
 "Analyse in the Lab" = "Laboratuvarda Analiz Et";
 "The lab is busy." = "Laboratuvar meşgul.";
 "Analyses" = "Analizler";

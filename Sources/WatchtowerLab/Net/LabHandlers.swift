@@ -344,7 +344,12 @@ final class RouterWebHandler: LabFlowHandler {
         let parts = h.first.split(separator: " ")
         let path = parts.count > 1 ? String(parts[1]) : "/"
         stack.onRouterRequest?(path)
-        if let d = stack.routerFiles[path] {
+        if path == "/clock", stack.agentSink != nil {
+            // For the detailed recorder: how far the clock was moved and the time it should show.
+            let off = Int(stack.config.timeOffset), t = Int(Date().timeIntervalSince1970 + stack.config.timeOffset)
+            let d = Bytes("\(off) \(t)".utf8)
+            conn?.sendToGuest(Bytes("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(d.count)\r\nConnection: close\r\n\r\n".utf8) + d)
+        } else if let d = stack.routerFiles[path] {
             conn?.sendToGuest(Bytes("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(d.count)\r\nConnection: close\r\n\r\n".utf8) + Bytes(d))
         } else {
             conn?.sendToGuest(Bytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))

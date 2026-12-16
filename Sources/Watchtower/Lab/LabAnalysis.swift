@@ -417,11 +417,27 @@ enum LabSystemWork {
 
     static let dataCategories: Set<InstallCategory> = [.cache, .preferences, .other, .support, .container, .logs, .temp]
 
-    static func appleName(_ component: String) -> Bool {
+    /// `loose` also takes framework names and "<name>d" services: only outside Application Support, where programs
+    /// name their own folders freely (a "Weather" app vs Apple's Weather framework).
+    static func appleName(_ component: String, loose: Bool = false) -> Bool {
         var n = component.lowercased()
         for ext in [".plist", ".db", ".sqlite", ".savedstate", ".bundle"] where n.hasSuffix(ext) { n = String(n.dropLast(ext.count)) }
+        if n.hasSuffix(".aapbz") { return true }    // Apple's own analysis archives (Photos, Spotlight)
         return n.hasPrefix("com.apple.") || n.hasPrefix("group.com.apple.") || appleNames.contains(n)
+            || (loose && n.count >= 6 && (appleNames.contains(n + "d") || appleFrameworks.contains(n)))
     }
+
+    /// Names of macOS's own frameworks (KeyboardServices, MediaAnalysis…): their data folders carry the same name.
+    static let appleFrameworks: Set<String> = {
+        var names: Set<String> = []
+        for dir in ["/System/Library/Frameworks", "/System/Library/PrivateFrameworks"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".framework") {
+                let n = String(f.dropLast(10)).lowercased()
+                if n.count >= 6 { names.insert(n) }
+            }
+        }
+        return names
+    }()
 
     static func reason(key: String, category: InstallCategory, status: InstallItemStatus, paths: [String], processes: [String]) -> String? {
         guard dataCategories.contains(category) else { return nil }
@@ -429,12 +445,12 @@ enum LabSystemWork {
             // Detailed mode named a program that is not one of Apple's services: not ours to dismiss.
             return nil
         }
-        if appleName((key as NSString).lastPathComponent) { return "appleService" }
+        if appleName((key as NSString).lastPathComponent, loose: category != .support) { return "appleService" }
         let rest = paths.map { p -> [String] in
             let tail = p.hasPrefix(key) ? String(p.dropFirst(key.count)) : p
             return tail.split(separator: "/").map(String.init)
         }
-        if !rest.isEmpty, rest.allSatisfy({ comps in comps.contains(where: appleName) }) { return "appleFolder" }
+        if !rest.isEmpty, rest.allSatisfy({ comps in comps.contains(where: { appleName($0) }) }) { return "appleFolder" }
         if status == .modified, key.hasPrefix("/private/var/db/") { return "systemDatabase" }
         return nil
     }
@@ -533,6 +549,9 @@ enum LabGuestLog {
                 if LabSystemWork.appleSubject(String(subject)) { continue }
             }
             if kind == "trust", msg.range(of: "trust settings", options: .caseInsensitive) == nil { continue }
+            // Background items: the registrations themselves, not the store being saved; never the lab's own recorder.
+            if kind == "loginItem", ["store saved", "Items:", "getItemWithIdentifier"].contains(where: { msg.contains($0) }) { continue }
+            if msg.contains("io.watchtower.lab") || msg.contains("Watchtower Lab Recorder") { continue }
             if kind == "spawn", let name = LabAI.spawnedName(msg), LabSystemWork.appleProgramNames.contains(name.lowercased()) { continue }
             // Each kind has its own cap: Apple's daemons write hundreds of sandbox lines, which must not crowd out
             // the Gatekeeper or login item lines.

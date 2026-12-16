@@ -106,15 +106,32 @@ step start
 cat > /tmp/wt-rec.sh <<'REC'
 #!/bin/bash
 # Watchtower Analysis Lab recorder: sends file, process and login item events to the lab's router.
+N='nc 192.168.1.1 __PORT__'
+# The lab's "Move Clock Forward": the router says how far ahead the clock should be and what time that is.
+( applied=0
+  while true; do
+    r=$(/usr/bin/curl -s -m 3 http://192.168.1.1/clock 2>/dev/null)
+    off=${r%% *}; t=${r##* }
+    if [ -n "$off" ] && [ "$off" != "$applied" ] && [ "$t" -gt 0 ] 2>/dev/null; then
+      /usr/sbin/systemsetup -setusingnetworktime off >/dev/null 2>&1
+      /bin/date -f %s "$t" >/dev/null 2>&1 && applied=$off
+    fi
+    sleep 5
+  done ) &
+# eslogger only counts when it really reports (without Full Disk Access it may start and say nothing).
+es_ok() {
+  /usr/bin/eslogger exec --format json >/tmp/wt-es.test 2>/dev/null & p=$!
+  sleep 2; /usr/bin/true; /bin/ls / >/dev/null; sleep 1
+  kill -INT $p 2>/dev/null; sleep 1; kill $p 2>/dev/null
+  [ -s /tmp/wt-es.test ]; r=$?; rm -f /tmp/wt-es.test; return $r
+}
 while true; do
-  /usr/bin/eslogger exec >/dev/null 2>&1 & p=$!; sleep 2
-  if kill -0 $p 2>/dev/null; then
-    kill $p
+  if es_ok; then
     { echo '#mode es'; /usr/bin/eslogger exec fork create rename unlink close btm_launch_item_add --format json 2>/dev/null \
-        | grep --line-buffered -v '"modified":false'; } | /usr/bin/nc 192.168.1.1 __PORT__
+        | grep --line-buffered -v '"modified":false'; pkill -f "$N"; } | /usr/bin/$N
   else
     { echo '#mode fs'; /usr/bin/fs_usage -w -f filesys,exec 2>/dev/null \
-        | grep --line-buffered -E ' (open|creat|rename|renameat|unlink|unlinkat|rmdir|mkdir|link|symlink|exec|execve|posix_spawn|truncate|WrData) '; } | /usr/bin/nc 192.168.1.1 __PORT__
+        | grep --line-buffered -E ' (open|creat|rename|renameat|unlink|unlinkat|rmdir|mkdir|link|symlink|exec|execve|posix_spawn|truncate|WrData) '; pkill -f "$N"; } | /usr/bin/$N
   fi
   sleep 2
 done

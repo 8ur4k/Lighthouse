@@ -150,8 +150,8 @@ private struct LabStartCard: View {
                         VStack(alignment: .leading, spacing: 3) {
                             SegPicker($watch, [(.invisible, String(localized: "Invisible")), (.detailed, String(localized: "Detailed"))]).frame(width: 320)
                             Text(watch == .invisible
-                                 ? "Nothing of Watchtower runs inside the lab Mac: its disk, its own logs and the network are compared afterwards. A program has nothing to notice."
-                                 : "A small recorder inside the lab Mac also notes which program did each thing, step by step. A careful program could notice it.")
+                                 ? "Nothing of Watchtower runs inside the lab Mac: its disk, its own logs and the network are compared afterwards. A program has nothing to notice. The clock cannot be moved forward in this mode."
+                                 : "A small recorder inside the lab Mac also notes which program did each thing, step by step, and can move the lab Mac's clock forward. A careful program could notice it.")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
