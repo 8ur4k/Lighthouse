@@ -10,6 +10,7 @@ let package = Package(
         .executable(name: "watchtower-mcp", targets: ["WatchtowerMCP"]),
         .executable(name: "WatchtowerDPI", targets: ["WatchtowerDPI"]),
         .executable(name: "WatchtowerReplay", targets: ["WatchtowerReplay"]),
+        .executable(name: "WatchtowerLab", targets: ["WatchtowerLab"]),
     ],
     targets: [
         // libpcap + Apple pktap extensions (used by the privileged helper for DNS/SNI attribution)
@@ -79,6 +80,15 @@ let package = Package(
                 .linkedFramework("AudioToolbox"), .linkedFramework("Carbon"), .linkedFramework("UserNotifications"),
                 .linkedFramework("CoreAudio"),
             ]
+        ),
+
+        // Analysis Lab ("Watchtower Lab.app"): a throwaway macOS virtual machine with its own made-up home network and
+        // internet (mediated or fake, HTTPS read in the middle), started by the app for one suspicious file at a time.
+        .executableTarget(
+            name: "WatchtowerLab",
+            dependencies: ["WatchtowerKit"],
+            path: "Sources/WatchtowerLab",
+            linkerSettings: [.linkedFramework("Virtualization"), .linkedFramework("Security"), .linkedFramework("Network")]
         ),
 
         // stdio <-> app socket bridge so Claude (MCP clients) can drive Watchtower
