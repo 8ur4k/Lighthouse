@@ -219,3 +219,34 @@ struct InstallBackupCard: View {
         }
     }
 }
+
+/// Changes other, already installed software made while the recording ran: proven by their process tree, not counted.
+struct InstallUnrelatedCard: View {
+    var items: [InstallUnrelated]
+    @ViewState private var open = false
+
+    var body: some View {
+        let owners = Array(Set(items.map { $0.owner.display })).sorted()
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                CardHeader(title: String(localized: "Other apps at the same time"), symbol: "person.2.slash", tint: .secondary,
+                           subtitle: String(localized: "\(items.count) changes by \(owners.prefix(3).joined(separator: ", ")) · not part of this installation")) {
+                    Button(open ? "Hide" : "Show") { open.toggle() }.buttonStyle(.borderless)
+                }
+                Text("Endpoint Security showed that these came from software that was installed before the recording and that neither the installer nor the new app started. They are left out of the report, the removal and the undo copies.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if open {
+                    ForEach(items.prefix(200)) { u in
+                        HStack(spacing: 8) {
+                            Text(InstallPaths.display(u.path)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).help(u.path)
+                            Spacer()
+                            Text(u.writer.name == u.owner.name ? u.owner.display : "\(u.writer.name) ← \(u.owner.display)")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(u.owner.path)
+                            Text(String(u.count)).font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

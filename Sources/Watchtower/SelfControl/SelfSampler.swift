@@ -99,7 +99,7 @@ final class SelfSampler: @unchecked Sendable {
         "nettop": .network, "scutil": .network, "networksetup": .network, "ipconfig": .network, "route": .network,
         "ping": .network, "traceroute": .network, "dig": .network, "nslookup": .network, "curl": .network,
         "wdutil": .network, "airport": .network, "netstat": .network, "arp": .network, "ifconfig": .network,
-        "ps": .processes, "taskpolicy": .processes, "renice": .processes,
+        "ps": .processes, "taskpolicy": .processes, "renice": .processes, "eslogger": .installs,
         "system_profiler": .devices, "ioreg": .devices, "pmset": .system,
         "csrutil": .security, "spctl": .security, "fdesetup": .security, "profiles": .security, "codesign": .security,
         "sfltool": .installs, "pkgutil": .installs, "afplay": .mixer, "mdls": .storage, "mdfind": .storage, "tmutil": .installs,

@@ -69,6 +69,13 @@ final class InstallDetective {
     @ObservationIgnored private var fsWatch: InstallFSEvents?
     @ObservationIgnored private var pendingFS: [FSActivityEvent] = []
     @ObservationIgnored private var seenByHelper: [String: Date] = [:]
+    /// Endpoint Security: the process tree, what belongs to the recording (programs and places), and items only other
+    /// installed software touched.
+    @ObservationIgnored private var lineage = ProcessLineage()
+    @ObservationIgnored private var seedPaths: Set<String> = []
+    @ObservationIgnored private var programBefore: [String: Bool] = [:]
+    @ObservationIgnored private var otherKeys: [String: Date] = [:]
+    @ObservationIgnored private var esUsed = false
 
     // Watchers
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -98,6 +105,7 @@ final class InstallDetective {
         load()
         prune()
         app.helper.fsSink = { [weak self] batch in self?.ingest(batch, fromHelper: true) }
+        app.helper.esSink = { [weak self] batch in SelfMeter.measure("installs") { self?.ingestES(batch) } }
         configureWatchers()
         cleanUpSnapshots()
         refreshFollowUp()
@@ -189,6 +197,7 @@ final class InstallDetective {
         startRecording(trigger: .diskImage, title: title, detail: url.lastPathComponent, auto: true) {
             FileManager.default.fileExists(atPath: path)
         }
+        seedPaths.insert(path)   // programs run from the disk image are the installer
     }
 
     private func isDiskImage(_ url: URL) -> Bool {
@@ -273,6 +282,7 @@ final class InstallDetective {
     func openAndRecord(_ url: URL) {
         let name = url.deletingPathExtension().lastPathComponent
         startRecording(trigger: .openedFile, title: name, detail: url.lastPathComponent, auto: false)
+        seedPaths.insert(url.path)
         NSWorkspace.shared.open(url)
     }
 
@@ -309,6 +319,11 @@ final class InstallDetective {
         btmBefore = nil
         pendingFS = []
         seenByHelper = [:]
+        lineage.reset()
+        seedPaths = Set(r.subjects.map(\.path))
+        programBefore = [:]
+        otherKeys = [:]
+        esUsed = false
         fsWatch?.stop()
         let w = InstallFSEvents { [weak self] evs in
             MainActor.assumeIsolated {
@@ -332,8 +347,18 @@ final class InstallDetective {
     func finish(reason: String? = nil) {
         guard live != nil, !finalizing else { return }
         drainFSEvents(all: true)
+        reviveUnrelated()
         stopFSEvents()
         guard var r = live else { return }
+        if esUsed {
+            r.trace = "endpointSecurity"
+            r.traceLost = app.helper.esLost > 0 ? app.helper.esLost : nil
+            r.traceCapped = app.helper.esCapped > 0 ? app.helper.esCapped : nil
+            r.traceNote = app.helper.esError
+        } else if !r.fileWatchMissing {
+            r.trace = "fsUsage"
+            r.traceNote = app.helper.esError
+        }
         finalizing = true
         tickTimer?.invalidate()
         tickTimer = nil
@@ -459,6 +484,65 @@ final class InstallDetective {
 
     // MARK: File events
 
+    /// Endpoint Security events: every write gets its exact program and, from the process tree, its origin.
+    private func ingestES(_ batch: [ESEvent]) {
+        guard live != nil, !finalizing else { return }
+        esUsed = true
+        let home = InstallPaths.home
+        var out: [FSActivityEvent] = []
+        for e in batch {
+            lineage.note(e)
+            switch e.op {
+            case "fork", "exec", "exit", "mount", "unmount", "btm_add", "btm_remove": continue
+            default: break
+            }
+            guard !Self.isOwnProgram(e.exe), !e.path.isEmpty else { continue }
+            let chain = lineage.chain(e.pid)
+            guard !chain.contains(where: { Self.isOwnProgram($0.exe) }) else { continue }
+            let (origin, hit) = ProcessLineage.origin(chain, home: home, isSeed: { [unowned self] in self.isSeed($0) },
+                                                      existedBefore: { [unowned self] in self.programExistedBefore($0) })
+            let writer = chain.first.map(InstallWriter.init) ?? InstallWriter(name: (e.exe as NSString).lastPathComponent, path: e.exe, apple: e.platform)
+            let owner = origin == .other ? hit.map(InstallWriter.init) : nil
+            func add(_ path: String, _ op: String) {
+                out.append(FSActivityEvent(time: e.time, pid: e.pid, process: writer.name, op: op, path: path, bytes: 0,
+                                           writer: writer, origin: origin, owner: owner))
+            }
+            switch e.op {
+            case "rename":
+                add(e.path, "rename")
+                if !e.path2.isEmpty, InstallPaths.classify(InstallPaths.normalize(e.path2)).0 != InstallPaths.classify(InstallPaths.normalize(e.path)).0 {
+                    add(e.path2, "unlink")   // moved away from where it was
+                }
+            case "exchangedata":
+                add(e.path, "exchangedata")
+                if !e.path2.isEmpty { add(e.path2, "exchangedata") }
+            default:
+                add(e.path, e.fsOp)
+            }
+        }
+        if !out.isEmpty { ingest(out, fromHelper: true) }
+    }
+
+    nonisolated static func isOwnProgram(_ exe: String) -> Bool {
+        exe.contains("/Watchtower.app/") || exe.hasPrefix(WT.helperInstallPath) || exe.contains("/Watchtower Replay.app/")
+            || exe.hasPrefix("/Library/PrivilegedHelperTools/io.watchtower")
+    }
+
+    /// A program or place that belongs to what is being recorded.
+    private func isSeed(_ path: String) -> Bool {
+        let p = InstallPaths.normalize(path)
+        return seedPaths.contains { p == $0 || p.hasPrefix($0 + "/") }
+    }
+
+    private func programExistedBefore(_ path: String) -> Bool {
+        if let v = programBefore[path] { return v }
+        let started = live?.started ?? Date()
+        let birth = InstallPaths.birth(path)
+        let v = birth != .distantPast && birth < started.addingTimeInterval(-2)
+        if programBefore.count < 5000 { programBefore[path] = v }
+        return v
+    }
+
     private func ingest(_ batch: [FSActivityEvent], fromHelper: Bool) {
         guard var r = live, !finalizing else { return }
         var any = false
@@ -471,7 +555,25 @@ final class InstallDetective {
             if path.hasPrefix(InstallPaths.normalize(WT.userDataDir.path)) { continue }   // our own reports
             let (key, category, _) = InstallPaths.classify(path)
             if fromHelper && seenByHelper.count < 50_000 { seenByHelper[path] = now }
-            guard isRelevant(process: e.process, path: path, key: key, category: category, items: r.items) else {
+            var origin = e.origin
+            if origin == .other, let owner = e.owner {
+                if isSeed(path) {
+                    // Installed software writing into the recorded app or into something this install added: it is the
+                    // installer (an app manager such as Setapp); what it did so far comes back at the end.
+                    seedPaths.insert(owner.path)
+                    origin = .install
+                } else if !r.items.contains(where: { $0.path == key }) {
+                    noteUnrelated(&r, key: key, writer: e.writer ?? owner, owner: owner, time: e.time, deleted: FSUsageOp.isDelete(e.op) && path == key)
+                    otherKeys[key] = now
+                    continue
+                }
+            }
+            // FSEvents (no process) for an item only other installed software has been writing: theirs too.
+            if !fromHelper, esUsed, let seen = otherKeys[key], now.timeIntervalSince(seen) < 30, !r.items.contains(where: { $0.path == key }) {
+                if let i = r.unrelated?.firstIndex(where: { $0.path == key }) { r.unrelated?[i].count += 1 }
+                continue
+            }
+            guard origin == .install || isRelevant(process: e.process, path: path, key: key, category: category, items: r.items) else {
                 r.otherEventCount += 1
                 continue
             }
@@ -485,6 +587,7 @@ final class InstallDetective {
                 r.items[i].touches += 1
                 r.items[i].lastSeen = e.time
                 if !e.process.isEmpty && !r.items[i].processes.contains(e.process) && r.items[i].processes.count < 8 { r.items[i].processes.append(e.process) }
+                Self.noteWriter(&r.items[i], e.writer, origin)
                 if FSUsageOp.isDelete(e.op) && path == key { r.items[i].status = .deleted }
                 else if r.items[i].status == .deleted && !FSUsageOp.isDelete(e.op) { r.items[i].status = before[key] == nil ? .created : .modified }
             } else {
@@ -492,9 +595,13 @@ final class InstallDetective {
                                                      && InstallPaths.exists(key))
                 let status: InstallItemStatus = category == .temp ? .temporary
                     : (FSUsageOp.isDelete(e.op) && path == key ? .deleted : (existed ? .modified : .created))
-                r.items.append(InstallItem(path: key, category: category, status: status, touches: 1, processes: e.process.isEmpty ? [] : [e.process],
-                                           firstSeen: e.time, lastSeen: e.time))
+                var item = InstallItem(path: key, category: category, status: status, touches: 1, processes: e.process.isEmpty ? [] : [e.process],
+                                       firstSeen: e.time, lastSeen: e.time)
+                Self.noteWriter(&item, e.writer, origin)
+                r.items.append(item)
                 if category == .app && key.hasSuffix(".app") && status == .created { addSubject(key, to: &r) }
+                // A program the install put down is the install when it runs.
+                if status == .created && category != .temp && category != .cache && category != .logs { seedPaths.insert(key) }
             }
         }
         if any {
@@ -503,6 +610,32 @@ final class InstallDetective {
             dirty = true
         }
         live = r
+    }
+
+    nonisolated static func noteWriter(_ item: inout InstallItem, _ w: InstallWriter?, _ origin: InstallOrigin?) {
+        if let w, !(item.writers ?? []).contains(w), (item.writers ?? []).count < 6 { item.writers = (item.writers ?? []) + [w] }
+        if origin == .install { item.origin = .install } else if origin == .system && item.origin == nil { item.origin = .system }
+    }
+
+    private func noteUnrelated(_ r: inout InstallReport, key: String, writer: InstallWriter, owner: InstallWriter, time: Date, deleted: Bool) {
+        var list = r.unrelated ?? []
+        if let i = list.firstIndex(where: { $0.path == key && $0.owner.path == owner.path }) {
+            list[i].count += 1
+            list[i].deleted = deleted ? true : nil
+        } else if list.count < 500 {
+            list.append(InstallUnrelated(path: key, writer: writer, owner: owner, count: 1, first: time, deleted: deleted ? true : nil))
+        }
+        r.unrelated = list
+    }
+
+    /// At the end: what software that turned out to be the installer did before that became clear goes back in.
+    private func reviveUnrelated() {
+        guard let r = live, let list = r.unrelated, !list.isEmpty else { return }
+        let back = list.filter { isSeed($0.owner.path) }
+        guard !back.isEmpty else { return }
+        live?.unrelated = list.filter { !isSeed($0.owner.path) }
+        ingest(back.map { FSActivityEvent(time: $0.first, pid: 0, process: $0.writer.name, op: $0.deleted == true ? "unlink" : "write", path: $0.path,
+                                          bytes: 0, writer: $0.writer, origin: .install, owner: nil) }, fromHelper: true)
     }
 
     /// The installer itself: its writes count anywhere.
@@ -534,6 +667,7 @@ final class InstallDetective {
     }
 
     private func addSubject(_ path: String, to r: inout InstallReport) {
+        seedPaths.insert(path)
         guard !r.subjects.contains(where: { $0.path == path }) else { return }
         let b = Bundle(path: path)
         let info = b?.infoDictionary ?? [:]
@@ -620,12 +754,19 @@ final class InstallDetective {
 
         // 1. The before/after listing: anything new in the known places the file log missed.
         let after = InstallPaths.snapshot()
-        for (key, birth) in after where before[key] == nil && !r.items.contains(where: { $0.path == key }) {
+        // Items only other installed software touched (proven by Endpoint Security) are not the install's.
+        if let u = r.unrelated {
+            let keys = Set(r.items.map(\.path))
+            r.unrelated = u.filter { !keys.contains($0.path) }
+            if r.unrelated?.isEmpty == true { r.unrelated = nil }
+        }
+        let unrelatedKeys = Set((r.unrelated ?? []).map(\.path))
+        for (key, birth) in after where before[key] == nil && !r.items.contains(where: { $0.path == key }) && !unrelatedKeys.contains(key) {
             let (_, category, _) = InstallPaths.classify(key)
             r.items.append(InstallItem(path: key, category: category, status: .created, touches: 0, processes: [],
                                        firstSeen: max(birth, r.started), lastSeen: max(birth, r.started)))
         }
-        for key in before.keys where after[key] == nil && !r.items.contains(where: { $0.path == key }) {
+        for key in before.keys where after[key] == nil && !r.items.contains(where: { $0.path == key }) && !unrelatedKeys.contains(key) {
             // Only report deletions in places the recording could have caused (not the whole Library churn).
             let (_, category, _) = InstallPaths.classify(key)
             guard category != .cache && category != .logs else { continue }

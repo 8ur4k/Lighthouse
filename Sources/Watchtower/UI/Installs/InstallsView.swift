@@ -179,6 +179,13 @@ private struct LiveRecordingView: View {
                       systemImage: "hourglass")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            if app.helper.esActive {
+                Label("Endpoint Security is on: every change is recorded with its exact program, and other apps' changes are kept apart.",
+                      systemImage: "checkmark.shield.fill").font(.caption).foregroundStyle(.green)
+            } else if let e = app.helper.esError, app.helper.supportsES {
+                Label("Endpoint Security is not available (\(e)); program names come from fs_usage.", systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
             if r.fileWatchMissing {
                 Label("The helper service is not connected: no live file stream. When recording ends, a before/after comparison of important locations is still reported.",
                       systemImage: "exclamationmark.triangle.fill")

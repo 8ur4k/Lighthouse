@@ -162,6 +162,11 @@ struct InstallItem: Codable, Identifiable, Hashable, Sendable {
     /// Writes inside it after the report was finished.
     var laterTouches: Int?
     var laterSeen: Date?
+    /// The programs that wrote it, with who signed them (Endpoint Security only).
+    var writers: [InstallWriter]?
+    /// Whether the writes were proven to come from the installation's own processes (`install`) or only from Apple's
+    /// programs (`system`). Nil: recorded with fs_usage, or no writer seen.
+    var origin: InstallOrigin?
 
     /// It was there before the install: putting the backup back undoes what the install did to it.
     var existedBefore: Bool { status == .deleted || status == .modified || replaced == true }
@@ -321,6 +326,15 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var shellChanges: [InstallShellChange] = []
     /// No privileged helper: only the before/after comparison of known places.
     var fileWatchMissing = false
+    /// How processes were identified: "endpointSecurity" (exact, with the process tree) or "fsUsage" (names only).
+    var trace: String?
+    /// Endpoint Security events the kernel dropped / the helper left out over its cap during the recording.
+    var traceLost: Int?
+    var traceCapped: Int?
+    /// Why Endpoint Security was not used.
+    var traceNote: String?
+    /// Changes other, already installed software made during the recording: proven unrelated, kept out of the items.
+    var unrelated: [InstallUnrelated]?
     var pinned = false
     var firstLaunchRecorded = false
     var uninstalledAt: Date?
