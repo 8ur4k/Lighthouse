@@ -152,6 +152,8 @@ age() { touch -t "$(when "$@")" "$F" 2>/dev/null; }
 
 # Photos: macOS's own pictures, resized like phone photos.
 mkdir -p "$H/Pictures/iPhone" "$H/Desktop" "$H/Documents" "$H/Downloads"
+# Login window screenshots Setup Assistant may leave on the desktop.
+rm -f "$H/Desktop"/LWScreenShot*
 n=4100
 for src in /System/Library/Desktop\ Pictures/*.heic /Library/User\ Pictures/*/*.heic; do
   [ -f "$src" ] || continue

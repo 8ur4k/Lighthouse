@@ -98,7 +98,17 @@ final class LabSession: NSObject, VZVirtualMachineDelegate, NSWindowDelegate {
         var finished = false
         let finish = { if !finished { finished = true; done() } }
         stoppedHook = finish
-        if vm.canRequestStop { try? vm.requestStop() }
+        if vm.canRequestStop {
+            try? vm.requestStop()
+            // macOS answers the power button with "Shut down now?": its default button is Shut Down. Press Return
+            // once, so the lab Mac shuts down cleanly (cutting the power could lose its last writes).
+            for delay in [2.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, !finished, self.running else { return }
+                    LabKeyboard.type("\n", into: self.view, window: self.window)
+                }
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             guard let self, !finished, self.running else { return }
             self.vm.stop { _ in DispatchQueue.main.async { self.running = false; finish() } }

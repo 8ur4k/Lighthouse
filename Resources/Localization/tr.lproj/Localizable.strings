@@ -3751,7 +3751,7 @@
 "Giving the lab Mac a lived-in life…" = "Laboratuvar Mac'ine kullanılmış bir hayat veriliyor…";
 "The lab Mac has no account %@ yet: finish Setup Assistant first." = "Laboratuvar Mac'inde henüz %@ hesabı yok: önce Kurulum Yardımcısı'nı bitirin.";
 "Preparing the lab Mac (2 of 4)" = "Laboratuvar Mac'i hazırlanıyor (2/4)";
-"If it asks, log in as %@ with the password %@. The rest happens by itself and the lab Mac shuts down (a few minutes)." = "Sorarsa %1$@ olarak %2$@ parolasıyla giriş yapın. Gerisi kendiliğinden olur ve laboratuvar Mac'i kapanır (birkaç dakika).";
+"Log in as %@ with the password %@, and type the same password once more when it asks to change certificate trust settings. The rest happens by itself and the lab Mac shuts down (a few minutes)." = "%1$@ olarak %2$@ parolasıyla giriş yapın; sertifika güven ayarları için parola sorulunca aynı parolayı bir kez daha yazın. Gerisi kendiliğinden olur ve laboratuvar Mac'i kapanır (birkaç dakika).";
 "starting" = "başlıyor";
 "settings" = "ayarlar";
 "certificate trusted" = "sertifikaya güvenildi";
