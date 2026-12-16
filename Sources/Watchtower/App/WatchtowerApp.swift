@@ -119,6 +119,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let ok = MainActor.assumeIsolated { FeatureSelfTests.installs(reportPath: out) }
             exit(ok ? 0 : 1)
         }
+        if args.contains("--lab-selftest") {
+            exit(LabSelfTest.run() ? 0 : 1)
+        }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
             MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
             return

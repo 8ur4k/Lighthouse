@@ -81,6 +81,7 @@ public enum LabDisk {
         public var modified: Double
         public var born: Double
         public var dir: Bool
+        public init(size: Int64, modified: Double, born: Double, dir: Bool) { self.size = size; self.modified = modified; self.born = born; self.dir = dir }
     }
 
     /// Places on the lab Mac's Data volume that say nothing about what a program did (its own indexes and logs).
