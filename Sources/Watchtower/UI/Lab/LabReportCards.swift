@@ -105,9 +105,17 @@ struct LabReportCards: View {
                 CardHeader(title: String(localized: "Network"), symbol: "network", tint: .blue,
                            subtitle: lab.hosts.isEmpty ? String(localized: "It contacted no server.")
                            : String(localized: "\(lab.hosts.count) servers · sent \(Fmt.bytes(lab.bytesOut)) · received \(Fmt.bytes(lab.bytesIn))"))
-                ForEach(lab.hosts.sorted { $0.up + $0.down > $1.up + $1.down }.prefix(30)) { h in
+                // Servers other than Apple's first: macOS's own traffic would bury the program's.
+                ForEach(lab.hosts.sorted { a, b in
+                    let aa = Lab.isAppleHost(a.name), ba = Lab.isAppleHost(b.name)
+                    return aa != ba ? !aa : a.up + a.down > b.up + b.down
+                }.prefix(30)) { h in
                     HStack(spacing: 8) {
                         Text(h.name).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle).help(h.addresses.joined(separator: ", "))
+                            .foregroundStyle(Lab.isAppleHost(h.name) ? .secondary : .primary)
+                        if Lab.isAppleHost(h.name) {
+                            Pill(text: "Apple", color: .gray, symbol: "apple.logo").help("One of Apple's servers: usually macOS's own background traffic.")
+                        }
                         if h.tls == "refusedByProgram" {
                             Pill(text: String(localized: "Refused the lab certificate"), color: .orange, symbol: "lock.trianglebadge.exclamationmark")
                                 .help("It would not talk through the lab's certificate (certificate pinning), so what it sent stayed encrypted.")

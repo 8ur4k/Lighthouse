@@ -1,4 +1,5 @@
 import Foundation
+import WatchtowerKit
 import Network
 import Security
 
@@ -21,12 +22,7 @@ final class LabTLS {
     /// Apple's own servers that refused it are remembered for every later run (macOS pins them: Gatekeeper's online
     /// check, push, iCloud). Only Apple's domains, so a program cannot put its own server on the list.
     private var pinnedFile: URL { dir.appendingPathComponent("apple-pinned.txt") }
-    static let appleDomains = ["apple.com", "icloud.com", "apple-cloudkit.com", "mzstatic.com", "cdn-apple.com", "aaplimg.com",
-                               "apple-dns.net", "icloud-content.com", "apple.news", "itunes.com"]
-    static func isApple(_ host: String) -> Bool {
-        let h = host.lowercased()
-        return appleDomains.contains { h == $0 || h.hasSuffix("." + $0) }
-    }
+    static func isApple(_ host: String) -> Bool { Lab.isAppleHost(host) }
 
     func noteRefused(_ host: String) {
         refused.insert(host)

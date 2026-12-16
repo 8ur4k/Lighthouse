@@ -410,6 +410,17 @@ enum LabSystemWork {
         return names
     }()
 
+    /// Last words of Apple's own app names with a space ("System Settings" → "settings").
+    static let appleAppLastWords: Set<String> = {
+        var words: Set<String> = []
+        for dir in ["/System/Library/CoreServices", "/System/Applications", "/System/Applications/Utilities"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".app") && f.contains(" ") {
+                if let w = (f as NSString).deletingPathExtension.split(separator: " ").last { words.insert(w.lowercased()) }
+            }
+        }
+        return words
+    }()
+
     /// A log subject (bundle id or path) that is macOS's own.
     static func appleSubject(_ s: String) -> Bool {
         s.hasPrefix("com.apple.") || s.hasPrefix("/System/") || s.hasPrefix("/usr/") || s.hasPrefix("/Library/Apple/")
@@ -423,7 +434,7 @@ enum LabSystemWork {
         var n = component.lowercased()
         for ext in [".plist", ".db", ".sqlite", ".savedstate", ".bundle"] where n.hasSuffix(ext) { n = String(n.dropLast(ext.count)) }
         if n.hasSuffix(".aapbz") { return true }    // Apple's own analysis archives (Photos, Spotlight)
-        return n.hasPrefix("com.apple.") || n.hasPrefix("group.com.apple.") || appleNames.contains(n)
+        return n.hasPrefix("com.apple.") || n.hasPrefix("group.com.apple.") || n.hasPrefix("systemgroup.com.apple.") || appleNames.contains(n)
             || (loose && n.count >= 6 && (appleNames.contains(n + "d") || appleFrameworks.contains(n)))
     }
 
@@ -441,7 +452,15 @@ enum LabSystemWork {
 
     static func reason(key: String, category: InstallCategory, status: InstallItemStatus, paths: [String], processes: [String]) -> String? {
         guard dataCategories.contains(category) else { return nil }
-        if processes.contains(where: { !$0.isEmpty && !appleNames.contains($0.lowercased()) && !["bash", "sh", "zsh"].contains($0) }) {
+        let last = (key as NSString).lastPathComponent.lowercased()
+        let appleKey = ["com.apple.", "group.com.apple.", "systemgroup.com.apple."].contains(where: { last.hasPrefix($0) })
+        // fs_usage cuts a name at its first space ("System Settings" → "Settings"): only trusted on a folder named Apple's.
+        func apple(_ p: String) -> Bool {
+            let n = p.lowercased()
+            return appleNames.contains(n) || appleProgramNames.contains(n) || ["bash", "sh", "zsh"].contains(n)
+                || (appleKey && appleAppLastWords.contains(n))
+        }
+        if processes.contains(where: { !$0.isEmpty && !apple($0) }) {
             // Detailed mode named a program that is not one of Apple's services: not ours to dismiss.
             return nil
         }

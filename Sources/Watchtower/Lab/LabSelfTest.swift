@@ -91,6 +91,9 @@ enum LabSelfTest {
         check("daemon-named folder is macOS's own", sw(home + "/Library/MediaAnalysis", .other, .modified, [home + "/Library/MediaAnalysis/a"], []) == "appleService")
         check("a short or look-alike name is not Apple's", sw(home + "/Library/Application Support/Weather", .support, .created,
                                                               [home + "/Library/Application Support/Weather/a"], []) == nil)
+        check("System Settings' own cache is macOS's own", sw(home + "/Library/Group Containers/com.apple.systempreferences.cache", .container, .created,
+                                                              [home + "/Library/Group Containers/com.apple.systempreferences.cache/a"], ["Settings"]) == "appleService")
+        check("systemgroup preferences are macOS's own", sw(home + "/Library/Preferences/systemgroup.com.apple.icloud.x.plist", .preferences, .modified, [], []) == "appleService")
         print(ok ? "All lab checks passed." : "Some lab checks FAILED.")
         return ok
     }

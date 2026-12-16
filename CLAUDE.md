@@ -383,6 +383,23 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   read offline as a logarchive (launchd spawns, Gatekeeper, XProtect, BTM, TCC); network summary; detailed mode adds programs
   per change. The run's disk is deleted after the report. AI gets `analysis_lab` metadata (`LabAI`, query values stripped).
   `Watchtower --lab-selftest` checks the report pieces on made-up data.
+- Learned live (2026-12-16, macOS 27.3 guest):
+  - The guest clock follows the VM's own clock (`AppleVirtualPlatformRTCPlugin`); timed never asks the router's NTP again, so
+    "Move Clock Forward" only works in detailed mode: the root recorder polls `http://192.168.1.1/clock` ("<offset> <epoch>")
+    every 5 s and sets `date` (network time off). Invisible mode hides it.
+  - eslogger can start in the guest and report nothing (no Full Disk Access): the recorder checks it by real output, else fs_usage.
+    When its source ends it kills its own `nc` (macOS nc waits forever after stdin closes).
+  - Gatekeeper's online check (api.apple-cloudkit.com) and other Apple services pin certificates; a TLS 1.3 client may refuse
+    with an alert and keep the socket open. A refusal = alert record from the guest or no local handshake within 8 s; Apple
+    domains (`Lab.isAppleHost`) are remembered in `ca/apple-pinned.txt` and passed through unread in every later run.
+  - The guest log: `log show` needs an Info.plist built from the timesync files (`LabGuestLog.archiveInfo`). Apple subjects
+    (TCC), Apple spawns, routine trust and BTM store lines and the lab's own recorder are left out; per-kind caps.
+  - Detailed runs diff against `base-detailed-index.tsv` (made at the first detailed run), not the plain base listing.
+  - ARP for other home addresses is logged ("arp", refusedLocal) and never answered (one MAC for all would be detectable).
+  - Shutdown: `requestStop` shows "shut down now?" in the guest; the session presses Return after 2.5 s.
+  - Clean copies: Safari restored setup tabs as if the program opened them; the setup scripts turn off window restoring.
+  - `WT_LAB_DEV=1` (e.g. `launchctl setenv`) makes the lab accept typed text via the distributed notification
+    `io.watchtower.lab.type` (Turkish Q key codes; for driving setup in tests only). Unset it afterwards.
 
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
