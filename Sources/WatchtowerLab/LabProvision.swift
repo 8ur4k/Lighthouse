@@ -78,6 +78,12 @@ open -g -a TextEdit "$H/Documents/Tatil planı.rtf"; sleep 3; pkill -x TextEdit
 open -g -a Preview "$H/Pictures/iPhone/$(ls "$H/Pictures/iPhone" | head -1)"; sleep 3; pkill -x Preview
 step browsing
 
+# Every analysis starts clean: nothing reopens its windows at login (Safari's tabs from here would look like the
+# analysed program's traffic).
+defaults write -g NSQuitAlwaysKeepsWindows -bool false
+defaults write com.apple.loginwindow TALLogoutSavesState -bool false
+find "$H/Library/Daemon Containers" -maxdepth 6 -name "*.savedState" -path "*Saved Application State*" -exec rm -rf {} + 2>/dev/null
+rm -rf "$H/Library/Saved Application State"/*.savedState 2>/dev/null
 rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" "$H/.lab-firstrun.sh"
 step done
 sleep 2
@@ -130,6 +136,12 @@ S chown root:wheel /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
 S chmod 644 /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
 rm -f /tmp/wt-rec.sh /tmp/wt-rec.plist
 H="/Users/$U"
+# Every analysis starts clean: nothing reopens its windows at login (Safari's tabs from here would look like the
+# analysed program's traffic).
+defaults write -g NSQuitAlwaysKeepsWindows -bool false
+defaults write com.apple.loginwindow TALLogoutSavesState -bool false
+find "$H/Library/Daemon Containers" -maxdepth 6 -name "*.savedState" -path "*Saved Application State*" -exec rm -rf {} + 2>/dev/null
+rm -rf "$H/Library/Saved Application State"/*.savedState 2>/dev/null
 rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" "$H/.lab-firstrun.sh"
 step done
 sleep 2

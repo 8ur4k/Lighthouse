@@ -3784,3 +3784,9 @@
 "A plain PDF app" = "Sıradan bir PDF uygulaması";
 "It only added the app itself." = "Yalnızca uygulamanın kendisini ekledi.";
 "Looks safe to install." = "Kurmak güvenli görünüyor.";
+"macOS's own background work" = "macOS'un kendi arka plan işleri";
+"%lld changes that look like macOS's own, kept apart" = "macOS'un kendisine ait görünen %lld değişiklik, ayrı tutuldu";
+"Caches, preferences and databases named after Apple's own services (App Store, Family Sharing, Gatekeeper…). Launch items, apps and helpers are never put here, whatever their name." = "Apple'ın kendi servislerinin adını taşıyan önbellekler, tercih dosyaları ve veritabanları (App Store, Aile Paylaşımı, Gatekeeper…). Başlangıç öğeleri, uygulamalar ve yardımcılar adı ne olursa olsun buraya asla konmaz.";
+"named after an Apple service" = "bir Apple servisinin adını taşıyor";
+"inside Apple's folders" = "Apple'ın klasörlerinin içinde";
+"system database" = "sistem veritabanı";

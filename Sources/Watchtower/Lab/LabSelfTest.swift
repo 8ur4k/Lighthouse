@@ -76,6 +76,17 @@ enum LabSelfTest {
         check("fs_usage mode read", m2 == "fs" && e2.count == 2)
         check("fs_usage path with spaces", e2.first?.path == "/Users/emre/Library/Application Support/Evil Stuff/cfg.json" && e2.first?.process == "evil")
         check("fs_usage delete", e2.last?.op == "delete")
+
+        // macOS's own background work vs the program's.
+        let sw = { (k: String, c: InstallCategory, st: InstallItemStatus, p: [String], pr: [String]) in LabSystemWork.reason(key: k, category: c, status: st, paths: p, processes: pr) }
+        check("Apple service cache is macOS's own", sw(home + "/Library/Caches/familycircled", .cache, .created, [home + "/Library/Caches/familycircled/x"], []) == "appleService")
+        check("com.apple folder inside is macOS's own", sw("/private/var/db/appstore", .other, .modified,
+                                                          ["/private/var/db/appstore/Library/Caches/com.apple.AppleMediaServices/a"], []) == "appleFolder")
+        check("modified system database is macOS's own", sw("/private/var/db/gkopaque.bundle/Contents/Resources", .other, .modified, [], []) == "systemDatabase")
+        check("com.apple launch agent never dismissed", sw(home + "/Library/LaunchAgents/com.apple.update.plist", .launchAgent, .created, [], []) == nil)
+        check("program data never dismissed", sw(home + "/Library/Application Support/Weather Pro", .support, .created,
+                                                [home + "/Library/Application Support/Weather Pro/first-run"], []) == nil)
+        check("a non-Apple writer is never dismissed", sw(home + "/Library/Caches/com.apple.fake", .cache, .created, [], ["evil"]) == nil)
         print(ok ? "All lab checks passed." : "Some lab checks FAILED.")
         return ok
     }

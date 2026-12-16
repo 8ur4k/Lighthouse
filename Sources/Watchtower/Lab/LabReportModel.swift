@@ -19,6 +19,8 @@ struct InstallLabInfo: Codable, Hashable, Sendable {
     var userFiles: [LabUserFolder] = []
     var guestEvents: [LabGuestEvent] = []
     var noiseDropped = 0
+    /// Changes that look like macOS's own background work (Apple service names, com.apple folders): shown apart, never hidden.
+    var systemItems: [LabSystemItem]?
     /// Detailed mode: programs that ran in the lab Mac (paths, home shown as this Mac's), and how they were recorded.
     var executed: [String] = []
     var agentMode: String?               // "es" (Endpoint Security) | "fs" (fs_usage)
@@ -60,6 +62,13 @@ struct LabRefusal: Codable, Hashable, Sendable {
 }
 
 /// A folder of the made-up person's own files (Documents, Pictures…) that the program touched.
+struct LabSystemItem: Codable, Hashable, Sendable, Identifiable {
+    var id: String { path }
+    var path: String
+    var status: InstallItemStatus
+    var reason: String                   // "appleService" | "appleFolder" | "systemDatabase"
+}
+
 struct LabUserFolder: Codable, Hashable, Sendable {
     var path: String
     var created: Int

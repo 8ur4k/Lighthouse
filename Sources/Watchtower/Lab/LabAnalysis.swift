@@ -127,6 +127,7 @@ enum LabAnalysis {
             var items: [String: InstallItem] = [:]
             var events: [InstallEvent] = []
             var folders: [String: LabUserFolder] = [:]
+            var changedPaths: [String: [String]] = [:]
             let start = (status.started ?? cfg.created).timeIntervalSince1970 - 5
             let end = (status.ended ?? Date()).timeIntervalSince1970 + status.timeJumps.reduce(0) { $0 + $1.seconds } + 120
             for c in changes(run: list, base: base, account: account) {
@@ -146,6 +147,7 @@ enum LabAnalysis {
                 // The item is created if its own key is new; a change inside an existing one makes it modified.
                 if c.host == key { it.status = c.status } else if it.status == .created, list[c.rel] != nil, base[relKey(key, account)] != nil { it.status = .modified }
                 it.touches += 1
+                if changedPaths[key, default: []].count < 60 { changedPaths[key, default: []].append(c.host) }
                 if when >= start, when <= end {
                     it.firstSeen = min(it.firstSeen, t); it.lastSeen = max(it.lastSeen, t)
                     if c.status != .deleted, !c.entry.dir, events.count < 3000 {
@@ -216,6 +218,17 @@ enum LabAnalysis {
             }
             events.sort { $0.t < $1.t }
 
+            // macOS's own background work, told apart by names from this Mac's sealed system volume; kept out of the
+            // items (shown in its own card and given to the AI).
+            var systemItems: [LabSystemItem] = []
+            for (k, it) in items {
+                guard let why = LabSystemWork.reason(key: k, category: it.category, status: it.status, paths: changedPaths[k] ?? [],
+                                                     processes: it.processes) else { continue }
+                systemItems.append(LabSystemItem(path: k, status: it.status, reason: why))
+                items[k] = nil
+                events.removeAll { $0.item == k }
+            }
+
             var report = InstallReport(title: fileName, trigger: .lab, started: status.started ?? cfg.created)
             report.triggerDetail = cfg.internet == .fake ? String(localized: "fake internet") : String(localized: "mediated internet")
             report.ended = status.ended ?? Date()
@@ -230,6 +243,7 @@ enum LabAnalysis {
                                       macOS: lab.macOS, account: account, file: fileName)
             info.filePath = cfg.file
             info.noiseDropped = dropped
+            info.systemItems = systemItems.isEmpty ? nil : systemItems.sorted { $0.path < $1.path }
             info.executed = executed
             info.agentMode = agentMode
             info.userFiles = folders.values.sorted { $0.path < $1.path }
@@ -347,7 +361,88 @@ enum LabNetSummary {
 
 /// The lab Mac's own log, read from its disk afterwards (`log show` on a log archive made of its diagnostics folders):
 /// programs that started, asked for permissions, added login items, were checked by Gatekeeper / XProtect.
+/// Tells macOS's own background changes in the lab Mac apart (App Store caches, Family Sharing, Gatekeeper's database…).
+/// Only data (caches, preferences, other places) can be called so: launch items, apps, helpers, shell files never are,
+/// whatever their name (malware likes com.apple names). A change a non-Apple program made (detailed mode) never is.
+enum LabSystemWork {
+    /// Names of Apple's own services: labels (and their last part) and program names from the sealed system volume.
+    static let appleNames: Set<String> = {
+        var names: Set<String> = []
+        for dir in ["/System/Library/LaunchDaemons", "/System/Library/LaunchAgents"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".plist") {
+                guard let d = NSDictionary(contentsOfFile: dir + "/" + f) else { continue }
+                if let label = d["Label"] as? String {
+                    names.insert(label.lowercased())
+                    if let last = label.split(separator: ".").last, last.count >= 5 { names.insert(String(last).lowercased()) }
+                }
+                let prog = (d["Program"] as? String) ?? (d["ProgramArguments"] as? [String])?.first
+                if let p = prog { let n = (p as NSString).lastPathComponent; if n.count >= 5 { names.insert(n.lowercased()) } }
+            }
+        }
+        return names
+    }()
+    static let dataCategories: Set<InstallCategory> = [.cache, .preferences, .other, .support, .container, .logs, .temp]
+
+    static func appleName(_ component: String) -> Bool {
+        var n = component.lowercased()
+        for ext in [".plist", ".db", ".sqlite", ".savedstate", ".bundle"] where n.hasSuffix(ext) { n = String(n.dropLast(ext.count)) }
+        return n.hasPrefix("com.apple.") || n.hasPrefix("group.com.apple.") || appleNames.contains(n)
+    }
+
+    static func reason(key: String, category: InstallCategory, status: InstallItemStatus, paths: [String], processes: [String]) -> String? {
+        guard dataCategories.contains(category) else { return nil }
+        if processes.contains(where: { !$0.isEmpty && !appleNames.contains($0.lowercased()) && !["bash", "sh", "zsh"].contains($0) }) {
+            // Detailed mode named a program that is not one of Apple's services: not ours to dismiss.
+            return nil
+        }
+        if appleName((key as NSString).lastPathComponent) { return "appleService" }
+        let rest = paths.map { p -> [String] in
+            let tail = p.hasPrefix(key) ? String(p.dropFirst(key.count)) : p
+            return tail.split(separator: "/").map(String.init)
+        }
+        if !rest.isEmpty, rest.allSatisfy({ comps in comps.contains(where: appleName) }) { return "appleFolder" }
+        if status == .modified, key.hasPrefix("/private/var/db/") { return "systemDatabase" }
+        return nil
+    }
+}
+
 enum LabGuestLog {
+    /// Info.plist of a log archive: its oldest and newest time references (boot UUID, continuous time, wall time),
+    /// read from the timesync files (boot records 0xbbb0, 48 bytes; sync records "Ts", 32 bytes).
+    static func archiveInfo(timesync: URL) -> [String: Any]? {
+        var refs: [(boot: String, ct: UInt64, wall: Int64)] = []
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: timesync.path)) ?? []).filter { $0.hasSuffix(".timesync") }.sorted()
+        for name in names {
+            guard let d = FileManager.default.contents(atPath: timesync.appendingPathComponent(name).path) else { continue }
+            let b = [UInt8](d)
+            func u16(_ i: Int) -> UInt16 { UInt16(b[i]) | UInt16(b[i + 1]) << 8 }
+            func u64(_ i: Int) -> UInt64 { (0..<8).reduce(UInt64(0)) { $0 | UInt64(b[i + $1]) << (8 * UInt64($1)) } }
+            var i = 0, boot = ""
+            while i + 32 <= b.count {
+                if u16(i) == 0xbbb0 {
+                    let size = Int(u16(i + 2))
+                    guard size >= 40, i + 40 <= b.count else { break }
+                    boot = UUID(uuid: (b[i+8], b[i+9], b[i+10], b[i+11], b[i+12], b[i+13], b[i+14], b[i+15],
+                                       b[i+16], b[i+17], b[i+18], b[i+19], b[i+20], b[i+21], b[i+22], b[i+23])).uuidString
+                    refs.append((boot, 0, Int64(bitPattern: u64(i + 32))))
+                    i += size
+                } else if b[i] == 0x54, b[i + 1] == 0x73, b[i + 2] == 0x20, !boot.isEmpty {
+                    refs.append((boot, u64(i + 8), Int64(bitPattern: u64(i + 16))))
+                    i += 32
+                } else { break }
+            }
+        }
+        guard let first = refs.first, let last = refs.last else { return nil }
+        func ref(_ r: (boot: String, ct: UInt64, wall: Int64)) -> [String: Any] {
+            ["ContinuousTime": NSNumber(value: r.ct), "UUID": r.boot, "WallTime": NSNumber(value: r.wall)]
+        }
+        var info: [String: Any] = ["OSArchiveVersion": 4, "ArchiveIdentifier": UUID().uuidString, "EndTimeRef": ref(last)]
+        for key in ["PersistMetadata", "SpecialMetadata", "SignpostMetadata", "HighVolumeMetadata", "LiveMetadata"] {
+            info[key] = ["OldestTimeRef": ref(first)]
+        }
+        return info
+    }
+
     static func events(root: URL, from: Date, to: Date) -> [LabGuestEvent] {
         let fm = FileManager.default
         let diag = root.appendingPathComponent("private/var/db/diagnostics"), uuid = root.appendingPathComponent("private/var/db/uuidtext")
@@ -362,23 +457,26 @@ enum LabGuestLog {
             for name in (try? fm.contentsOfDirectory(atPath: uuid.path)) ?? [] {
                 try? fm.copyItem(at: uuid.appendingPathComponent(name), to: archive.appendingPathComponent(name))
             }
-            let info: [String: Any] = ["OSArchiveVersion": 4]
+            // `log show` reads a folder only with the time metadata `log collect` writes: built from the guest's timesync files.
+            guard let info = archiveInfo(timesync: archive.appendingPathComponent("timesync")) else { return [] }
             try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: archive.appendingPathComponent("Info.plist"))
         } catch { return [] }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; f.locale = Locale(identifier: "en_US_POSIX")
         let predicate = """
         (process == "launchd" AND eventMessage CONTAINS "Successfully spawned") OR \
-        (subsystem == "com.apple.syspolicy" AND eventMessage CONTAINS[c] "gk") OR \
+        (subsystem == "com.apple.syspolicy" AND (eventMessage CONTAINS[c] "gk" OR eventMessage CONTAINS[c] "assessment" OR \
+         eventMessage CONTAINS[c] "quarantine" OR eventMessage CONTAINS[c] "prompt")) OR \
         (subsystem == "com.apple.xprotect") OR \
         (subsystem == "com.apple.backgroundtaskmanagement" AND eventMessage CONTAINS[c] "item") OR \
         (subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_SUBJECT") OR \
-        (process == "kernel" AND eventMessage CONTAINS "Sandbox:") OR \
+        (process == "kernel" AND eventMessage CONTAINS "Sandbox:" AND eventMessage CONTAINS " deny") OR \
         (subsystem == "com.apple.securityd" AND eventMessage CONTAINS[c] "trust")
         """
         let (st, out, _) = LabDisk.run("/usr/bin/log", ["show", archive.path, "--start", f.string(from: from), "--end", f.string(from: to),
                                                         "--style", "ndjson", "--predicate", predicate])
         guard st == 0 else { return [] }
         var events: [LabGuestEvent] = []
+        var perKind: [String: Int] = [:]
         let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let tf = DateFormatter(); tf.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSSSSZ"; tf.locale = Locale(identifier: "en_US_POSIX")
         for line in String(decoding: out, as: UTF8.self).split(separator: "\n") {
@@ -395,8 +493,11 @@ enum LabGuestLog {
             else if sub.contains("TCC") { kind = "permission" }
             else if proc == "kernel" { kind = "sandbox" }
             else { kind = "trust" }
+            // Each kind has its own cap: Apple's daemons write hundreds of sandbox lines, which must not crowd out
+            // the Gatekeeper or login item lines.
+            perKind[kind, default: 0] += 1
+            if perKind[kind]! > 400 { continue }
             events.append(LabGuestEvent(t: ts, process: proc, kind: kind, text: String(msg.prefix(400))))
-            if events.count >= 2000 { break }
         }
         return events
     }
