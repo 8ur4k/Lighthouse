@@ -117,7 +117,13 @@ enum NetSelfTest {
             q.async { tls.serverPort(for: "api.example.net") { _ in sem3.signal() } }
             _ = sem3.wait(timeout: .now() + 10)
             print("   a new name costs \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+            q.sync { tls.noteRefused("api.apple-cloudkit.com"); tls.noteRefused("updates.evil.example") }
             tls.stop()
+            if let again = try? LabTLS(dir: tmp.appendingPathComponent("ca2"), queue: q) {
+                check(again.refused.contains("api.apple-cloudkit.com"), "Apple's pinned servers are remembered for later runs")
+                check(!again.refused.contains("updates.evil.example"), "other servers are not remembered")
+                check(!LabTLS.isApple("apple.com.evil.example") && !LabTLS.isApple("notapple.com"), "look-alike names are not Apple's")
+            }
         } else { check(false, "lab root certificate") }
 
         print(ok ? "OK" : "FAILED")
