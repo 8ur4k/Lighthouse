@@ -3,6 +3,14 @@ import Foundation
 /// The Analysis Lab, shared by the app and `Watchtower Lab.app`: a throwaway macOS virtual machine for one suspicious
 /// file at a time. Folders, the lab's state and one analysis ("run") are plain JSON files in the lab folder.
 public enum Lab {
+    /// Apple's own server domains (macOS's background traffic; the lab passes pinned ones through).
+    public static let appleDomains = ["apple.com", "icloud.com", "apple-cloudkit.com", "mzstatic.com", "cdn-apple.com", "aaplimg.com",
+                                      "apple-dns.net", "icloud-content.com", "apple.news", "itunes.com"]
+    public static func isAppleHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return appleDomains.contains { h == $0 || h.hasSuffix("." + $0) } || h.hasSuffix(".apple")
+    }
+
     public static let bundleID = "io.watchtower.lab"
 
     /// ~/Library/Application Support/Watchtower/Lab
