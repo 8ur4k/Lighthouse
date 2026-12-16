@@ -29,6 +29,7 @@ extension DemoData {
         populateMixer(app)
         populateRules(app, now)
         populateInstalls(app, now)
+        populateLab(app, now)
         populateDPI(app, now)
         populateReplay(app, now)
         populateAssistant(app, now)
@@ -350,6 +351,76 @@ extension DemoData {
         r2.items = [InstallItem(path: "/Library/Fonts/Example Sans.ttf", category: .fonts, status: .created, size: 1_800_000, touches: 1, processes: ["installer"], firstSeen: r2.started, lastSeen: r2.started)]
         r2.receipts = [InstallReceipt(id: "com.example.fontpack", version: "1.0", location: "/", files: 12)]
         app.installs.reports = [r, r2]
+    }
+
+    // MARK: Analysis Lab
+
+    static func populateLab(_ app: AppModel, _ now: Date) {
+        var st = LabState()
+        st.phase = .ready; st.macOS = "27.3 (26C62)"; st.account = Lab.defaultAccount; st.fullName = Lab.defaultFullName; st.hasRootCertificate = true
+        app.lab.state = st
+        app.lab.diskUsage = 21_400_000_000
+        let start = now.addingTimeInterval(-50 * 60)
+        func it(_ path: String, _ c: InstallCategory, _ s: InstallItemStatus, _ size: Int64, _ dt: TimeInterval) -> InstallItem {
+            InstallItem(path: path, category: c, status: s, size: size, touches: 2, processes: [], firstSeen: start.addingTimeInterval(dt), lastSeen: start.addingTimeInterval(dt + 5))
+        }
+        let home = InstallPaths.home
+        var r = InstallReport(title: "FreeGame-Crack.dmg", trigger: .lab, triggerDetail: String(localized: "mediated internet"), started: start, ended: start.addingTimeInterval(9 * 60))
+        r.subjects = [InstallSubject(path: "/Applications/Free Game.app", name: "Free Game", bundleID: "com.example.freegame", version: "1.0", signer: String(localized: "Ad-hoc signed (no developer)"), size: 182_000_000)]
+        var agent = it(home + "/Library/LaunchAgents/com.apple.system.update.plist", .launchAgent, .created, 640, 140)
+        agent.detail = String(localized: "Runs: \(home + "/.local/share/upd/upd")") + " · " + String(localized: "starts at login")
+        r.items = [
+            it("/Applications/Free Game.app", .app, .created, 182_000_000, 30),
+            agent,
+            it(home + "/.local", .hidden, .created, 2_300_000, 135),
+            it(home + "/Library/Application Support/Free Game", .support, .created, 4_100_000, 60),
+            it(home + "/Library/Preferences/com.example.freegame.plist", .preferences, .created, 2_000, 61),
+        ]
+        r.shellChanges = [InstallShellChange(path: home + "/.zprofile", added: ["export PATH=\"$HOME/.local/share/upd:$PATH\""], removed: [])]
+        r.eventCount = 38
+        r.trace = "lab"
+        var lab = InstallLabInfo(runID: "demo-1", internet: "mediated", https: "read", watch: "invisible", macOS: st.macOS, account: Lab.defaultAccount, file: "FreeGame-Crack.dmg")
+        lab.hosts = [
+            LabHost(name: "cdn.example-games.net", addresses: ["203.0.113.40"], ports: [443], connections: 3, up: 9_000, down: 21_000_000, tls: "intercepted", first: start.addingTimeInterval(70)),
+            LabHost(name: "api.example-stats.io", addresses: ["198.51.100.23"], ports: [443], connections: 6, up: 2_600_000, down: 14_000, tls: "intercepted", first: start.addingTimeInterval(210)),
+            LabHost(name: "203.0.113.99", addresses: ["203.0.113.99"], ports: [8443], connections: 2, up: 41_000, down: 3_000, tls: "refusedByProgram", first: start.addingTimeInterval(240)),
+        ]
+        lab.http = [
+            LabHTTP(t: start.addingTimeInterval(70), method: "GET", host: "cdn.example-games.net", path: "/assets/pack1.bin", status: 200, tls: true, requestBytes: nil, responseBytes: 21_000_000, userAgent: "FreeGame/1.0", bodyPreview: nil),
+            LabHTTP(t: start.addingTimeInterval(210), method: "POST", host: "api.example-stats.io", path: "/v2/collect?id", status: 200, tls: true, requestBytes: 2_550_000, responseBytes: 12, userAgent: "curl/8.7.1", bodyPreview: "--boundary Content-Disposition: form-data; name=\"file\"; filename=\"Kira sözleşmesi notlar.docx\""),
+        ]
+        lab.dnsNames = ["cdn.example-games.net", "api.example-stats.io", "smtp.example-mail.com"]
+        lab.refused = [LabRefusal(t: start.addingTimeInterval(260), target: "smtp.example-mail.com:587", reason: "refusedMail"),
+                       LabRefusal(t: start.addingTimeInterval(262), target: "192.168.1.20:445", reason: "refusedLocal")]
+        lab.certificateRefusedBy = ["203.0.113.99"]
+        lab.timeJumps = [86_400]
+        lab.guestEvents = [
+            LabGuestEvent(t: start.addingTimeInterval(32), process: "syspolicyd", kind: "gatekeeper", text: "GK scan complete: Free Game.app (not notarized, user override)"),
+            LabGuestEvent(t: start.addingTimeInterval(140), process: "backgroundtaskmanagementd", kind: "loginItem", text: "New login item: com.apple.system.update (developer unknown)"),
+            LabGuestEvent(t: start.addingTimeInterval(205), process: "tccd", kind: "permission", text: "AUTHREQ_SUBJECT: upd asks for Documents folder access"),
+        ]
+        lab.noiseDropped = 214
+        lab.filePath = home + "/Downloads/FreeGame-Crack.dmg"
+        r.lab = lab
+        r.hosts = lab.hosts.map { InstallHost(host: $0.name, process: "", bytes: $0.up + $0.down) }
+        r.aiReview = InstallAIReview(date: now.addingTimeInterval(-20 * 60), result: AIExplanation(
+            title: String(localized: "Do not install: it sends documents out"),
+            summary: String(localized: "Besides the game it added a hidden program that starts at every login under a fake Apple name, changed a Terminal start-up file and uploaded a document from the user's folder to an unknown server. It also tried to send mail and to reach other computers on the home network."),
+            risk: "high", verdict: String(localized: "Do not install this on your Mac."),
+            points: [String(localized: "Not signed by any developer.")], actions: [String(localized: "Delete the file you downloaded.")]),
+            flagged: [InstallAIFlag(path: agent.path, reason: String(localized: "Pretends to be Apple and starts a hidden program at every login."), risk: "high")])
+        var cfg = LabRunConfig(id: "demo-1", file: lab.filePath ?? "")
+        cfg.created = start
+        var status = LabRunStatus(); status.phase = .finished; status.started = start; status.ended = start.addingTimeInterval(9 * 60)
+        var cfg2 = LabRunConfig(id: "demo-2", file: home + "/Downloads/PDF Tools.pkg")
+        cfg2.created = now.addingTimeInterval(-2 * 86_400); cfg2.internet = .fake
+        var r2 = InstallReport(title: "PDF Tools.pkg", trigger: .lab, triggerDetail: String(localized: "fake internet"), started: cfg2.created, ended: cfg2.created.addingTimeInterval(240))
+        r2.items = [InstallItem(path: "/Applications/PDF Tools.app", category: .app, status: .created, size: 48_000_000, touches: 1, processes: [], firstSeen: cfg2.created, lastSeen: cfg2.created)]
+        r2.lab = InstallLabInfo(runID: "demo-2", internet: "fake", https: "read", watch: "invisible", macOS: st.macOS, account: Lab.defaultAccount, file: "PDF Tools.pkg")
+        r2.aiReview = InstallAIReview(date: cfg2.created.addingTimeInterval(300), result: AIExplanation(title: String(localized: "A plain PDF app"),
+            summary: String(localized: "It only added the app itself."), risk: "low", verdict: String(localized: "Looks safe to install."), points: nil, actions: nil), flagged: [])
+        var status2 = LabRunStatus(); status2.phase = .finished
+        app.lab.runs = [LabModel.LabRunEntry(config: cfg, status: status, report: r), LabModel.LabRunEntry(config: cfg2, status: status2, report: r2)]
     }
 
     // MARK: DPI Bypass

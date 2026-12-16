@@ -50,7 +50,7 @@ extension InstallDetective {
                 a["writer_signers"] = .array(Array(Set(w.map { $0.apple == true ? "Apple" : ($0.team ?? "unsigned or ad-hoc") })).sorted().map { .string($0) })
             }
             if let origin = it.origin { a["origin"] = .string(origin == .install ? "installation_process_tree" : "apple_tool_not_linked") }
-            else if it.existedBefore && it.status != .deleted { a["writer_unknown"] = .bool(true) }
+            else if it.existedBefore && it.status != .deleted && r.lab == nil { a["writer_unknown"] = .bool(true) }
             if let d = it.detail { a["detail"] = .string(AIPrivacy.text(d)) }
             if it.later == true { a["appeared_after_install_days"] = .string(days(it.firstSeen)) }
             if let t = it.laterTouches, t > 0 { a["changes_after_install"] = .num(t) }
@@ -83,6 +83,7 @@ extension InstallDetective {
                  "kind": .string($0.category.rawValue), "times": .num($0.count)]
             })
         }
+        if let lab = r.lab { o["analysis_lab"] = LabAI.payload(lab) }
         if let note, !note.trimmingCharacters(in: .whitespaces).isEmpty { o["user_note"] = .string(note) }
         return (.object(o), ids)
     }
@@ -109,10 +110,11 @@ extension AIService {
     "suspicious" lists only items given in the data, by their id; leave it empty when nothing is suspicious. If the user left a note, take it into account first.
     """)
 
-    func reviewInstall(_ payload: JSONValue, ids: [String: String]) async throws -> InstallAIReview {
+    func reviewInstall(_ payload: JSONValue, ids: [String: String], lab: Bool = false) async throws -> InstallAIReview {
         let text = payload.compactString()
         lastPayloadPreview = text
-        let c = try await complete(messages: [["role": "system", "content": .string(AIService.installSystem)], ["role": "user", "content": .string(text)]],
+        let system = lab ? AIService.installSystem + "\n" + AIService.labSystem : AIService.installSystem
+        let c = try await complete(messages: [["role": "system", "content": .string(system)], ["role": "user", "content": .string(text)]],
                                    json: true, maxTokens: 3000)
         guard let t = c.content, let j = JSONValue.parse(t) else { throw AIError(message: String(localized: "The AI response could not be understood.")) }
         let result = AIExplanation(title: j["title"]?.stringValue ?? String(localized: "Installation review"), summary: j["summary"]?.stringValue ?? "",

@@ -282,7 +282,7 @@ struct InstallPhase: Codable, Hashable, Sendable {
 }
 
 enum InstallTrigger: String, Codable, Sendable {
-    case manual, diskImage, package, newApp, openedFile, firstLaunch
+    case manual, diskImage, package, newApp, openedFile, firstLaunch, lab
 
     var title: String {
         switch self {
@@ -292,6 +292,7 @@ enum InstallTrigger: String, Codable, Sendable {
         case .newApp: return String(localized: "New app appeared")
         case .openedFile: return String(localized: "Opened while watching")
         case .firstLaunch: return String(localized: "First launch")
+        case .lab: return String(localized: "Tried in the Analysis Lab")
         }
     }
     var symbol: String {
@@ -302,6 +303,7 @@ enum InstallTrigger: String, Codable, Sendable {
         case .newApp: return "app.badge.fill"
         case .openedFile: return "doc.viewfinder"
         case .firstLaunch: return "play.circle.fill"
+        case .lab: return "testtube.2"
         }
     }
 }
@@ -343,6 +345,8 @@ struct InstallReport: Codable, Identifiable, Sendable {
     var followStopped: Bool?
     var later: [InstallLaterChange]?
     var aiReview: InstallAIReview?
+    /// Set for a report made in the Analysis Lab: nothing of it is on this Mac (no removal, no following).
+    var lab: InstallLabInfo?
     /// Why nothing could be backed up (no helper, snapshot failed…).
     var backupNote: String?
 

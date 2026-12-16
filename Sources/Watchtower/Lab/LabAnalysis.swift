@@ -1,0 +1,351 @@
+import Foundation
+import WatchtowerKit
+
+/// Makes a report from a finished lab run, entirely from the outside: the lab Mac's disk compared with the clean one
+/// (minus what macOS changes on its own, measured once by a quiet run), the lab's network record, and the lab Mac's
+/// own log. Paths of the lab Mac's home are shown as `~`, like the person's own.
+enum LabAnalysis {
+    static var baseIndex: URL { Lab.dir.appendingPathComponent("base-index.tsv") }
+    static var noiseFile: URL { Lab.dir.appendingPathComponent("noise.txt") }
+    static var mountPoint: URL { Lab.dir.appendingPathComponent("mnt", isDirectory: true) }
+
+    /// Lists the clean lab Mac once (after the setup).
+    static var baseFiles: URL { Lab.dir.appendingPathComponent("base-files", isDirectory: true) }
+    static let shellNames = [".zshrc", ".zprofile", ".zshenv", ".zlogin", ".bashrc", ".bash_profile", ".profile"]
+
+    static func indexBase(account: String) throws {
+        let m = try LabDisk.mount(LabMachineFiles.disk(Lab.base), at: mountPoint)
+        defer { LabDisk.unmount(m) }
+        try LabDisk.save(LabDisk.list(m.root), to: baseIndex)
+        // Shell start-up files as they were (their changes are shown line by line).
+        try? FileManager.default.removeItem(at: baseFiles)
+        try FileManager.default.createDirectory(at: baseFiles, withIntermediateDirectories: true)
+        for n in shellNames {
+            let src = m.root.appendingPathComponent("Users/\(account)/\(n)")
+            if FileManager.default.fileExists(atPath: src.path) { try? FileManager.default.copyItem(at: src, to: baseFiles.appendingPathComponent(n)) }
+        }
+        for n in ["zshrc", "zprofile", "zshenv", "profile", "bashrc"] {
+            let src = m.root.appendingPathComponent("private/etc/\(n)")
+            if FileManager.default.fileExists(atPath: src.path) { try? FileManager.default.copyItem(at: src, to: baseFiles.appendingPathComponent("etc-" + n)) }
+        }
+    }
+
+    /// Item keys a run without any program changes anyway (from the quiet run after the setup).
+    static func noise() -> Set<String> {
+        guard let s = try? String(contentsOf: noiseFile, encoding: .utf8) else { return [] }
+        return Set(s.split(separator: "\n").map(String.init))
+    }
+
+    struct Change {
+        let rel: String          // path on the lab Mac's data volume
+        let host: String         // the same path as it would be on this Mac (home → this home)
+        let status: InstallItemStatus
+        let entry: LabDisk.Entry
+    }
+
+    /// Changed files of a run's disk compared with the clean index.
+    static func changes(run: [String: LabDisk.Entry], base: [String: LabDisk.Entry], account: String) -> [Change] {
+        let guestHome = "/Users/" + account
+        func host(_ rel: String) -> String {
+            if rel == guestHome || rel.hasPrefix(guestHome + "/") { return InstallPaths.home + rel.dropFirst(guestHome.count) }
+            return InstallPaths.normalize(rel)
+        }
+        var out: [Change] = []
+        for (p, e) in run {
+            if let b = base[p] {
+                if !e.dir, b.size != e.size || abs(b.modified - e.modified) > 0.5 { out.append(Change(rel: p, host: host(p), status: .modified, entry: e)) }
+            } else {
+                out.append(Change(rel: p, host: host(p), status: .created, entry: e))
+            }
+        }
+        for (p, b) in base where run[p] == nil {
+            // Only the top of a deleted tree.
+            let parent = (p as NSString).deletingLastPathComponent
+            if base[parent] != nil, run[parent] == nil { continue }
+            out.append(Change(rel: p, host: host(p), status: .deleted, entry: b))
+        }
+        return out
+    }
+
+    static let userFolders = ["Documents", "Desktop", "Pictures", "Downloads", "Movies", "Music"]
+
+    /// The item key and category of a lab path (user folders group by folder).
+    static func classify(_ hostPath: String) -> (key: String, category: InstallCategory) {
+        for f in userFolders {
+            let root = InstallPaths.home + "/" + f
+            if hostPath == root || hostPath.hasPrefix(root + "/") { return (root, .other) }
+        }
+        let c = InstallPaths.classify(hostPath)
+        return (c.key, c.category)
+    }
+
+    static func run(id: String, lab: LabState) -> Result<InstallReport, Error> {
+        let dir = Lab.run(id)
+        do {
+            guard let cd = try? Data(contentsOf: dir.appendingPathComponent("run.json")),
+                  let cfg = try? JSONDecoder.lab.decode(LabRunConfig.self, from: cd) else {
+                throw NSError(domain: "lab", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The analysis settings are missing.")])
+            }
+            var status = LabRunStatus.load(id) ?? LabRunStatus()
+            let account = lab.account.isEmpty ? Lab.defaultAccount : lab.account
+            if !FileManager.default.fileExists(atPath: baseIndex.path) { try indexBase(account: account) }
+            guard let base = LabDisk.load(baseIndex) else {
+                throw NSError(domain: "lab", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "The clean lab Mac's listing is missing.")])
+            }
+            let m = try LabDisk.mount(LabMachineFiles.disk(dir), at: mountPoint)
+            defer { LabDisk.unmount(m) }
+            let list = LabDisk.list(m.root)
+            let guestEvents = LabGuestLog.events(root: m.root, from: status.started ?? cfg.created,
+                                                 to: (status.ended ?? Date()).addingTimeInterval(status.timeJumps.reduce(0) { $0 + $1.seconds } + 120))
+            let apps = subjects(root: m.root, list: list, base: base)
+
+            let fileName = (cfg.file as NSString).lastPathComponent
+            let placed = "/Users/\(account)/Downloads/\(fileName)"
+            let noiseKeys = noise()
+            var dropped = 0
+            var items: [String: InstallItem] = [:]
+            var events: [InstallEvent] = []
+            var folders: [String: LabUserFolder] = [:]
+            let start = (status.started ?? cfg.created).timeIntervalSince1970 - 5
+            let end = (status.ended ?? Date()).timeIntervalSince1970 + status.timeJumps.reduce(0) { $0 + $1.seconds } + 120
+            for c in changes(run: list, base: base, account: account) {
+                if c.rel == placed || c.rel.hasPrefix(placed + "/") { continue }
+                if InstallPaths.isNoise(c.host) { continue }
+                let (key, cat) = classify(c.host)
+                if noiseKeys.contains(key) || noiseKeys.contains(c.host) { dropped += 1; continue }
+                if userFolders.contains(where: { key == InstallPaths.home + "/" + $0 }) {
+                    var f = folders[key] ?? LabUserFolder(path: key, created: 0, modified: 0, deleted: 0)
+                    switch c.status { case .created: f.created += 1; case .deleted: f.deleted += 1; default: f.modified += 1 }
+                    folders[key] = f
+                }
+                let when = c.status == .created && c.entry.born > 0 ? c.entry.born : c.entry.modified
+                let t = Date(timeIntervalSince1970: when)
+                var it = items[key] ?? InstallItem(path: key, category: cat, status: c.status, firstSeen: t, lastSeen: t)
+                if c.status == .created, !c.entry.dir { it.size += c.entry.size }
+                // The item is created if its own key is new; a change inside an existing one makes it modified.
+                if c.host == key { it.status = c.status } else if it.status == .created, list[c.rel] != nil, base[relKey(key, account)] != nil { it.status = .modified }
+                it.touches += 1
+                if when >= start, when <= end {
+                    it.firstSeen = min(it.firstSeen, t); it.lastSeen = max(it.lastSeen, t)
+                    if c.status != .deleted, !c.entry.dir, events.count < 3000 {
+                        events.append(InstallEvent(t: t, process: "", op: c.status == .created ? "create" : "write", path: c.host, item: key))
+                    }
+                }
+                items[key] = it
+            }
+            // Keys that exist in the clean Mac are modified, never created.
+            for (k, var it) in items where it.status == .created && base[relKey(k, account)] != nil { it.status = .modified; items[k] = it }
+            // What new background items run (read from the lab Mac's disk).
+            for (k, var it) in items where [.launchAgent, .launchDaemon].contains(it.category) && it.status != .deleted {
+                let url = m.root.appendingPathComponent(String(relKey(k, account).dropFirst()))
+                if let d = NSDictionary(contentsOf: url) {
+                    let prog = (d["ProgramArguments"] as? [String])?.joined(separator: " ") ?? (d["Program"] as? String) ?? ""
+                    var bits: [String] = []
+                    if !prog.isEmpty { bits.append(String(localized: "Runs: \(Self.guestToHost(prog, account: account))")) }
+                    if d["RunAtLoad"] as? Bool == true { bits.append(String(localized: "starts at login")) }
+                    if d["KeepAlive"] != nil { bits.append(String(localized: "restarted when it quits")) }
+                    if let i = d["StartInterval"] as? Int { bits.append(String(localized: "every \(i) seconds")) }
+                    if d["Disabled"] as? Bool == true { bits.append(String(localized: "disabled")) }
+                    it.detail = bits.joined(separator: " · ")
+                    items[k] = it
+                }
+            }
+            // Shell start-up files: which lines were added or removed.
+            var shellChanges: [InstallShellChange] = []
+            for n in shellNames {
+                let rel = "/Users/\(account)/\(n)"
+                guard let now = list[rel] else { continue }
+                let old = (try? String(contentsOf: baseFiles.appendingPathComponent(n), encoding: .utf8)) ?? ""
+                if let b = base[rel], b.size == now.size, abs(b.modified - now.modified) < 0.5 { continue }
+                let new = (try? String(contentsOf: m.root.appendingPathComponent(String(rel.dropFirst())), encoding: .utf8)) ?? ""
+                let a = new.components(separatedBy: "\n"), o = old.components(separatedBy: "\n")
+                let added = a.filter { !o.contains($0) && !$0.isEmpty }, removed = o.filter { !a.contains($0) && !$0.isEmpty }
+                if !added.isEmpty || !removed.isEmpty {
+                    shellChanges.append(InstallShellChange(path: InstallPaths.home + "/" + n, added: added.map { Self.guestToHost($0, account: account) },
+                                                           removed: removed.map { Self.guestToHost($0, account: account) }, before: nil, restoredAt: nil))
+                }
+            }
+            events.sort { $0.t < $1.t }
+
+            var report = InstallReport(title: fileName, trigger: .lab, started: status.started ?? cfg.created)
+            report.triggerDetail = cfg.internet == .fake ? String(localized: "fake internet") : String(localized: "mediated internet")
+            report.ended = status.ended ?? Date()
+            report.items = items.values.sorted { ($0.category.risk, $0.firstSeen) > ($1.category.risk, $1.firstSeen) }
+            report.events = events
+            report.eventCount = events.count
+            report.subjects = apps
+            report.trace = "lab"
+            report.shellChanges = shellChanges
+            var info = InstallLabInfo(runID: id, internet: cfg.internet.rawValue, https: cfg.https.rawValue, watch: cfg.watch.rawValue,
+                                      macOS: lab.macOS, account: account, file: fileName)
+            info.filePath = cfg.file
+            info.noiseDropped = dropped
+            info.userFiles = folders.values.sorted { $0.path < $1.path }
+            info.timeJumps = status.timeJumps.map(\.seconds)
+            info.guestEvents = guestEvents
+            LabNetSummary.fill(&info, log: dir.appendingPathComponent("network.jsonl"))
+            report.hosts = info.hosts.map { InstallHost(host: $0.name, process: "", bytes: $0.up + $0.down) }
+            if report.meaningfulItems.isEmpty, info.hosts.isEmpty {
+                info.notes.append("quiet")
+            }
+            report.lab = info
+
+            try JSONEncoder.lab.encode(report).write(to: dir.appendingPathComponent("report.json"), options: .atomic)
+            status.phase = .finished
+            status.save(id)
+            // The run's disk is no longer needed: the report holds what was found (frees its space).
+            for f in ["disk.img", "aux.img"] { try? FileManager.default.removeItem(at: dir.appendingPathComponent(f)) }
+            return .success(report)
+        } catch {
+            var s = LabRunStatus.load(id) ?? LabRunStatus()
+            s.phase = .failed
+            s.message = error.localizedDescription
+            s.save(id)
+            return .failure(error)
+        }
+    }
+
+    /// A lab Mac path inside a text, as it would read on this Mac (its home shown as this home).
+    static func guestToHost(_ s: String, account: String) -> String {
+        s.replacingOccurrences(of: "/Users/\(account)", with: InstallPaths.home)
+    }
+
+    private static func relKey(_ hostKey: String, _ account: String) -> String {
+        if hostKey.hasPrefix(InstallPaths.home) { return "/Users/\(account)" + hostKey.dropFirst(InstallPaths.home.count) }
+        return hostKey.hasPrefix("/private/") ? hostKey : hostKey
+    }
+
+    /// New apps in the lab Mac (name, bundle id, version, signature).
+    static func subjects(root: URL, list: [String: LabDisk.Entry], base: [String: LabDisk.Entry]) -> [InstallSubject] {
+        var out: [InstallSubject] = []
+        for p in list.keys where p.hasSuffix(".app") && base[p] == nil && !p.dropLast(4).contains(".app/") {
+            guard p.hasPrefix("/Applications/") || p.contains("/Applications/") else { continue }
+            let url = root.appendingPathComponent(String(p.dropFirst()))
+            let info = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist"))
+            var s = InstallSubject(path: p, name: (p as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: ""))
+            s.bundleID = info?["CFBundleIdentifier"] as? String
+            s.version = info?["CFBundleShortVersionString"] as? String
+            s.size = list.filter { $0.key.hasPrefix(p + "/") }.reduce(0) { $0 + $1.value.size }
+            let (st, _, err) = LabDisk.run("/usr/bin/codesign", ["-dv", "--verbose=2", url.path])
+            if st != 0 { s.signer = String(localized: "Unsigned") }
+            else if let auth = err.split(separator: "\n").first(where: { $0.hasPrefix("Authority=") }) {
+                s.signer = String(auth.dropFirst("Authority=".count))
+            } else if err.contains("Signature=adhoc") { s.signer = String(localized: "Ad-hoc signed (no developer)") }
+            out.append(s)
+            if out.count >= 6 { break }
+        }
+        return out
+    }
+}
+
+/// Paths of a lab machine folder.
+enum LabMachineFiles {
+    static func disk(_ dir: URL) -> URL { dir.appendingPathComponent("disk.img") }
+}
+
+/// The network record of a run (`network.jsonl`, written by the lab app) summed up per server.
+enum LabNetSummary {
+    static func fill(_ info: inout InstallLabInfo, log: URL) {
+        guard let text = try? String(contentsOf: log, encoding: .utf8) else { return }
+        var hosts: [String: LabHost] = [:]
+        var names: [String] = []
+        for line in text.split(separator: "\n") {
+            guard let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], let kind = o["kind"] as? String else { continue }
+            let t = Date(timeIntervalSince1970: o["t"] as? Double ?? 0)
+            let dst = o["dst"] as? String ?? ""
+            let name = (o["sni"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (o["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? dst
+            switch kind {
+            case "dns":
+                if let n = o["name"] as? String, !names.contains(n) { names.append(n) }
+            case "tcp":
+                let outcome = o["outcome"] as? String ?? "ok"
+                if outcome.hasPrefix("refused") {
+                    info.refused.append(LabRefusal(t: t, target: "\(name):\(o["port"] as? Int ?? 0)", reason: outcome))
+                    continue
+                }
+                var h = hosts[name] ?? LabHost(name: name, addresses: [], ports: [], connections: 0, up: 0, down: 0, tls: nil, first: t)
+                if !dst.isEmpty, !h.addresses.contains(dst) { h.addresses.append(dst) }
+                if let p = o["port"] as? Int, !h.ports.contains(p) { h.ports.append(p) }
+                h.connections += 1
+                h.up += Int64(o["up"] as? Int ?? 0); h.down += Int64(o["down"] as? Int ?? 0)
+                if let tls = o["tls"] as? String { h.tls = tls }
+                h.first = min(h.first, t)
+                hosts[name] = h
+            case "udp":
+                if let outcome = o["outcome"] as? String, outcome == "quicDropped" || outcome == "refused" {
+                    if info.refused.count < 200, !info.refused.contains(where: { $0.target == "\(name):\(o["port"] as? Int ?? 0)" }) {
+                        info.refused.append(LabRefusal(t: t, target: "\(name):\(o["port"] as? Int ?? 0)", reason: outcome))
+                    }
+                }
+            case "http":
+                guard info.http.count < 1000 else { continue }
+                info.http.append(LabHTTP(t: t, method: o["method"] as? String ?? "", host: o["host"] as? String ?? name,
+                                         path: o["path"] as? String ?? "", status: o["status"] as? Int, tls: o["tls"] as? Bool ?? false,
+                                         requestBytes: o["requestBytes"] as? Int, responseBytes: o["responseBytes"] as? Int,
+                                         userAgent: o["userAgent"] as? String, bodyPreview: o["bodyPreview"] as? String))
+            case "tls":
+                if o["outcome"] as? String == "certificateRefused", !info.certificateRefusedBy.contains(name) { info.certificateRefusedBy.append(name) }
+            default: break
+            }
+        }
+        info.hosts = hosts.values.sorted { $0.first < $1.first }
+        info.dnsNames = names
+    }
+}
+
+/// The lab Mac's own log, read from its disk afterwards (`log show` on a log archive made of its diagnostics folders):
+/// programs that started, asked for permissions, added login items, were checked by Gatekeeper / XProtect.
+enum LabGuestLog {
+    static func events(root: URL, from: Date, to: Date) -> [LabGuestEvent] {
+        let fm = FileManager.default
+        let diag = root.appendingPathComponent("private/var/db/diagnostics"), uuid = root.appendingPathComponent("private/var/db/uuidtext")
+        guard fm.fileExists(atPath: diag.path) else { return [] }
+        let archive = fm.temporaryDirectory.appendingPathComponent("wtlab-\(UUID().uuidString).logarchive")
+        defer { try? fm.removeItem(at: archive) }
+        do {
+            try fm.createDirectory(at: archive, withIntermediateDirectories: true)
+            for name in (try? fm.contentsOfDirectory(atPath: diag.path)) ?? [] {
+                try? fm.copyItem(at: diag.appendingPathComponent(name), to: archive.appendingPathComponent(name))
+            }
+            for name in (try? fm.contentsOfDirectory(atPath: uuid.path)) ?? [] {
+                try? fm.copyItem(at: uuid.appendingPathComponent(name), to: archive.appendingPathComponent(name))
+            }
+            let info: [String: Any] = ["OSArchiveVersion": 4]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: archive.appendingPathComponent("Info.plist"))
+        } catch { return [] }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; f.locale = Locale(identifier: "en_US_POSIX")
+        let predicate = """
+        (process == "launchd" AND eventMessage CONTAINS "Successfully spawned") OR \
+        (subsystem == "com.apple.syspolicy" AND eventMessage CONTAINS[c] "gk") OR \
+        (subsystem == "com.apple.xprotect") OR \
+        (subsystem == "com.apple.backgroundtaskmanagement" AND eventMessage CONTAINS[c] "item") OR \
+        (subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_SUBJECT") OR \
+        (process == "kernel" AND eventMessage CONTAINS "Sandbox:") OR \
+        (subsystem == "com.apple.securityd" AND eventMessage CONTAINS[c] "trust")
+        """
+        let (st, out, _) = LabDisk.run("/usr/bin/log", ["show", archive.path, "--start", f.string(from: from), "--end", f.string(from: to),
+                                                        "--style", "ndjson", "--predicate", predicate])
+        guard st == 0 else { return [] }
+        var events: [LabGuestEvent] = []
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let tf = DateFormatter(); tf.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSSSSZ"; tf.locale = Locale(identifier: "en_US_POSIX")
+        for line in String(decoding: out, as: UTF8.self).split(separator: "\n") {
+            guard let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  let msg = o["eventMessage"] as? String else { continue }
+            let ts = (o["timestamp"] as? String).flatMap { tf.date(from: $0) } ?? from
+            let proc = ((o["processImagePath"] as? String) as NSString?)?.lastPathComponent ?? ""
+            let sub = o["subsystem"] as? String ?? ""
+            let kind: String
+            if proc == "launchd" { kind = "spawn" }
+            else if sub.contains("xprotect") { kind = "xprotect" }
+            else if sub.contains("syspolicy") { kind = "gatekeeper" }
+            else if sub.contains("backgroundtask") { kind = "loginItem" }
+            else if sub.contains("TCC") { kind = "permission" }
+            else if proc == "kernel" { kind = "sandbox" }
+            else { kind = "trust" }
+            events.append(LabGuestEvent(t: ts, process: proc, kind: kind, text: String(msg.prefix(400))))
+            if events.count >= 2000 { break }
+        }
+        return events
+    }
+}
