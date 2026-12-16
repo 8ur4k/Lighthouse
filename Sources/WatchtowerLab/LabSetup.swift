@@ -277,6 +277,9 @@ final class LabRun {
                 jump.menu?.addItem(item)
             }
             jumpTarget.run = self
+            // Only the detailed recorder (root, inside) can set the lab Mac's clock: macOS there takes its time from the
+            // virtual machine's own clock and never asks the router's time server again.
+            jump.isHidden = !detailed
             s.bar.addArrangedSubview(jump)
             // The same commands in the menu bar (keyboard and assistive use).
             let analysis = NSMenuItem(), analysisMenu = NSMenu(title: String(localized: "Analysis"))
@@ -290,6 +293,7 @@ final class LabRun {
                 jumpMenu.addItem(copy)
             }
             jumpItem.submenu = jumpMenu
+            jumpItem.isHidden = !detailed
             analysisMenu.addItem(jumpItem)
             analysisMenu.addItem(.separator())
             let finishItem = NSMenuItem(title: String(localized: "Finish and Report"), action: #selector(JumpTarget.finish(_:)), keyEquivalent: "")

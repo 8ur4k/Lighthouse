@@ -328,7 +328,7 @@ final class LabStack {
         let name = names[key.dst]
         let base: [String: Any] = ["dst": IP.string(key.dst), "port": Int(key.dstPort), "name": name ?? ""]
         if key.dst == gwIP {
-            if key.dstPort == 80, !routerFiles.isEmpty { return RouterWebHandler(stack: self) }
+            if key.dstPort == 80, !routerFiles.isEmpty || agentSink != nil { return RouterWebHandler(stack: self) }
             if key.dstPort == Lab.agentPort, let sink = agentSink { return AgentSinkHandler(sink: sink) }
             // The router: DNS over TCP only.
             if key.dstPort == 53, config.mode == .mediated, let r = dns.resolver { return RelayHandler(stack: self, host: .ipv4(IPv4Address(IP.string(r))!), port: 53, logFields: base, quiet: true) }
