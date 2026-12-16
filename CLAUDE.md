@@ -355,6 +355,35 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - AI review (`Installs/InstallAI`): the whole report as metadata (paths with ~, kinds, status, sizes, writers, launch
   programs, signer, servers, later changes; Terminal lines only as counts) → `aiReview` with flagged items by id.
 
+## Analysis Lab (1.7) notes
+- `Sources/WatchtowerLab` = `Contents/Helpers/Watchtower Lab.app` (`io.watchtower.lab`, entitlement `com.apple.security.virtualization`,
+  works with our self-signed leaf). A throwaway macOS VM (Virtualization.framework) per analysis; the app (`Lab/LabModel`,
+  `UI/Lab`) only starts it (`--install`, `--setup`, `--run <id>`) and reads JSON files in `~/Library/Application Support/Watchtower/Lab`
+  (`state.json`, `runs/<id>/run.json|status.json|network.jsonl|agent.log|report.json`; shared types `WatchtowerKit/LabShared`).
+- Install: `VZMacOSRestoreImage.latestSupported` IPSW (~17 GB, resumable `.part`, deleted after), VZMacOSInstaller → `base/`
+  (72 GB sparse raw disk, aux, hw model, machine id, an Apple-prefix MAC). Setup in 4 starts (`LabSetup`, resumable via
+  `setup-stage.txt`): Setup Assistant by hand (name/account/password shown in the bar) → photos/documents written into the
+  shut-down disk from the host (`LabProvision.life`: in the VM a script would hit TCC for Documents/Desktop/Downloads) + a one-time
+  LaunchAgent script (`LabProvision.script`: computer name, no sleep/updates, autologin, the lab CA via `security add-trusted-cert`,
+  some real browsing; reports steps to `http://192.168.1.1/step/…` and shuts down) → a quiet 4-min run (`quiet-run/`, the app
+  diffs it into `noise.txt`) → `base-detailed/` = clone + the recorder (root LaunchDaemon: eslogger if allowed, else fs_usage,
+  piped with nc to the router port `Lab.agentPort`, stored as `agent.log`). Invisible mode never boots that copy.
+- Network: the VM's only NIC is a socketpair (`VZFileHandleNetworkDeviceAttachment`) into our own userspace stack (`Net/`): a
+  fake home router 192.168.1.1 (DHCP/ARP/DNS/NTP/ICMP), TCP terminated in-process. Mediated (default): real connections out,
+  logged; fake: every name resolves to a public-looking address answered by a fake server. Refused: private/LAN, mail ports,
+  > 60 new destinations a minute; QUIC dropped while reading HTTPS. HTTPS read (default) = per-host leaf certs from the lab CA
+  (openssl) on loopback NWListeners; a program that refuses it is remembered and passed through unread (`refusedByProgram`).
+  NTP answers host time + `timeOffset`: "Move Clock Forward" adds to it and re-plugs the cable so the guest asks again.
+  `WatchtowerLab --net-selftest` checks all of it with a made-up guest.
+- Each run: `clonefile` of the base, the file placed in the VM's `~/Downloads` with a Safari quarantine xattr + WhereFroms (disk
+  mounted writable on the host while the VM is off: `LabDisk`, `hdiutil attach -imagekey diskimage-class=CRawDiskImage`), then
+  the user drives the VM. Report (`LabAnalysis`, app side, VM off): Data volume mounted read-only and listed vs `base-index.tsv`,
+  minus `noise.txt`; the guest home maps to this Mac's `~` so `InstallPaths.classify` and the Install Detective report UI work
+  (`InstallReport.lab`, trigger `.lab`; removal/follow/undo hidden; "Install on My Mac" = `openAndRecord`); the VM's unified log
+  read offline as a logarchive (launchd spawns, Gatekeeper, XProtect, BTM, TCC); network summary; detailed mode adds programs
+  per change. The run's disk is deleted after the report. AI gets `analysis_lab` metadata (`LabAI`, query values stripped).
+  `Watchtower --lab-selftest` checks the report pieces on made-up data.
+
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
   DPI → DPI Bypass, Replay → Replay Buffer. `pending` = outdated or a newer bundled build (`helperImprovementAvailable`,
