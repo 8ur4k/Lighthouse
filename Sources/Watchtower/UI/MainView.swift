@@ -146,6 +146,7 @@ struct Sidebar: View {
                 row(.rules, badge: 0)
                 row(.activity)
                 row(.installs, badge: app.installs.isRecording ? 1 : 0)
+                row(.lab, badge: app.lab.labRunning ? 1 : 0)
             }
             Section("Access") {
                 row(.dpi, badge: app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0)
@@ -420,6 +421,7 @@ struct DetailRouter: View {
             case .devices: DevicesView()
             case .sound: SoundView()
             case .installs: InstallsView()
+            case .lab: LabView()
             case .security: SecurityView()
             case .rules: RulesView()
             case .activity: ActivityView()

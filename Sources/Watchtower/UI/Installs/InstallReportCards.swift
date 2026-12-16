@@ -28,7 +28,7 @@ struct InstallAICard: View {
 
     var body: some View {
         let r = report
-        let busy = app.installs.aiReviewing.contains(r.id)
+        let busy = r.lab.map { app.lab.aiReviewing.contains($0.runID) } ?? app.installs.aiReviewing.contains(r.id)
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 CardHeader(title: String(localized: "AI review"), symbol: "sparkles", tint: .purple,
@@ -36,7 +36,9 @@ struct InstallAICard: View {
                     Button {
                         error = nil
                         Task {
-                            do { try await app.installs.askAI(r.id, note: note) } catch { self.error = error.localizedDescription }
+                            do {
+                                if r.lab != nil { try await app.lab.askAI(r, note: note) } else { try await app.installs.askAI(r.id, note: note) }
+                            } catch { self.error = error.localizedDescription }
                         }
                     } label: {
                         if busy { ProgressView().controlSize(.small) } else {

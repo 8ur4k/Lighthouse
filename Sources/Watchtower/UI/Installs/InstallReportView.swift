@@ -8,6 +8,7 @@ struct InstallReportView: View {
     var back: () -> Void
     @ViewState private var showUninstall = false
     @ViewState private var confirmDelete = false
+    @ViewState private var confirmInstall = false
     @ViewState private var filter = ""
     @ViewState private var showTemp = false
     @ViewState private var eventLimit = 400
@@ -20,6 +21,7 @@ struct InstallReportView: View {
                 header
                 hero
                 if app.ai.isAvailable { InstallAICard(report: r) }
+                if let lab = r.lab { LabReportCards(report: r, lab: lab) }
                 attention
                 if r.followUntil != nil || !r.laterChanges.isEmpty { InstallFollowCard(report: r) }
                 if !r.backedUpItems.isEmpty || r.backupNote != nil || app.installs.backingUp.contains(r.id)
@@ -28,9 +30,9 @@ struct InstallReportView: View {
                 if let u = r.unrelated, !u.isEmpty { InstallUnrelatedCard(items: u) }
                 HStack(alignment: .top, spacing: 16) {
                     InstallCategoryBreakdown(report: r)
-                    InstallProcessBreakdown(report: r)
+                    if r.lab == nil { InstallProcessBreakdown(report: r) }
                 }
-                if !r.hosts.isEmpty || !r.receipts.isEmpty {
+                if r.lab == nil, !r.hosts.isEmpty || !r.receipts.isEmpty {
                     HStack(alignment: .top, spacing: 16) {
                         if !r.hosts.isEmpty { networkCard }
                         if !r.receipts.isEmpty { receiptsCard }
@@ -43,21 +45,40 @@ struct InstallReportView: View {
         }
         .sheet(isPresented: $showUninstall) { InstallUninstallSheet(report: r) }
         .confirmationDialog("Delete the report \"\(r.title)\"?", isPresented: $confirmDelete) {
-            Button("Delete Report", role: .destructive) { app.installs.delete(r.id); back() }
-        } message: { Text("Only the report is deleted; the installed app is not touched.") }
+            Button("Delete Report", role: .destructive) {
+                if let lab = r.lab { app.lab.deleteRun(lab.runID) } else { app.installs.delete(r.id) }
+                back()
+            }
+        } message: { Text(r.lab == nil ? "Only the report is deleted; the installed app is not touched." : "Only the report is deleted; your file is not touched.") }
     }
 
     private var header: some View {
         let r = report
         return HStack(spacing: 10) {
-            Button(action: back) { Label("Reports", systemImage: "chevron.left") }
+            Button(action: back) { Label(r.lab == nil ? String(localized: "Reports") : String(localized: "Analyses"), systemImage: "chevron.left") }
             Spacer()
+            if let lab = r.lab {
+                Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Report", systemImage: "trash") }
+                if let path = lab.filePath, FileManager.default.fileExists(atPath: path) {
+                    Button { confirmInstall = true } label: { Label("Install on My Mac…", systemImage: "arrow.down.app") }
+                        .buttonStyle(.borderedProminent).tint(r.aiReview?.result.risk == "high" ? .orange : .teal)
+                        .confirmationDialog("Install \(lab.file) on your Mac?", isPresented: $confirmInstall) {
+                            Button("Open and Record") {
+                                app.installs.openAndRecord(URL(fileURLWithPath: path))
+                                app.section = .installs
+                            }
+                        } message: {
+                            Text("The file is opened on your real Mac now, and Install Detective records everything it does (with undo copies), so you can still remove it without leftovers.")
+                        }
+                }
+            } else {
             Button { app.installs.togglePin(r.id) } label: { Label(r.pinned ? String(localized: "Unpin") : String(localized: "Pin"), systemImage: r.pinned ? "pin.slash" : "pin") }
                 .help("A pinned report is not deleted even when its retention time runs out")
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Report", systemImage: "trash") }
             if r.hasUndo {
                 Button { showUninstall = true } label: { Label("Remove Without Leftovers…", systemImage: "trash.slash.fill") }
                     .buttonStyle(.borderedProminent).tint(.red)
+            }
             }
         }
     }
@@ -67,7 +88,7 @@ struct InstallReportView: View {
         return Card {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 16) {
-                    if let s = r.subjects.first, FileManager.default.fileExists(atPath: s.path) {
+                    if r.lab == nil, let s = r.subjects.first, FileManager.default.fileExists(atPath: s.path) {
                         AppIconView(path: s.path, size: 64)
                     } else {
                         ZStack {
@@ -90,7 +111,7 @@ struct InstallReportView: View {
                     Divider().opacity(0.5)
                     ForEach(r.subjects, id: \.path) { s in
                         HStack(spacing: 10) {
-                            AppIconView(path: FileManager.default.fileExists(atPath: s.path) ? s.path : nil, size: 22)
+                            AppIconView(path: r.lab == nil && FileManager.default.fileExists(atPath: s.path) ? s.path : nil, size: 22)
                             Text(s.name).font(.callout.weight(.semibold))
                             if let v = s.version { Text("version \(v)").font(.caption).foregroundStyle(.secondary) }
                             if let id = s.bundleID { Text(id).font(.caption.monospaced()).foregroundStyle(.tertiary).lineLimit(1) }
@@ -150,7 +171,7 @@ struct InstallReportView: View {
         if mod > 0 { parts.append(String(localized: "changed \(mod) items")) }
         let del = r.items.filter { $0.status == .deleted }.count
         if del > 0 { parts.append(String(localized: "deleted \(del) items")) }
-        var s = String(localized: "This installation ") + parts.joined(separator: ", ") + "."
+        var s = (r.lab == nil ? String(localized: "This installation ") : String(localized: "In the lab Mac, this file ")) + parts.joined(separator: ", ") + "."
         let risky = r.riskyItems.filter { $0.status == .created || $0.status == .modified }
         if risky.isEmpty && r.loginItems.isEmpty && r.shellChanges.isEmpty {
             s += String(localized: " It added nothing that touches the Mac's startup or system settings.")
@@ -167,7 +188,9 @@ struct InstallReportView: View {
             if sc > 0 { w.append(String(localized: "\(sc) system setting/account changes")) }
             if !w.isEmpty { s += String(localized: " Attention: ") + w.joined(separator: ", ") + "." }
         }
-        if !r.hosts.isEmpty { s += String(localized: " It connected to \(Set(r.hosts.map(\.host)).count) different servers during installation.") }
+        if let lab = r.lab {
+            s += lab.hosts.isEmpty ? String(localized: " It contacted no server.") : String(localized: " It contacted \(lab.hosts.count) servers (sent \(Fmt.bytes(lab.bytesOut)), received \(Fmt.bytes(lab.bytesIn))).")
+        } else if !r.hosts.isEmpty { s += String(localized: " It connected to \(Set(r.hosts.map(\.host)).count) different servers during installation.") }
         return s
     }
 
@@ -179,7 +202,7 @@ struct InstallReportView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Needs attention"), symbol: "exclamationmark.shield.fill", tint: .orange,
                                subtitle: String(localized: "Changes that affect the Mac's startup, background or system settings"))
-                    ForEach(risky) { it in ItemRow(item: it, emphasized: true, flag: flag(it)) }
+                    ForEach(risky) { it in ItemRow(item: it, emphasized: true, flag: flag(it), inLab: r.lab != nil) }
                     ForEach(r.loginItems, id: \.self) { li in
                         HStack(spacing: 10) {
                             Image(systemName: "person.badge.clock.fill").foregroundStyle(.orange).frame(width: 22)
@@ -188,10 +211,10 @@ struct InstallReportView: View {
                                 Text(li.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer()
-                            Button("Go to Startup Items") { app.securityTab = .startup; app.section = .security }.controlSize(.small)
+                            if r.lab == nil { Button("Go to Startup Items") { app.securityTab = .startup; app.section = .security }.controlSize(.small) }
                         }
                     }
-                    ForEach(r.shellChanges, id: \.path) { c in ShellChangeView(reportID: r.id, change: c) }
+                    ForEach(r.shellChanges, id: \.path) { c in ShellChangeView(reportID: r.id, change: c, inLab: r.lab != nil) }
                 }
             }
         }
@@ -203,7 +226,8 @@ struct InstallReportView: View {
             .sorted { a, b in a.key.risk != b.key.risk ? a.key.risk > b.key.risk : a.value.count > b.value.count }
         return Card {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: String(localized: "All changes"), symbol: "list.bullet.rectangle.fill", tint: .teal, subtitle: String(localized: "By location; click a row to show it in Finder")) {
+                CardHeader(title: String(localized: "All changes"), symbol: "list.bullet.rectangle.fill", tint: .teal,
+                           subtitle: r.lab == nil ? String(localized: "By location; click a row to show it in Finder") : String(localized: "In the lab Mac, by location (its home folder shown as ~)")) {
                     Toggle("Temporary files", isOn: $showTemp).toggleStyle(.checkbox).controlSize(.small)
                 }
                 if groups.isEmpty {
@@ -214,7 +238,7 @@ struct InstallReportView: View {
                                                         set: { if $0 { expanded.insert(cat) } else { expanded.remove(cat) } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(cat.explanation).font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
-                            ForEach(items) { it in ItemRow(item: it, flag: flag(it)) }
+                            ForEach(items) { it in ItemRow(item: it, flag: flag(it), inLab: r.lab != nil) }
                         }
                         .padding(.leading, 6)
                     } label: {
@@ -328,10 +352,11 @@ private struct ItemRow: View {
     var item: InstallItem
     var emphasized = false
     var flag: InstallAIFlag? = nil
+    var inLab = false
     @ViewState private var hover = false
     var body: some View {
         let it = item
-        let exists = FileManager.default.fileExists(atPath: it.path)
+        let exists = !inLab && FileManager.default.fileExists(atPath: it.path)
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: it.category.symbol).foregroundStyle(it.category.color).frame(width: 20).padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
@@ -380,6 +405,7 @@ private struct ShellChangeView: View {
     private var app: AppModel { AppModel.shared }
     var reportID: UUID
     var change: InstallShellChange
+    var inLab = false
     @ViewState private var confirm = false
     @ViewState private var error: String?
     var body: some View {
@@ -390,7 +416,7 @@ private struct ShellChangeView: View {
                 Spacer()
                 if let at = change.restoredAt {
                     Pill(text: String(localized: "Restored \(TR.ago(at))"), color: .green, symbol: "arrow.uturn.backward")
-                } else {
+                } else if !inLab {
                     Button("Restore Previous Version") { confirm = true }.controlSize(.small)
                 }
             }

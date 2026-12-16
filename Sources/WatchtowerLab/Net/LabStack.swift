@@ -6,7 +6,7 @@ import Network
 /// Nothing of the user's own network is reachable: private, link-local and the Mac's own addresses are refused.
 final class LabStack {
     let q = DispatchQueue(label: "io.watchtower.lab.net")
-    let config: LabNetConfig
+    var config: LabNetConfig
     let log: LabNetLog
     var tls: LabTLS?
 
@@ -58,6 +58,23 @@ final class LabStack {
         timer = t
         return FileHandle(fileDescriptor: fds[1], closeOnDealloc: true)
     }
+
+    /// A new cable for the same lab network (the guest sees its link go down and up: it asks for the time again).
+    func reconnect() throws -> FileHandle {
+        q.sync {
+            readSource?.cancel(); writeSource?.cancel(); readSource = nil; writeSource = nil
+            writeArmed = false; outQueue = []
+            for c in tcp.values { c.abort() }
+            tcp.removeAll()
+            if fd >= 0 { close(fd); fd = -1 }
+            timer?.cancel(); timer = nil
+        }
+        return try start()
+    }
+
+    /// Files the router serves at http://192.168.1.1/ (only during the one-time setup).
+    var routerFiles: [String: Data] = [:]
+    var onRouterRequest: ((String) -> Void)?
 
     func stop() {
         q.sync {
@@ -298,6 +315,7 @@ final class LabStack {
         let name = names[key.dst]
         let base: [String: Any] = ["dst": IP.string(key.dst), "port": Int(key.dstPort), "name": name ?? ""]
         if key.dst == gwIP {
+            if key.dstPort == 80, !routerFiles.isEmpty { return RouterWebHandler(stack: self) }
             // The router: DNS over TCP only.
             if key.dstPort == 53, config.mode == .mediated, let r = dns.resolver { return RelayHandler(stack: self, host: .ipv4(IPv4Address(IP.string(r))!), port: 53, logFields: base, quiet: true) }
             return nil

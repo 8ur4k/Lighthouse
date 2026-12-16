@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, dpi, replay, selfControl, assistant
+    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return String(localized: "Devices")
         case .sound: return String(localized: "Sound Mixer")
         case .installs: return String(localized: "Install Detective")
+        case .lab: return String(localized: "Analysis Lab")
         case .security: return String(localized: "Security")
         case .rules: return String(localized: "Rules")
         case .activity: return String(localized: "Activity")
@@ -32,6 +33,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return "cable.connector"
         case .sound: return "slider.vertical.3"
         case .installs: return "shippingbox.and.arrow.backward.fill"
+        case .lab: return "testtube.2"
         case .security: return "lock.shield.fill"
         case .rules: return "slider.horizontal.3"
         case .activity: return "clock.arrow.circlepath"
@@ -50,6 +52,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return .cyan
         case .sound: return .pink
         case .installs: return .brown
+        case .lab: return .teal
         case .security: return .red
         case .rules: return .indigo
         case .activity: return .gray
@@ -154,6 +157,7 @@ final class AppModel {
     let replay = ReplayClient()
     let mixer = AudioMixer()
     let installs = InstallDetective()
+    let lab = LabModel()
     let selfControl = SelfMonitor()
 
     var section: AppSection = .overview

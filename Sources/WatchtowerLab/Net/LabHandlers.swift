@@ -322,3 +322,32 @@ final class RelayHandler: LabFlowHandler {
     func guestClosed() { b.finish() }
     func abort() { c.cancel() }
 }
+
+/// The router's little web server during the one-time setup: hands the lab Mac its setup script and files.
+final class RouterWebHandler: LabFlowHandler {
+    unowned let stack: LabStack
+    private weak var conn: TCPConn?
+    private let sniffer = HTTPSniffer(request: true)
+    let backlog = 0
+
+    init(stack: LabStack) {
+        self.stack = stack
+        sniffer.onHead = { [weak self] h in self?.answer(h) }
+    }
+    func open(_ conn: TCPConn, ready: @escaping (Bool) -> Void) { self.conn = conn; ready(true) }
+    func guestData(_ b: Bytes) { sniffer.feed(b) }
+    func guestClosed() { conn?.finishToGuest() }
+    func abort() {}
+
+    private func answer(_ h: HTTPSniffer.Head) {
+        let parts = h.first.split(separator: " ")
+        let path = parts.count > 1 ? String(parts[1]) : "/"
+        stack.onRouterRequest?(path)
+        if let d = stack.routerFiles[path] {
+            conn?.sendToGuest(Bytes("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(d.count)\r\nConnection: close\r\n\r\n".utf8) + Bytes(d))
+        } else {
+            conn?.sendToGuest(Bytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+        }
+        conn?.finishToGuest()
+    }
+}
