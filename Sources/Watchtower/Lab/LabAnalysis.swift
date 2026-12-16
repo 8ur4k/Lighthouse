@@ -186,6 +186,34 @@ enum LabAnalysis {
                                                            removed: removed.map { Self.guestToHost($0, account: account) }, before: nil, restoredAt: nil))
                 }
             }
+            // Detailed mode: the recorder's events name the program of each change, and list what ran.
+            var executed: [String] = []
+            var agentMode: String?
+            let agentURL = dir.appendingPathComponent("agent.log")
+            if FileManager.default.fileExists(atPath: agentURL.path) {
+                let (mode, evs) = LabAgentLog.read(agentURL, day: status.started ?? cfg.created)
+                agentMode = mode.isEmpty ? nil : mode
+                var detailed: [InstallEvent] = []
+                for e in evs {
+                    let hostPath = InstallPaths.normalize(guestToHost(e.path, account: account))
+                    let name = (e.process as NSString).lastPathComponent
+                    if e.op == "exec" {
+                        let shown = guestToHost(e.path, account: account)
+                        if !executed.contains(shown), executed.count < 150 { executed.append(shown) }
+                        continue
+                    }
+                    if hostPath.hasPrefix(InstallPaths.home + "/Downloads/" + fileName) { continue }
+                    let key = classify(hostPath).key
+                    guard var it = items[key] else { continue }
+                    if !name.isEmpty, !it.processes.contains(name), it.processes.count < 8 { it.processes.append(name) }
+                    items[key] = it
+                    if detailed.count < 3000 {
+                        detailed.append(InstallEvent(t: e.t, process: name, op: e.op == "delete" ? "unlink" : e.op == "rename" ? "rename" : e.op == "create" ? "create" : "write",
+                                                     path: hostPath, item: key))
+                    }
+                }
+                if !detailed.isEmpty { events = detailed }
+            }
             events.sort { $0.t < $1.t }
 
             var report = InstallReport(title: fileName, trigger: .lab, started: status.started ?? cfg.created)
@@ -196,11 +224,14 @@ enum LabAnalysis {
             report.eventCount = events.count
             report.subjects = apps
             report.trace = "lab"
+            for it in items.values { for p in it.processes { report.processes[p, default: 0] += it.touches } }
             report.shellChanges = shellChanges
             var info = InstallLabInfo(runID: id, internet: cfg.internet.rawValue, https: cfg.https.rawValue, watch: cfg.watch.rawValue,
                                       macOS: lab.macOS, account: account, file: fileName)
             info.filePath = cfg.file
             info.noiseDropped = dropped
+            info.executed = executed
+            info.agentMode = agentMode
             info.userFiles = folders.values.sorted { $0.path < $1.path }
             info.timeJumps = status.timeJumps.map(\.seconds)
             info.guestEvents = guestEvents

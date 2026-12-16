@@ -1,4 +1,5 @@
 import Foundation
+import WatchtowerKit
 
 /// The script that gives the clean lab Mac a lived-in life, run once inside the lab Mac during the setup. Everything is
 /// made up and small: a few photos (resized from macOS's own pictures), Turkish documents, downloads, screenshots,
@@ -75,6 +76,58 @@ open -g -a TextEdit "$H/Documents/Tatil planı.rtf"; sleep 3; pkill -x TextEdit
 open -g -a Preview "$H/Pictures/iPhone/$(ls "$H/Pictures/iPhone" | head -1)"; sleep 3; pkill -x Preview
 step browsing
 
+rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" "$H/.lab-firstrun.sh"
+step done
+sleep 2
+S shutdown -h now
+"""#
+
+    /// The detailed mode's one-time login script: installs the recorder as a root service (Apple's own eslogger when the
+    /// lab Mac allows it, else fs_usage) that sends what it sees to the lab's router, then shuts the lab Mac down.
+    static func agentInstall(account: String, password: String) -> String {
+        agentTemplate.replacingOccurrences(of: "__PASSWORD__", with: password).replacingOccurrences(of: "__ACCOUNT__", with: account)
+            .replacingOccurrences(of: "__PORT__", with: String(Lab.agentPort))
+    }
+
+    private static let agentTemplate = #"""
+#!/bin/bash
+P='__PASSWORD__'; U='__ACCOUNT__'; G=http://192.168.1.1
+S() { printf '%s\n' "$P" | sudo -S -p '' "$@"; }
+step() { curl -s -m 5 "$G/step/$1" >/dev/null 2>&1; }
+step start
+cat > /tmp/wt-rec.sh <<'REC'
+#!/bin/bash
+# Watchtower Analysis Lab recorder: sends file, process and login item events to the lab's router.
+while true; do
+  /usr/bin/eslogger exec >/dev/null 2>&1 & p=$!; sleep 2
+  if kill -0 $p 2>/dev/null; then
+    kill $p
+    { echo '#mode es'; /usr/bin/eslogger exec fork create rename unlink close btm_launch_item_add --format json 2>/dev/null \
+        | grep --line-buffered -v '"modified":false'; } | /usr/bin/nc 192.168.1.1 __PORT__
+  else
+    { echo '#mode fs'; /usr/bin/fs_usage -w -f filesys,exec 2>/dev/null \
+        | grep --line-buffered -E ' (open|creat|rename|renameat|unlink|unlinkat|rmdir|mkdir|link|symlink|exec|execve|posix_spawn|truncate|WrData) '; } | /usr/bin/nc 192.168.1.1 __PORT__
+  fi
+  sleep 2
+done
+REC
+S mkdir -p "/Library/Application Support/Watchtower Lab Recorder"
+S cp /tmp/wt-rec.sh "/Library/Application Support/Watchtower Lab Recorder/recorder.sh"
+S chmod 755 "/Library/Application Support/Watchtower Lab Recorder/recorder.sh"
+cat > /tmp/wt-rec.plist <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>io.watchtower.lab.recorder</string>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>/Library/Application Support/Watchtower Lab Recorder/recorder.sh</string></array>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+</dict></plist>
+PL
+S cp /tmp/wt-rec.plist /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
+S chown root:wheel /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
+S chmod 644 /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
+rm -f /tmp/wt-rec.sh /tmp/wt-rec.plist
+H="/Users/$U"
 rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" "$H/.lab-firstrun.sh"
 step done
 sleep 2

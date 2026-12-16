@@ -15,6 +15,7 @@ struct LabReportCards: View {
             networkCard
             if !lab.http.isEmpty { httpCard }
             if !lab.guestEvents.isEmpty { guestLogCard }
+            if !lab.executed.isEmpty { executedCard }
         }
     }
 
@@ -160,6 +161,21 @@ struct LabReportCards: View {
                     }
                 }
                 Button(showAllLog ? String(localized: "Show fewer") : String(localized: "Show all \(lab.guestEvents.count) lines")) { showAllLog.toggle() }.controlSize(.small)
+            }
+        }
+    }
+
+    private var executedCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                CardHeader(title: String(localized: "Programs that ran"), symbol: "terminal.fill", tint: .gray,
+                           subtitle: lab.agentMode == "es" ? String(localized: "Recorded inside the lab Mac with Endpoint Security") : String(localized: "Recorded inside the lab Mac with fs_usage"))
+                let own = lab.executed.filter { !$0.hasPrefix("/System/") && !$0.hasPrefix("/usr/") && !$0.hasPrefix("/bin/") && !$0.hasPrefix("/sbin/") }
+                let apple = lab.executed.count - own.count
+                ForEach(own.prefix(30), id: \.self) { p in
+                    Text(InstallPaths.display(p)).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle).help(p)
+                }
+                if apple > 0 { Text("+ \(apple) macOS programs").font(.caption).foregroundStyle(.tertiary) }
             }
         }
     }

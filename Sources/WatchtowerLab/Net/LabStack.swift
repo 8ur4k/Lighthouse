@@ -1,4 +1,5 @@
 import Foundation
+import WatchtowerKit
 import Network
 
 /// The lab's whole outside world as seen from the guest: an ordinary home router (DHCP, DNS, ARP), the internet behind
@@ -75,6 +76,8 @@ final class LabStack {
     /// Files the router serves at http://192.168.1.1/ (only during the one-time setup).
     var routerFiles: [String: Data] = [:]
     var onRouterRequest: ((String) -> Void)?
+    /// The detailed mode's recorder inside the lab Mac sends its lines to the router at `Lab.agentPort`; they go here.
+    var agentSink: FileHandle?
 
     func stop() {
         q.sync {
@@ -316,6 +319,7 @@ final class LabStack {
         let base: [String: Any] = ["dst": IP.string(key.dst), "port": Int(key.dstPort), "name": name ?? ""]
         if key.dst == gwIP {
             if key.dstPort == 80, !routerFiles.isEmpty { return RouterWebHandler(stack: self) }
+            if key.dstPort == Lab.agentPort, let sink = agentSink { return AgentSinkHandler(sink: sink) }
             // The router: DNS over TCP only.
             if key.dstPort == 53, config.mode == .mediated, let r = dns.resolver { return RelayHandler(stack: self, host: .ipv4(IPv4Address(IP.string(r))!), port: 53, logFields: base, quiet: true) }
             return nil

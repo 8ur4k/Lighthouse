@@ -1,4 +1,5 @@
 import Foundation
+import WatchtowerKit
 import Network
 import Security
 
@@ -350,4 +351,21 @@ final class RouterWebHandler: LabFlowHandler {
         }
         conn?.finishToGuest()
     }
+}
+
+/// The detailed mode's recorder: whatever it sends to the router is appended to the run's `agent.log` (never answered).
+final class AgentSinkHandler: LabFlowHandler {
+    let sink: FileHandle
+    let backlog = 0
+    private var written = 0
+    static let limit = 400 << 20
+    init(sink: FileHandle) { self.sink = sink }
+    func open(_ conn: TCPConn, ready: @escaping (Bool) -> Void) { ready(true) }
+    func guestData(_ b: Bytes) {
+        guard written < Self.limit else { return }
+        written += b.count
+        sink.write(Data(b))
+    }
+    func guestClosed() {}
+    func abort() {}
 }
