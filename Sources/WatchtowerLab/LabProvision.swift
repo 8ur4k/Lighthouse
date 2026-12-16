@@ -4,7 +4,8 @@ import Foundation
 /// made up and small: a few photos (resized from macOS's own pictures), Turkish documents, downloads, screenshots,
 /// Terminal history, real visits to everyday sites, an ordinary computer name, dates spread over the last two years.
 /// It also keeps the Mac quiet and the same (no sleep, no automatic updates), logs in automatically and trusts the
-/// lab's root certificate (HTTPS read in the middle). It reports each step to the lab's router (http://192.168.1.1).
+/// lab's root certificate (HTTPS read in the middle). It reports each step to the lab's router (http://192.168.1.1)
+/// and shuts the lab Mac down at the end. Photos and documents are written from the outside (`life`).
 enum LabProvision {
     static func script(account: String, fullName: String, password: String) -> String {
         let first = fullName.split(separator: " ").first.map(String.init) ?? account
@@ -48,6 +49,48 @@ if curl -s -m 10 "$G/ca.pem" -o /tmp/lab-ca.pem && [ -s /tmp/lab-ca.pem ]; then
   rm -f /tmp/lab-ca.pem
 fi
 
+# Terminal history: an everyday user who once followed a guide or two.
+cat > "$H/.zsh_history" <<'HIST'
+cd Downloads
+ls
+open .
+cd ..
+ping google.com
+networkQuality
+ls -la
+clear
+sw_vers
+cd Desktop
+ls
+HIST
+F="$H/.zsh_history"; age 120
+step terminal
+
+# Some browsing (real visits; the history and caches are real).
+for u in https://www.google.com.tr https://www.youtube.com https://tr.wikipedia.org/wiki/İstanbul https://www.hurriyet.com.tr https://www.trendyol.com https://www.sahibinden.com https://www.mgm.gov.tr; do
+  open -g -a Safari "$u"; sleep 6
+done
+sleep 4; pkill -x Safari
+open -g -a TextEdit "$H/Documents/Tatil planı.rtf"; sleep 3; pkill -x TextEdit
+open -g -a Preview "$H/Pictures/iPhone/$(ls "$H/Pictures/iPhone" | head -1)"; sleep 3; pkill -x Preview
+step browsing
+
+rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" "$H/.lab-firstrun.sh"
+step done
+sleep 2
+S shutdown -h now
+"""#
+
+    /// Run on this Mac with the lab Mac's (shut down) data volume mounted: photos, documents and downloads written
+    /// straight into the made-up person's folders (inside the lab Mac a script could not: macOS asks before a program
+    /// touches Documents, Desktop or Downloads). Argument: the person's home folder on the mounted volume.
+    static func life(fullName: String) -> String {
+        lifeTemplate.replacingOccurrences(of: "__FULL__", with: fullName)
+    }
+
+    private static let lifeTemplate = #"""
+#!/bin/bash
+H="$1"
 # Dates over the last two years (touch also moves the creation date back).
 when() { local days=$((RANDOM % ${1:-700} + ${2:-3})); date -v-"${days}"d -v-$((RANDOM % 12))H -v-$((RANDOM % 60))M +%Y%m%d%H%M; }
 age() { touch -t "$(when "$@")" "$F" 2>/dev/null; }
@@ -71,15 +114,14 @@ for f in "$H"/Pictures/iPhone/*.JPG; do
   fi
   if [ $((i % 5)) -eq 1 ]; then F="$H/Downloads/$(basename "$f")"; cp "$f" "$F" && age 300; fi
 done
-step photos
 
 # Documents (Turkish, ordinary life).
 doc() { # name, format, text
-  local out="$H/$1"; printf '%s\n' "$3" > /tmp/lab-doc.txt
+  local out="$H/$1"; printf '%s\n' "$3" > "$TMPDIR/lab-doc.txt"
   case "$2" in
-    txt) cp /tmp/lab-doc.txt "$out" ;;
-    pdf) /usr/sbin/cupsfilter -i text/plain -m application/pdf /tmp/lab-doc.txt > "$out" 2>/dev/null ;;
-    *) textutil -convert "$2" -output "$out" /tmp/lab-doc.txt >/dev/null 2>&1 ;;
+    txt) cp "$TMPDIR/lab-doc.txt" "$out" ;;
+    pdf) /usr/sbin/cupsfilter -i text/plain -m application/pdf "$TMPDIR/lab-doc.txt" > "$out" 2>/dev/null ;;
+    *) textutil -convert "$2" -output "$out" "$TMPDIR/lab-doc.txt" >/dev/null 2>&1 ;;
   esac
   F="$out"; age "${4:-600}"
 }
@@ -135,35 +177,7 @@ doc "Documents/Notlar.txt" txt "- Pazartesi diş randevusu 14:30
 - Annemi ara
 - Banka kartı yenileme
 - Araba muayenesi şubatta" 15
-step documents
 
-# Terminal history: an everyday user who once followed a guide or two.
-cat > "$H/.zsh_history" <<'HIST'
-cd Downloads
-ls
-open .
-cd ..
-ping google.com
-networkQuality
-ls -la
-clear
-sw_vers
-cd Desktop
-ls
-HIST
-F="$H/.zsh_history"; age 120
-step terminal
-
-# Some browsing (real visits; the history and caches are real).
-for u in https://www.google.com.tr https://www.youtube.com https://tr.wikipedia.org/wiki/İstanbul https://www.hurriyet.com.tr https://www.trendyol.com https://www.sahibinden.com https://www.mgm.gov.tr; do
-  open -g -a Safari "$u"; sleep 6
-done
-sleep 4; osascript -e 'tell application "Safari" to quit' >/dev/null 2>&1
-open -g -a TextEdit "$H/Documents/Tatil planı.rtf"; sleep 3; osascript -e 'tell application "TextEdit" to quit' >/dev/null 2>&1
-open -g -a Preview "$(ls "$H"/Pictures/iPhone/*.JPG | head -1)"; sleep 3; osascript -e 'tell application "Preview" to quit' >/dev/null 2>&1
-step browsing
-
-rm -f "$H/Library/LaunchAgents/io.lab.firstrun.plist" /tmp/lab-doc.txt "$H/.lab-firstrun.sh"
-step done
+rm -f "$TMPDIR/lab-doc.txt"
 """#
 }

@@ -30,6 +30,27 @@ enum LabAnalysis {
         }
     }
 
+    static var quietRun: URL { Lab.dir.appendingPathComponent("quiet-run", isDirectory: true) }
+
+    /// After the setup: lists the clean Mac and learns from the quiet run what macOS changes by itself.
+    static func prepareBase(account: String) throws {
+        if !FileManager.default.fileExists(atPath: baseIndex.path) { try indexBase(account: account) }
+        let disk = LabMachineFiles.disk(quietRun)
+        guard FileManager.default.fileExists(atPath: disk.path), let base = LabDisk.load(baseIndex) else { return }
+        let m = try LabDisk.mount(disk, at: mountPoint)
+        let list = LabDisk.list(m.root)
+        LabDisk.unmount(m)
+        var keys = Set<String>()
+        for c in changes(run: list, base: base, account: account) {
+            keys.insert(c.host)
+            keys.insert(classify(c.host).key)
+        }
+        // Keys of the person's own folders stay counted (a program touching them matters).
+        for f in userFolders { keys.remove(InstallPaths.home + "/" + f) }
+        try keys.sorted().joined(separator: "\n").write(to: noiseFile, atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: quietRun)
+    }
+
     /// Item keys a run without any program changes anyway (from the quiet run after the setup).
     static func noise() -> Set<String> {
         guard let s = try? String(contentsOf: noiseFile, encoding: .utf8) else { return [] }
@@ -88,7 +109,7 @@ enum LabAnalysis {
             }
             var status = LabRunStatus.load(id) ?? LabRunStatus()
             let account = lab.account.isEmpty ? Lab.defaultAccount : lab.account
-            if !FileManager.default.fileExists(atPath: baseIndex.path) { try indexBase(account: account) }
+            try prepareBase(account: account)
             guard let base = LabDisk.load(baseIndex) else {
                 throw NSError(domain: "lab", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "The clean lab Mac's listing is missing.")])
             }

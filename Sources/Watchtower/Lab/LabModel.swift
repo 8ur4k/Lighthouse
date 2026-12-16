@@ -18,6 +18,7 @@ final class LabModel {
     var shownRun: String?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var baseFailed = false
 
     struct LabRunEntry: Identifiable, Equatable {
         var id: String { config.id }
@@ -66,6 +67,10 @@ final class LabModel {
             if e.status?.phase == .analysing, e.report == nil, !analysing.contains(id), !running { analyse(id) }
         }
         list.sort { $0.config.created > $1.config.created }
+        if s.phase == .ready, !running, !analysing.contains("base"), !baseFailed,
+           FileManager.default.fileExists(atPath: LabAnalysis.quietRun.appendingPathComponent("disk.img").path) || !FileManager.default.fileExists(atPath: LabAnalysis.baseIndex.path) {
+            prepareBase()
+        }
         if list != runs { runs = list }
         if watchers == 0, !running, analysing.isEmpty { timer?.invalidate(); timer = nil }
     }
@@ -144,6 +149,21 @@ final class LabModel {
         try? FileManager.default.removeItem(at: Lab.dir)
         state = LabState(); runs = []; diskUsage = 0
         AppModel.shared.activity.log(.storage, String(localized: "Analysis Lab removed"), actor: "You")
+    }
+
+    /// Lists the clean lab Mac and learns what macOS changes by itself (once, after the setup).
+    func prepareBase() {
+        analysing.insert("base")
+        let account = state.account.isEmpty ? Lab.defaultAccount : state.account
+        Task.detached(priority: .utility) {
+            var err: Error?
+            do { try LabAnalysis.prepareBase(account: account) } catch { err = error }
+            await MainActor.run {
+                self.analysing.remove("base")
+                if let err { self.lastError = err.localizedDescription; self.baseFailed = true }
+                self.measure()
+            }
+        }
     }
 
     /// Turns a finished run into a report (background).
