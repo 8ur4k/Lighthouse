@@ -210,6 +210,7 @@ final class LabSetup {
             try? FileManager.default.removeItem(at: stageFile)
             // The clean Mac changed: the app lists it again.
             try? FileManager.default.removeItem(at: Lab.dir.appendingPathComponent("base-index.tsv"))
+            try? FileManager.default.removeItem(at: Lab.dir.appendingPathComponent("base-detailed-index.tsv"))
         }
         state.save()
         exit(err == nil ? 0 : 1)
@@ -277,6 +278,24 @@ final class LabRun {
             }
             jumpTarget.run = self
             s.bar.addArrangedSubview(jump)
+            // The same commands in the menu bar (keyboard and assistive use).
+            let analysis = NSMenuItem(), analysisMenu = NSMenu(title: String(localized: "Analysis"))
+            analysis.submenu = analysisMenu
+            let jumpItem = NSMenuItem(title: String(localized: "Move Clock Forward"), action: nil, keyEquivalent: "")
+            let jumpMenu = NSMenu()
+            for item in (jump.menu?.items ?? []).dropFirst() {
+                let copy = NSMenuItem(title: item.title, action: #selector(JumpTarget.jump(_:)), keyEquivalent: "")
+                copy.representedObject = item.representedObject
+                copy.target = jumpTarget
+                jumpMenu.addItem(copy)
+            }
+            jumpItem.submenu = jumpMenu
+            analysisMenu.addItem(jumpItem)
+            analysisMenu.addItem(.separator())
+            let finishItem = NSMenuItem(title: String(localized: "Finish and Report"), action: #selector(JumpTarget.finish(_:)), keyEquivalent: "")
+            finishItem.target = jumpTarget
+            analysisMenu.addItem(finishItem)
+            NSApp.mainMenu?.addItem(analysis)
             _ = s.addButton(String(localized: "Finish and Report"), symbol: "doc.text.magnifyingglass", prominent: true) { [weak self] in self?.finish() }
             s.onStopped = { [weak self] err in self?.stopped(err) }
             s.onCloseRequest = { [weak self] in self?.finish(); return false }
@@ -320,9 +339,11 @@ final class LabRun {
             run.status.timeJumps.append(.init(at: Date(), seconds: secs))
             run.status.save(run.id)
         }
+        @objc func finish(_ sender: NSMenuItem) { run?.finish() }
     }
 
-    private func finish() {
+    fileprivate func finish() {
+        guard status.phase != .stopping else { return }
         status.phase = .stopping
         status.save(id)
         session?.setStatus(String(localized: "Shutting the lab Mac down…"), String(localized: "The report is made from the lab Mac's disk, its own logs and the network record."))

@@ -153,7 +153,7 @@ class LabConnectionHandler: LabFlowHandler {
         let br = TLSBridge(stack: stack, conn: conn, tls: tls, host: host, backend: b, http: ex)
         br.onRefused = { [weak self] in
             guard let self else { return }
-            tls.refused.insert(host)
+            tls.noteRefused(host)
             self.tlsState = "refusedByProgram"
             self.stack.log.write("tls", self.base.merging(["outcome": "certificateRefused"]) { a, _ in a })
         }

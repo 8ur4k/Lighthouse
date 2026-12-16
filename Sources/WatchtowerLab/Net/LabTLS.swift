@@ -18,12 +18,31 @@ final class LabTLS {
     private var orphans: [UInt16: NWConnection] = [:]
     /// Names whose programs refused our certificate (pinning): later connections are passed through unread.
     var refused: Set<String> = []
+    /// Apple's own servers that refused it are remembered for every later run (macOS pins them: Gatekeeper's online
+    /// check, push, iCloud). Only Apple's domains, so a program cannot put its own server on the list.
+    private var pinnedFile: URL { dir.appendingPathComponent("apple-pinned.txt") }
+    static let appleDomains = ["apple.com", "icloud.com", "apple-cloudkit.com", "mzstatic.com", "cdn-apple.com", "aaplimg.com",
+                               "apple-dns.net", "icloud-content.com", "apple.news", "itunes.com"]
+    static func isApple(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return appleDomains.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    func noteRefused(_ host: String) {
+        refused.insert(host)
+        guard Self.isApple(host) else { return }
+        let known = Set(((try? String(contentsOf: pinnedFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init))
+        guard !known.contains(host) else { return }
+        try? (known.union([host]).sorted().joined(separator: "\n") + "\n").write(to: pinnedFile, atomically: true, encoding: .utf8)
+    }
 
     init(dir: URL, queue: DispatchQueue) throws {
         self.dir = dir; q = queue
         caCert = dir.appendingPathComponent("ca.pem"); caKey = dir.appendingPathComponent("ca.key"); leafKey = dir.appendingPathComponent("leaf.key")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: caCert.path) { try Self.makeCA(dir: dir) }
+        let pinned = ((try? String(contentsOf: pinnedFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        refused = Set(pinned.filter(Self.isApple))
     }
 
     /// The root certificate (made once per lab; the guest trusts it, nothing else does).
@@ -172,6 +191,14 @@ final class TLSBridge {
 
     func start(firstBytes: Bytes) {
         toLoop.append(firstBytes)
+        // The handshake is local (guest ↔ our loopback server) and takes milliseconds. A TLS 1.3 client that refuses
+        // the certificate sends its alert encrypted and may keep the connection open: still no handshake after 8 s
+        // means refused.
+        stack.q.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, !self.handshakeDone, !self.closed, !self.refusalSeen else { return }
+            self.refusalSeen = true
+            self.onRefused()
+        }
         backend.onData = { [weak self] b in self?.toGuestPlain(b) }
         backend.onClose = { [weak self] in self?.plain?.send(content: nil, isComplete: true, completion: .idempotent) }
         tls.serverPort(for: host) { [weak self] port in
@@ -197,7 +224,30 @@ final class TLSBridge {
 
     /// TLS records from the guest.
     func guestBytes(_ b: Bytes) {
+        if !handshakeDone, !refusalSeen { watchForAlert(b) }
         if loopReady, let loop { loop.send(content: Data(b), completion: .idempotent) } else { toLoop.append(b) }
+    }
+
+    /// Some programs answer a certificate they refuse with a TLS alert and keep the connection open (macOS's own
+    /// Gatekeeper check does): an alert record from the guest before the handshake ended is a refusal too.
+    private var handshakeRecords: Bytes = []
+    private var refusalSeen = false
+    private func watchForAlert(_ b: Bytes) {
+        handshakeRecords += b
+        var i = 0
+        while i + 5 <= handshakeRecords.count {
+            let type = handshakeRecords[i], len = Int(handshakeRecords[i + 3]) << 8 | Int(handshakeRecords[i + 4])
+            if type == 0x15 {
+                refusalSeen = true
+                handshakeRecords = []
+                onRefused()
+                return
+            }
+            guard i + 5 + len <= handshakeRecords.count else { break }
+            i += 5 + len
+        }
+        handshakeRecords.removeFirst(i)
+        if handshakeRecords.count > 65_536 { handshakeRecords = [] }
     }
 
     func guestClosed() { loop?.send(content: nil, isComplete: true, completion: .idempotent) }
@@ -223,7 +273,7 @@ final class TLSBridge {
                 for b in q { self.backend.send(b) }
                 self.readPlain()
             case .failed:
-                if !self.handshakeDone { self.onRefused() }
+                if !self.handshakeDone, !self.refusalSeen { self.refusalSeen = true; self.onRefused() }
             default: break
             }
         }

@@ -160,10 +160,20 @@ final class LabStack {
 
     // MARK: ARP
 
+    private var arpSeen: [UInt32: Date] = [:]
+
     private func handleARP(_ p: Bytes) {
         guard p.count >= 28, p.u16(0) == 1, p.u16(2) == 0x0800, p.u16(6) == 1 else { return }
         let senderMAC = Bytes(p[8..<14]), senderIP = p.u32(14), target = p.u32(24)
-        // Only the router answers; the rest of 192.168.1.x is quiet (no other devices at home).
+        // Only the router answers; the rest of 192.168.1.x is quiet (no other devices at home). Looking for another
+        // device is recorded (once a minute per address): that is how an attempt on the home network starts.
+        if target != gwIP, senderIP != 0, target != senderIP, isLocal(target) {
+            let now = Date()
+            if (arpSeen[target].map { now.timeIntervalSince($0) > 60 }) ?? true {
+                arpSeen[target] = now
+                log.write("arp", ["dst": IP.string(target), "outcome": "refusedLocal"])
+            }
+        }
         guard target == gwIP, senderIP != 0 else { return }
         var r: Bytes = [0, 1, 8, 0, 6, 4, 0, 2]
         r += gwMAC; r.put32(gwIP); r += senderMAC; r.put32(senderIP)

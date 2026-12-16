@@ -7,6 +7,8 @@ import WatchtowerKit
 enum LabAnalysis {
     static var baseIndex: URL { Lab.dir.appendingPathComponent("base-index.tsv") }
     static var noiseFile: URL { Lab.dir.appendingPathComponent("noise.txt") }
+    /// The detailed copy's own listing (it holds the recorder and went through one more start): made at its first use.
+    static var detailedIndex: URL { Lab.dir.appendingPathComponent("base-detailed-index.tsv") }
     static var mountPoint: URL { Lab.dir.appendingPathComponent("mnt", isDirectory: true) }
 
     /// Lists the clean lab Mac once (after the setup).
@@ -110,7 +112,13 @@ enum LabAnalysis {
             var status = LabRunStatus.load(id) ?? LabRunStatus()
             let account = lab.account.isEmpty ? Lab.defaultAccount : lab.account
             try prepareBase(account: account)
-            guard let base = LabDisk.load(baseIndex) else {
+            if cfg.watch == .detailed, !FileManager.default.fileExists(atPath: detailedIndex.path) {
+                let dm = try LabDisk.mount(LabMachineFiles.disk(Lab.detailedBase), at: mountPoint)
+                let dl = LabDisk.list(dm.root)
+                LabDisk.unmount(dm)
+                try LabDisk.save(dl, to: detailedIndex)
+            }
+            guard let base = LabDisk.load(cfg.watch == .detailed ? detailedIndex : baseIndex) else {
                 throw NSError(domain: "lab", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "The clean lab Mac's listing is missing.")])
             }
             let m = try LabDisk.mount(LabMachineFiles.disk(dir), at: mountPoint)
@@ -337,6 +345,8 @@ enum LabNetSummary {
                 if let tls = o["tls"] as? String { h.tls = tls }
                 h.first = min(h.first, t)
                 hosts[name] = h
+            case "arp":
+                info.refused.append(LabRefusal(t: t, target: o["dst"] as? String ?? "", reason: "refusedLocal"))
             case "udp":
                 if let outcome = o["outcome"] as? String, outcome == "quicDropped" || outcome == "refused" {
                     if info.refused.count < 200, !info.refused.contains(where: { $0.target == "\(name):\(o["port"] as? Int ?? 0)" }) {
@@ -381,6 +391,30 @@ enum LabSystemWork {
         }
         return names
     }()
+    /// Every program name of Apple's launchd services, short ones too (for the log: tccd, cfprefsd…).
+    static let appleProgramNames: Set<String> = {
+        var names: Set<String> = []
+        for dir in ["/System/Library/LaunchDaemons", "/System/Library/LaunchAgents"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".plist") {
+                guard let d = NSDictionary(contentsOfFile: dir + "/" + f) else { continue }
+                if let label = d["Label"] as? String, let last = label.split(separator: ".").last { names.insert(String(last).lowercased()) }
+                let prog = (d["Program"] as? String) ?? (d["ProgramArguments"] as? [String])?.first
+                if let p = prog { names.insert((p as NSString).lastPathComponent.lowercased()) }
+            }
+        }
+        for dir in ["/System/Library/CoreServices", "/System/Applications", "/System/Applications/Utilities"] {
+            for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".app") {
+                names.insert((f as NSString).deletingPathExtension.lowercased())
+            }
+        }
+        return names
+    }()
+
+    /// A log subject (bundle id or path) that is macOS's own.
+    static func appleSubject(_ s: String) -> Bool {
+        s.hasPrefix("com.apple.") || s.hasPrefix("/System/") || s.hasPrefix("/usr/") || s.hasPrefix("/Library/Apple/")
+    }
+
     static let dataCategories: Set<InstallCategory> = [.cache, .preferences, .other, .support, .container, .logs, .temp]
 
     static func appleName(_ component: String) -> Bool {
@@ -493,10 +527,17 @@ enum LabGuestLog {
             else if sub.contains("TCC") { kind = "permission" }
             else if proc == "kernel" { kind = "sandbox" }
             else { kind = "trust" }
+            // macOS's own: permission checks of Apple's services, routine certificate checks, Apple's services starting.
+            if kind == "permission", let r = msg.range(of: "subject=") {
+                let subject = msg[r.upperBound...].prefix { $0 != "," && $0 != " " }
+                if LabSystemWork.appleSubject(String(subject)) { continue }
+            }
+            if kind == "trust", msg.range(of: "trust settings", options: .caseInsensitive) == nil { continue }
+            if kind == "spawn", let name = LabAI.spawnedName(msg), LabSystemWork.appleProgramNames.contains(name.lowercased()) { continue }
             // Each kind has its own cap: Apple's daemons write hundreds of sandbox lines, which must not crowd out
             // the Gatekeeper or login item lines.
             perKind[kind, default: 0] += 1
-            if perKind[kind]! > 400 { continue }
+            if perKind[kind]! > (kind == "sandbox" ? 100 : 400) { continue }
             events.append(LabGuestEvent(t: ts, process: proc, kind: kind, text: String(msg.prefix(400))))
         }
         return events
