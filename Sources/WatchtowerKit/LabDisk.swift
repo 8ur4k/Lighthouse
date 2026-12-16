@@ -33,39 +33,41 @@ public enum LabDisk {
         return (p.terminationStatus, d, String(decoding: e, as: UTF8.self))
     }
 
-    /// `writable`: for putting a file in before the lab Mac starts (never while it runs).
-    public static func mount(_ image: URL, at mountPoint: URL, writable: Bool = false) throws -> Mounted {
-        var args = ["attach", "-imagekey", "diskimage-class=CRawDiskImage", "-nomount", "-noverify", "-noautofsck", "-plist"]
+    /// `writable`: for putting a file in before the lab Mac starts (never while it runs). The volumes are mounted by
+    /// hdiutil with owners on (`diskutil mount` of an image ignores ownership: files written then would belong to
+    /// "unknown" inside the lab Mac, and launchd refuses such a login item).
+    public static func mount(_ image: URL, at mountRoot: URL, writable: Bool = false) throws -> Mounted {
+        try? FileManager.default.createDirectory(at: mountRoot, withIntermediateDirectories: true)
+        var args = ["attach", "-imagekey", "diskimage-class=CRawDiskImage", "-owners", "on", "-mountroot", mountRoot.path,
+                    "-nobrowse", "-noverify", "-noautofsck", "-plist"]
         if !writable { args.append("-readonly") }
         let (st, out, err) = run("/usr/bin/hdiutil", args + [image.path])
         guard st == 0, let plist = try? PropertyListSerialization.propertyList(from: out, format: nil) as? [String: Any],
               let ents = plist["system-entities"] as? [[String: Any]] else { throw Failure.attach(err.trimmingCharacters(in: .whitespacesAndNewlines)) }
         let devs = ents.compactMap { $0["dev-entry"] as? String }
         guard let whole = devs.min(by: { $0.count < $1.count }) else { throw Failure.attach("no device") }
+        var mounts: [String: String] = [:]
+        for e in ents { if let d = e["dev-entry"] as? String, let m = e["mount-point"] as? String { mounts[(d as NSString).lastPathComponent] = m } }
         let wholeName = (whole as NSString).lastPathComponent
-        // The APFS container inside, and its Data volume.
+        // The APFS container on this image, and its Data volume.
         var dataDev: String?
-        for _ in 0..<20 {
-            let (_, list, _) = run("/usr/sbin/diskutil", ["apfs", "list", "-plist"])
-            if let p = try? PropertyListSerialization.propertyList(from: list, format: nil) as? [String: Any],
-               let containers = p["Containers"] as? [[String: Any]] {
-                for c in containers {
-                    let stores = (c["PhysicalStores"] as? [[String: Any]])?.compactMap { $0["DeviceIdentifier"] as? String } ?? []
-                    guard stores.contains(where: { $0.hasPrefix(wholeName + "s") }) else { continue }
-                    for v in (c["Volumes"] as? [[String: Any]]) ?? [] {
-                        let roles = v["Roles"] as? [String] ?? []
-                        if roles.contains("Data") { dataDev = v["DeviceIdentifier"] as? String }
-                    }
+        let (_, list, _) = run("/usr/sbin/diskutil", ["apfs", "list", "-plist"])
+        if let p = try? PropertyListSerialization.propertyList(from: list, format: nil) as? [String: Any],
+           let containers = p["Containers"] as? [[String: Any]] {
+            for c in containers {
+                let stores = (c["PhysicalStores"] as? [[String: Any]])?.compactMap { $0["DeviceIdentifier"] as? String } ?? []
+                guard stores.contains(where: { $0.hasPrefix(wholeName + "s") }) else { continue }
+                for v in (c["Volumes"] as? [[String: Any]]) ?? [] where (v["Roles"] as? [String] ?? []).contains("Data") {
+                    dataDev = v["DeviceIdentifier"] as? String
                 }
             }
-            if dataDev != nil { break }
-            Thread.sleep(forTimeInterval: 0.25)
         }
-        guard let dataDev else { detach(whole); throw Failure.noData }
-        try? FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
-        let (ms, _, merr) = run("/usr/sbin/diskutil", ["mount"] + (writable ? [] : ["readOnly"]) + ["-mountPoint", mountPoint.path, dataDev])
-        guard ms == 0 else { detach(whole); throw Failure.mount(merr.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return Mounted(wholeDisk: whole, root: mountPoint)
+        guard let dataDev, let point = mounts[dataDev] else { detach(whole); throw Failure.noData }
+        let (_, mo, _) = run("/sbin/mount", [])
+        if String(decoding: mo, as: UTF8.self).split(separator: "\n").contains(where: { $0.contains(point + " (") && $0.contains("noowners") }) {
+            detach(whole); throw Failure.mount("owners off")
+        }
+        return Mounted(wholeDisk: whole, root: URL(fileURLWithPath: point, isDirectory: true))
     }
 
     public static func detach(_ whole: String) {
