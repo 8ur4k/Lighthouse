@@ -187,7 +187,12 @@ final class InstallDetective {
     }
 
     private func volumeMounted(_ url: URL) {
-        guard live == nil, isDiskImage(url) else { return }
+        // A disk image opened while a recording runs: what runs from it belongs to the installation too.
+        if live != nil {
+            if isDiskImage(url) { seedPaths.insert(url.path) }
+            return
+        }
+        guard isDiskImage(url) else { return }
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
         let installable = names.filter { $0.hasSuffix(".app") || $0.hasSuffix(".pkg") || $0.hasSuffix(".mpkg") }
@@ -503,6 +508,15 @@ final class InstallDetective {
                                                       existedBefore: { [unowned self] in self.programExistedBefore($0) })
             let writer = chain.first.map(InstallWriter.init) ?? InstallWriter(name: (e.exe as NSString).lastPathComponent, path: e.exe, apple: e.platform)
             let owner = origin == .other ? hit.map(InstallWriter.init) : nil
+            // Something new the installation creates is part of it at once: a program in it that runs in the same
+            // batch (an app copied and started within half a second) must already count.
+            if origin != .other, e.op == "create" || e.op == "rename" || e.op == "clone" || e.op == "copyfile" {
+                let (key, category, _) = InstallPaths.classify(InstallPaths.normalize(e.path))
+                if before[key] == nil, category != .temp, category != .cache, category != .logs, category != .other,
+                   !InstallPaths.isNoise(key), !key.isEmpty {
+                    seedPaths.insert(key)
+                }
+            }
             func add(_ path: String, _ op: String) {
                 out.append(FSActivityEvent(time: e.time, pid: e.pid, process: writer.name, op: op, path: path, bytes: 0,
                                            writer: writer, origin: origin, owner: owner))
@@ -563,7 +577,10 @@ final class InstallDetective {
                     seedPaths.insert(owner.path)
                     origin = .install
                 } else if !r.items.contains(where: { $0.path == key }) {
-                    noteUnrelated(&r, key: key, writer: e.writer ?? owner, owner: owner, time: e.time, deleted: FSUsageOp.isDelete(e.op) && path == key)
+                    // Only places installs use are worth showing (a project folder of another app never counts anyway).
+                    if category != .other && category != .temp {
+                        noteUnrelated(&r, key: key, writer: e.writer ?? owner, owner: owner, time: e.time, deleted: FSUsageOp.isDelete(e.op) && path == key)
+                    }
                     otherKeys[key] = now
                     continue
                 }
