@@ -4,7 +4,7 @@
 
 # Lighthouse
 
-### A control tower for your Mac.
+### Keeps watch over your Mac, and warns you before trouble.
 
 Network, performance, storage, devices and security, all in **one window**, in plain words.<br>
 It shows what is going on and why, and lets you act on it in one click.
@@ -15,9 +15,9 @@ It shows what is going on and why, and lets you act on it in one click.
 
 <br>
 
-<img src="docs/media/hero.gif" width="760" alt="Lighthouse's launch animation, then a tour of its screens">
+<img src="docs/media/hero.gif" width="880" alt="Lighthouse's launch animation, then one short scene per feature">
 
-<sub>All pictures on this page show made-up demo data (<code>Lighthouse --demo</code>). <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
+<sub>Every picture on this page shows made-up demo data (<code>Lighthouse --demo</code>), never a real Mac. <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
 
 </div>
 
@@ -27,16 +27,19 @@ It shows what is going on and why, and lets you act on it in one click.
 
 | | | |
 |:---:|:---:|:---:|
-| 🌐 **Network**<br><sub>Which app, where, how much. Even behind a VPN.</sub> | ⚡ **Performance**<br><sub>CPU, memory, GPU, energy.</sub> | 💽 **Storage**<br><sub>Ring map, smart cleanup, duplicates.</sub> |
-| 📡 **Devices**<br><sub>Bluetooth radar, AirTag alert, USB, camera.</sub> | 🎚️ **Sound Mixer**<br><sub>A volume for every app, up to 300%.</sub> | 🛡️ **Security**<br><sub>Score, startup items, extensions, permissions.</sub> |
-| 🕵️ **Install Detective**<br><sub>What did an installer leave on your Mac?</sub> | 🌍 **DPI Bypass**<br><sub>Get past DPI blocks without a VPN.</sub> | 🔴 **Replay Buffer**<br><sub>The last minutes of your screen, always ready.</sub> |
-| 🚦 **Rules**<br><sub>Cut or slow down an app's internet.</sub> | 🤖 **Assistant**<br><sub>Ask about your Mac in plain words.</sub> | 🔌 **Claude (MCP)**<br><sub>Claude uses Lighthouse as a tool.</sub> |
+| 🌐 **Network**<br><sub>Which app, where, how much. Even behind a VPN.</sub> | ⚡ **Performance**<br><sub>CPU, memory, GPU, energy per app.</sub> | 💽 **Storage**<br><sub>Ring map, safe cleanup, duplicates.</sub> |
+| 📡 **Devices**<br><sub>Batteries, Bluetooth radar, AirTag alert.</sub> | 🎚️ **Sound Mixer**<br><sub>A volume for every app, up to 300%.</sub> | 🛡️ **Security**<br><sub>Startup items, extensions, permissions.</sub> |
+| 🕵️ **Install Detective**<br><sub>What did an installer really do? Undo it.</sub> | 🧪 **Analysis Lab**<br><sub>Try a suspicious file in a throwaway Mac.</sub> | 🌍 **DPI Bypass**<br><sub>Open blocked sites without a VPN.</sub> |
+| 🔴 **Replay Buffer**<br><sub>The last minutes of your screen, private apps pixelated.</sub> | 🩺 **Self Control**<br><sub>What Lighthouse itself costs, feature by feature.</sub> | 🤖 **Assistant & Claude**<br><sub>Ask in plain words; nothing happens without your OK.</sub> |
 
-> **Your data stays on your Mac.** Lighthouse sends nothing to any server. If you turn on the optional AI, only
+> **Your data stays on your Mac.** Lighthouse has no account and no server. If you turn on the optional AI, only
 > **names and numbers** are shared, never file contents. The AI can't do anything on its own: every action asks for
 > **your approval** inside Lighthouse.
 
 The interface is in **English** and **Turkish** (Settings › General › Language).
+
+> Lighthouse was called **Watchtower** up to version 1.6.6. An installed Watchtower updates itself to Lighthouse and
+> keeps its permissions, settings and history.
 
 ---
 
@@ -44,7 +47,7 @@ The interface is in **English** and **Turkish** (Settings › General › Langua
 
 <img src="docs/media/overview.png" alt="Overview screen with a health score, live gauges and smart findings">
 
-A health score, live gauges and **"what needs your attention right now"**. When Lighthouse notices something (an app
+A health score, live gauges and **what needs your attention right now**. When Lighthouse notices something (an app
 wearing out the CPU, the disk filling up, the microphone left on), it tells you itself.
 
 ---
@@ -57,13 +60,13 @@ wearing out the CPU, the disk filling up, the microphone left on), it tells you 
 <td width="50%"><img src="docs/media/network-connections.png" alt="Every connection with its destination and purpose"></td>
 </tr>
 <tr>
-<td><b>Which app downloads how much and which sites it talks to</b>, live, second by second. With a VPN on, the real destinations still show.</td>
-<td><b>Why the traffic happens:</b> an app's traffic is split into calls, updates, streaming, sync, ads… <b>Cut an app's internet</b> or <b>limit its speed</b> in one click.</td>
+<td><b>Which app downloads how much</b>, live, second by second. With a VPN on, the real destinations still show.</td>
+<td><b>Why the traffic happens:</b> every connection is labelled (updates, sync, video, ads…). <b>Cut an app's internet</b> or <b>limit its speed</b> in one click, for the whole app or for one destination.</td>
 </tr>
 </table>
 
-**Live packet inspector.** Watch an app's packets live: DNS, TLS (SNI), QUIC and plain HTTP are made readable.
-Save a 30-second `.pcap` and open it in Wireshark. Encrypted content stays encrypted; Lighthouse never claims otherwise.
+**Live packet inspector.** Watch an app's packets: DNS, TLS server names, QUIC and plain HTTP are made readable. Save a
+30-second `.pcap` for Wireshark. Encrypted content stays encrypted; Lighthouse never claims otherwise.
 
 <img src="docs/media/network-history.png" alt="Daily network usage history per app">
 
@@ -73,7 +76,7 @@ Save a 30-second `.pcap` and open it in Wireshark. Encrypted content stays encry
 
 <img src="docs/media/performance.png" alt="Per-app CPU, memory, GPU, energy, disk and network">
 
-CPU, memory, **GPU** and energy use, app by app. Quit, pause, change priority or move an app to the efficiency cores
+CPU, memory, **GPU**, disk and energy, app by app. Quit, pause, change priority or move an app to the efficiency cores
 from here. Critical system processes are never stopped.
 
 ---
@@ -82,7 +85,7 @@ from here. Critical system processes are never stopped.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/storage-map.png" alt="Sunburst map of the disk"></td>
+<td width="50%"><img src="docs/media/storage-map.png" alt="Ring map of the disk"></td>
 <td width="50%"><img src="docs/media/storage-cleanup.png" alt="Smart cleanup groups with risk levels"></td>
 </tr>
 <tr>
@@ -91,8 +94,8 @@ from here. Critical system processes are never stopped.
 </tr>
 </table>
 
-Also: large files, duplicate files, removing apps together with their leftovers, and live disk activity
-(which app is writing what to the disk right now).
+Also: large files, duplicates, removing apps together with their leftovers, and live disk activity (which app is
+writing what right now).
 
 ---
 
@@ -100,14 +103,14 @@ Also: large files, duplicate files, removing apps together with their leftovers,
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/devices-radar.png" alt="Bluetooth radar with nearby devices"></td>
+<td width="50%"><img src="docs/media/devices-radar.png" alt="Bluetooth radar with nearby devices and a tracker warning"></td>
 <td width="50%"><img src="docs/media/devices-bluetooth.png" alt="Bluetooth devices with battery levels"></td>
 </tr>
 </table>
 
 The **Bluetooth radar** shows nearby phones, headphones, watches and **trackers (AirTag and others)** with their distance,
-and warns you when one has followed you for a while. Also: Bluetooth battery levels, USB and disks, audio devices, who is
-using the camera and microphone right now, and displays.
+and warns you when one has stayed near you for a long time. Also: battery levels (each earbud and the case), USB and
+disks, audio devices, who is using the camera and microphone right now, and displays.
 
 ---
 
@@ -120,9 +123,9 @@ using the camera and microphone right now, and displays.
 </tr>
 </table>
 
-**Lower, mute or boost up to 300%** each app's sound, or send it to another output (headphones / speakers). There is also
-a menu bar panel styled like Control Center. **Microphone priority:** put your microphones in order; when one is plugged
-in or removed, the Mac switches to the right one by itself.
+**Lower, mute or boost up to 300%** each app's sound, or send it to another output. A menu bar panel styled like Control
+Center is included. **Microphone priority:** put your microphones in order; when one is plugged in or removed, the Mac
+switches to the right one by itself.
 
 ---
 
@@ -135,7 +138,7 @@ in or removed, the Mac switches to the right one by itself.
 </tr>
 <tr>
 <td>A <b>security score</b> and the state of macOS protections: SIP, Gatekeeper, FileVault, firewall, XProtect…</td>
-<td><b>Everything that runs at startup</b>, with a risk note. Unsigned, unnotarized or orphaned items are flagged and can be turned off in one click, <b>reversibly</b>.</td>
+<td><b>Everything that runs at startup</b>, with a risk note. Unsigned, hidden or orphaned items are flagged and can be turned off in one click, <b>reversibly</b>.</td>
 </tr>
 </table>
 
@@ -144,13 +147,25 @@ suspicious processes.
 
 ---
 
-## 🕵️ Install Detective: what did an installation leave on your Mac?
+## 🕵️ Install Detective: what did an installation really do?
 
-<img src="docs/media/install-detective.png" alt="Install Detective with recorded installation reports">
+<img src="docs/media/install-detective.png" alt="An Install Detective report with an AI review">
 
-When you open a `.dmg` or install a `.pkg`, Lighthouse starts recording by itself. When the installation is done you get a
-report: **what was added, changed and deleted**, and what needs attention (privileged helpers, background services,
-system extensions). **Remove Without Leftovers** undoes it all; nothing that existed before the installation is touched.
+When you open a `.dmg` or install a `.pkg`, Lighthouse starts recording by itself. Afterwards you get a report: **what was
+added, changed and deleted**, which program did each change (Endpoint Security), which servers it talked to, and what
+needs attention (privileged helpers, background items). An optional **AI review** explains it. **Remove Without
+Leftovers** undoes it all and puts back what the installer deleted or replaced; nothing that existed before is touched.
+For a week after, Lighthouse keeps following the app and adds what it changes later.
+
+---
+
+## 🧪 Analysis Lab: try it somewhere else first
+
+<img src="docs/media/analysis-lab.png" alt="An Analysis Lab report: the file added a hidden login item and uploaded a document">
+
+Not sure about a download? Open it in a **throwaway virtual Mac** that lives on a network of its own. Lighthouse watches
+what it installs, which servers it contacts (HTTPS included) and what it does when the clock is moved forward, then
+throws the virtual Mac away. Your own Mac never runs the file.
 
 ---
 
@@ -159,20 +174,34 @@ system extensions). **Remove Without Leftovers** undoes it all; nothing that exi
 <img src="docs/media/dpi-bypass.png" alt="DPI Bypass status with relayed connections and secure DNS">
 
 Some internet providers block sites by reading the first packet of a connection (the TLS ClientHello). DPI Bypass splits
-that packet so the provider can't read it and confuses it with decoy packets. Your traffic **goes to no server**: it is not
-a VPN and doesn't slow you down. Secure DNS (DoH) is included. It runs as a service of its own, independent of the app, and
-is active as soon as the Mac starts. If something goes wrong it switches itself to safe mode.
+that packet so the provider can't read it, and sends a measured decoy first. Your traffic **goes to no server**: it is not
+a VPN and doesn't slow you down. Secure DNS (DoH) is included. It runs as a service of its own, starts with the Mac, and
+switches itself to safe mode if anything goes wrong.
 
 ---
 
 ## 🔴 Replay Buffer: never miss the moment
 
-<img src="docs/media/replay-buffer.png" alt="Replay Buffer clips and recording status">
+<table>
+<tr>
+<td width="50%"><img src="docs/media/replay-buffer.png" alt="Replay Buffer clips and recording status"></td>
+<td width="50%"><img src="docs/media/replay-censor.png" alt="A saved clip: Notes is sharp, Messages and Mail are pixelated"></td>
+</tr>
+</table>
 
-The **last minutes** of your screen (and sound) are always kept ready. When something happens, press **⌥F10** (you can change it) and that
-moment is saved, like "save the last 15 minutes" on a game console, on your Mac.<br>
-**Privacy:** the apps you choose show up **blurred, pixelated or black** in the recording, or not at all, and their sound
-stays out of it. Cut, split sounds and add effects in the built-in editor.
+The **last minutes** of your screen (and sound) are always kept ready. Press **⌥F10** (you can change it) and that moment
+is saved, like "save the last 15 minutes" on a game console.<br>
+**Privacy:** the apps you choose show up **blurred, pixelated or black** in every clip (windows in front of them stay
+sharp), or are left out entirely, and their sound stays out too. Cut, split sounds and add effects in the built-in editor.
+
+---
+
+## 🩺 Self Control: what does Lighthouse itself cost?
+
+<img src="docs/media/self-control.png" alt="Self Control: Lighthouse's own CPU, memory, GPU, disk and energy, split by feature">
+
+A monitoring app shouldn't be what slows your Mac down. Self Control measures Lighthouse's own processes and splits the
+cost by feature. Switch everything (or one feature) to **LITE**, **ECO**, **NORMAL**, **ULTRA** or **MONSTER**.
 
 ---
 
@@ -180,8 +209,8 @@ stays out of it. Cut, split sounds and add effects in the built-in editor.
 
 <img src="docs/media/assistant.png" alt="Assistant answering why the internet is slow">
 
-Ask **"What is slowing down my internet?"** or **"What are the biggest things I can safely delete?"**. The assistant looks
-at Lighthouse's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
+Ask **"What is slowing down my internet?"** or **"What are the biggest things I can safely delete?"**. The assistant
+looks at Lighthouse's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
 
 Lighthouse also includes an **MCP server**: Claude (desktop or Claude Code) can use Lighthouse as a tool. Every action
 Claude takes still waits for your approval inside Lighthouse.
@@ -199,7 +228,7 @@ Claude takes still waits for your approval inside Lighthouse.
    xattr -dr com.apple.quarantine /Applications/Lighthouse.app
    ```
 
-4. The welcome screen walks you through the permissions, one by one, with what each is for. All of them are optional.
+4. The welcome screen walks you through the permissions it needs, one by one, with what each is for.
 
 Lighthouse keeps itself up to date: new versions show up as a banner inside the app (**Update and Restart**).
 
@@ -208,17 +237,24 @@ Lighthouse keeps itself up to date: new versions show up as a banner inside the 
 <details>
 <summary><b>What is each permission for?</b></summary>
 
+Asked during setup:
+
 | Permission | What it's for |
 |---|---|
-| **Full Disk Access** | Mapping the whole disk, reading privacy permissions and security settings |
-| **Helper service (administrator)** | Internet blocking and speed limits, seeing traffic behind a VPN, live disk activity, managing system processes. Asks for your Mac password once while installing. |
+| **Full Disk Access** | Mapping the whole disk, reading privacy permissions and security settings, other apps' leftovers |
+| **Helper service (administrator)** | Internet blocking and speed limits, traffic behind a VPN, live disk activity, Install Detective. Asks for your Mac password once while installing. |
 | **Notifications** | Telling you when the disk fills up, a new app goes online or something suspicious happens |
-| **Location** | Only to read the name of the Wi‑Fi network you're on (macOS gives it no other way). Your location is not used. |
-| **Bluetooth** | The nearby-device radar and tracker alert |
-| **System audio recording** | Sound Mixer (to set each app's volume separately) |
-| **Screen recording** | Only if Replay Buffer is on |
+| **Bluetooth** | Device batteries, the nearby-device radar and the tracker alert |
 
-You can come back to this screen from **Help › Permissions & Setup…**.
+Asked only when you turn the feature on:
+
+| Permission | What it's for |
+|---|---|
+| **System audio recording** | Sound Mixer (to set each app's volume separately) |
+| **Screen recording, microphone** | Replay Buffer |
+
+Lighthouse doesn't ask for your location.
+You can come back to the setup screen from **Help › Permissions & Setup…**.
 </details>
 
 ---
@@ -230,34 +266,38 @@ You can come back to this screen from **Help › Permissions & Setup…**.
   Critical places such as `/System`, `/usr` or your home folder itself can't be deleted in any way.
 - **The AI only looks.** It only ever gets names, sizes and dates; never file contents or packet contents.
   Every action happens with your approval. Without a key, no AI button shows anywhere.
-- **Reversible.** Disabled startup items, rules, blocks: each can be undone in one click.
+- **Reversible.** Disabled startup items, rules, blocks, installations: each can be undone.
 
 ---
 
 ## 🛠️ Technical details
 
-Lighthouse is a native **SwiftUI** app built with the Command Line Tools (~45,000 lines of Swift, no external
-dependencies). Work that needs privileges is split into separate, narrowly scoped services:
+Lighthouse is a native **SwiftUI** app built with the Command Line Tools (no Xcode, no external dependencies). Work that
+needs privileges is split into separate, narrowly scoped services:
 
 ```mermaid
 flowchart LR
     subgraph User["User session"]
         APP["Lighthouse.app<br/>SwiftUI · @Observable"]
         REPLAY["Lighthouse Replay<br/>launchd agent · ScreenCaptureKit"]
+        LAB["Lighthouse Lab<br/>Virtualization.framework"]
         MCP["lighthouse-mcp<br/>stdio ⇄ unix socket bridge"]
         CLAUDE["Claude / MCP client"]
     end
     subgraph Root["root (launchd daemons)"]
-        HELPER["io.watchtower.helper<br/>pf · dummynet · pktap · fs_usage"]
+        HELPER["io.watchtower.helper<br/>pf · dummynet · pktap · Endpoint Security"]
         DPI["io.watchtower.dpi<br/>relay · desync · DoH"]
     end
     CLAUDE --> MCP -- "agent.sock (approval card)" --> APP
     APP -- "helper.sock<br/>signature-checked" --> HELPER
     APP -- "control.sock" --> DPI
     APP -- "control.sock" --> REPLAY
+    APP -- "runs / reads reports" --> LAB
     HELPER -. "pf anchor 250" .-> NET(("Network"))
     DPI -. "pf anchor 251 · route-to lo0" .-> NET
 ```
+
+<sub>Bundle identifiers, service labels and a few system folders keep the old `watchtower` name, so installed copies keep their permissions and services.</sub>
 
 <details>
 <summary><b>Components</b></summary>
@@ -265,19 +305,20 @@ flowchart LR
 | Component | What it does |
 |---|---|
 | `Sources/Lighthouse` | The app. Per-app traffic from `nettop`; process, GPU and energy measurements from `libproc`/IOKit; a disk scanner on `getattrlistbulk` (struct-of-arrays file tree); a CoreBluetooth radar; the sound mixer on Core Audio process taps; SQLite usage history; the DeepSeek assistant. |
-| `Sources/LighthouseHelper` | The root helper. Per-app blocks and limits: **pf** rules on each socket's local port (anchor `com.apple/250.Watchtower`) and **dummynet** pipes; a marked section in `/etc/hosts`; packet capture through **pktap** with a hand-assembled kernel BPF filter (matched to apps via DNS/SNI/HTTP); focused `fs_usage`. |
+| `Sources/LighthouseHelper` | The root helper. Per-app blocks and limits: **pf** rules on each socket's local port and **dummynet** pipes; a marked section in `/etc/hosts`; packet capture through **pktap** with a hand-assembled kernel BPF filter; `eslogger` (Endpoint Security) and focused `fs_usage` for Install Detective. |
 | `Sources/LighthouseDPI` | An independent root DPI bypass service: users' 80/443 traffic goes to a local relay through pf `rdr`; TCP/TLS record splitting, out-of-order sending, a decoy ClientHello with a TTL measured per network (raw socket), automatic fallback methods, DoH. Each activation checks the path as user `nobody`; on trouble it goes to safe mode. |
 | `Sources/LighthouseReplay` | A user agent. Three ScreenCaptureKit streams (picture, censor overlay, sound), a buffer of 4-second mp4 pieces, joining without re-encoding, real-time noise reduction (vDSP), a video editor in its own process. |
+| `Sources/LighthouseLab` | The Analysis Lab: a macOS virtual machine with its own userspace network (a fake home router, DHCP/DNS/NTP, HTTPS read with the lab's certificate). |
 | `Sources/LighthouseMCP` | A stdio ⇄ unix socket bridge for MCP clients such as Claude. |
 | `Sources/LighthouseKit` | Shared code: JSON values, a line-based socket protocol, the nettop parser, the helper protocol, signature checks. |
-| `Sources/Lighthouse/Demo` | Made-up data for every screen (`Lighthouse --demo`); `scripts/make-media.sh` renders this page's pictures from it. |
+| `Sources/Lighthouse/Demo` | Made-up data for every screen (`Lighthouse --demo`); `scripts/make-media.sh` renders this page's pictures and the tour from it. |
 
 </details>
 
 <details>
 <summary><b>Security model</b></summary>
 
-- The helper only accepts commands from a Lighthouse (`io.watchtower.app`) **signed with the same certificate**.
+- The helper only accepts commands from Lighthouse itself (`io.watchtower.app`) **signed with the same certificate**.
 - The helper **never** runs arbitrary code as root or writes/deletes arbitrary places: deleting is limited to known
   leftover locations with a symlink-safe check, and critical system processes are never signalled.
 - Updating the helper always asks for the Mac password (password-free self-update was removed on purpose). The install
@@ -298,14 +339,14 @@ scripts/install.sh            # builds, signs, installs to /Applications and ope
 ```
 
 - Build: `swift build --build-system native` (the default build system doesn't work on this setup).
-- `scripts/build.sh [release|debug]` → `dist/Lighthouse.app` (app, helper, DPI service, Replay, MCP bridge).
-- `scripts/test-update.sh "note"` → builds a **test build** and offers it only to the Lighthouse installed on your Mac:
-  the sidebar shows *Test build ready* within a second or two, one click installs it. Nothing is published; the
-  builds sit in `~/Library/Application Support/Lighthouse/Local Updates`. Try a change this way as often as you like.
-- `scripts/release.sh "note"` → when you are happy with it: builds the version and publishes it as a **GitHub Release**;
-  every copy offers it within about ten minutes. (Publishing needs push rights to the repo and `gh auth login`.)
-- Self-tests (no root needed): `LighthouseHelper --selftest`, `LighthouseDPI --selftest`,
-  `LighthouseReplay --selftest`, `Lighthouse --packet-selftest`.
+- `scripts/build.sh [release|debug]` → `dist/Lighthouse.app` (app, helper, DPI service, Replay, Lab, MCP bridge).
+- `scripts/test-update.sh "note" "Turkish note"` → builds a **test build** and offers it only to the Lighthouse installed
+  on your Mac: the sidebar shows *Test build ready* within a second or two, one click installs it. Nothing is published.
+- `scripts/release.sh "notes" "Turkish notes"` → builds the version and publishes it as a **GitHub Release**; every copy
+  offers it within about ten minutes. (Publishing needs push rights to the repo and `gh auth login`.)
+- Self-tests (no root needed): `LighthouseHelper --selftest`, `LighthouseDPI --selftest`, `LighthouseReplay --selftest`,
+  `Lighthouse --packet-selftest`, `--install-selftest`, `--lab-selftest`, `--self-selftest`.
+- README media: `scripts/make-media.sh` (demo mode only; needs ffmpeg, Pillow and the screen recording permission).
 - Translations: English is in the code; Turkish lives in `Resources/Localization/tr.lproj`. `scripts/l10n-check.sh`
   lists texts that have no Turkish line yet.
 - Detailed architecture notes: [`CLAUDE.md`](CLAUDE.md).
@@ -335,14 +376,14 @@ Trash…) ask for approval inside Lighthouse every time.
 
 | Place | Contents |
 |---|---|
-| `~/Library/Application Support/Lighthouse/` | Settings, rules, usage history, AI key, MCP socket |
+| `~/Library/Application Support/Lighthouse/` | Settings, rules, usage history, reports, AI key, MCP socket, Analysis Lab |
 | `~/Downloads/Lighthouse Captures/` | Packet captures (.pcap, open with Wireshark) |
 | `~/Movies/Lighthouse Replay/` | Replay Buffer clips |
 | `/Library/PrivilegedHelperTools/` | The helper and the DPI service |
 | `/Library/Logs/Watchtower/` | Service logs |
 | `/etc/hosts` (marked section) | Blocked domains |
 
-Removing the helper with **Settings › Helper Service › Remove…** also clears every firewall rule and domain block.
+Removing the helper in **Settings › Modules** also clears every firewall rule and domain block.
 
 </details>
 
@@ -350,5 +391,5 @@ Removing the helper with **Settings › Helper Service › Remove…** also clea
 
 <div align="center">
 <br>
-<sub>Lighthouse · A control tower for your Mac · <a href="LICENSE">MIT</a></sub>
+<sub>Lighthouse · Keeps watch over your Mac · <a href="LICENSE">MIT</a></sub>
 </div>

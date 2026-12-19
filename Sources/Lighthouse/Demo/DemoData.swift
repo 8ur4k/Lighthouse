@@ -110,6 +110,7 @@ enum DemoData {
                     return
                 }
                 if let s = parts.first.flatMap(AppSection.init(rawValue:)) { app.section = s }
+                if !(app.section == .replay && parts.count > 1 && parts[1] == "play") { app.replay.playing = nil }
                 guard parts.count > 1 else { return }
                 let t = parts[1]
                 switch app.section {
@@ -120,6 +121,7 @@ enum DemoData {
                 case .storage: if let v = StorageModel.Tab(rawValue: t) { app.storage.tab = v }
                 case .installs: app.installs.shownReport = t == "report" ? app.installs.reports.first?.id : nil
                 case .lab: app.lab.shownRun = t == "report" ? app.lab.runs.first?.id : nil
+                case .replay: app.replay.playing = t == "play" ? app.replay.recordings.first : nil
                 case .selfControl:
                     if let v = SelfControlTab(rawValue: t) { app.selfControlTab = v }
                     // selfControl/features/replay,interface: those cards open.

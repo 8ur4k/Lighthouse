@@ -29,6 +29,18 @@ enum DemoClips {
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         var out: [ReplayRecording] = []
+        // `--demo-clip <file>` (scripts/make-media.sh): a made-up screen recording shown as the newest clip
+        // (scripts/make-censor-clip.py: a desktop where the censored apps are pixelated).
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--demo-clip"), i + 1 < args.count, FileManager.default.fileExists(atPath: args[i + 1]) {
+            let date = now.addingTimeInterval(-180)
+            let url = dir.appendingPathComponent("Replay \(df.string(from: date)).mp4")
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.copyItem(at: URL(fileURLWithPath: args[i + 1]), to: url)
+            if FileManager.default.fileExists(atPath: url.path) {
+                out.append(ReplayRecording(url: url, name: url.lastPathComponent, date: date, size: 318_000_000))
+            }
+        }
         for (i, src) in sources.enumerated() {
             let date = now.addingTimeInterval(-Double(i) * 5400 - 600)
             let url = dir.appendingPathComponent("Replay \(df.string(from: date)).mp4")
