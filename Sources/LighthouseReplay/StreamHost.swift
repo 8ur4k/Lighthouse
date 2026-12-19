@@ -511,3 +511,22 @@ final class StreamAudioPlayer: @unchecked Sendable {
         lock.unlock()
     }
 }
+
+/// `--stream-test` only: the `.muted` tap Lighthouse puts on the service, made by the service itself.
+enum StreamTestMute {
+    nonisolated(unsafe) static var tap = AudioObjectID(kAudioObjectUnknown)
+
+    static func muteSelf() -> Bool {
+        var p = getpid()
+        var obj = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, UInt32(MemoryLayout<pid_t>.size), &p, &size, &obj) == noErr,
+              obj != kAudioObjectUnknown else { return false }
+        let d = CATapDescription(stereoMixdownOfProcesses: [obj])
+        d.isPrivate = true
+        d.muteBehavior = .muted
+        return AudioHardwareCreateProcessTap(d, &tap) == noErr && tap != kAudioObjectUnknown
+    }
+}
