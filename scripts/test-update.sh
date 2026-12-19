@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds a test version and offers it only to Watchtower on this Mac: within a second or two the running app shows
+# Builds a test version and offers it only to Lighthouse on this Mac: within a second or two the running app shows
 # "Test build ready" in the sidebar. Nothing is published. When you are happy with it, publish with scripts/release.sh.
 #
 #   scripts/test-update.sh "What changed" "Ne değişti"   (separate several notes with |; the second text is the
 #                                                         same notes in Turkish, shown in the app to Turkish users)
 #
-# Test builds live in ~/Library/Application Support/Watchtower/Local Updates (the app finds that folder by itself).
+# Test builds live in ~/Library/Application Support/Lighthouse/Local Updates (the app finds that folder by itself).
 # The first test build after a release moves VERSION to the next patch version; scripts/release.sh then publishes it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,16 +27,16 @@ echo "$BUILD" > BUILD_NUMBER
 
 scripts/build.sh release
 
-LOCAL="$HOME/Library/Application Support/Watchtower/Local Updates"
+LOCAL="$HOME/Library/Application Support/Lighthouse/Local Updates"
 mkdir -p "$LOCAL"
-ZIP="Watchtower-$VERSION-$BUILD-test.zip"
+ZIP="Lighthouse-$VERSION-$BUILD-test.zip"
 rm -f "$LOCAL/$ZIP"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$ROOT/dist/Watchtower.app" "$LOCAL/$ZIP"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$ROOT/dist/Lighthouse.app" "$LOCAL/$ZIP"
 SHA="$(shasum -a 256 "$LOCAL/$ZIP" | awk '{print $1}')"
 SIZE="$(stat -f %z "$LOCAL/$ZIP")"
 /usr/bin/python3 "$ROOT/scripts/write-feed.py" "$LOCAL" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" ${NOTES_TR:+--tr "$NOTES_TR"} --test
 
 # Keep only the 3 newest test archives
-ls -1t "$LOCAL"/Watchtower-*.zip 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
+ls -1t "$LOCAL"/Lighthouse-*.zip 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
 
-echo "✓ Test build $VERSION ($BUILD) is offered to Watchtower on this Mac — $(du -h "$LOCAL/$ZIP" | cut -f1)"
+echo "✓ Test build $VERSION ($BUILD) is offered to Lighthouse on this Mac — $(du -h "$LOCAL/$ZIP" | cut -f1)"

@@ -10,7 +10,7 @@
 		<string>tr</string>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>Watchtower</string>
+	<string>Lighthouse</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -18,9 +18,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Watchtower</string>
+	<string>Lighthouse</string>
 	<key>CFBundleDisplayName</key>
-	<string>Watchtower</string>
+	<string>Lighthouse</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -36,10 +36,10 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Watchtower — a control tower for your Mac.</string>
+	<string>Lighthouse — a control tower for your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Watchtower uses Bluetooth to show your Bluetooth devices, their battery levels and devices nearby (for example trackers).</string>
+	<string>Lighthouse uses Bluetooth to show your Bluetooth devices, their battery levels and devices nearby (for example trackers).</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Watchtower takes each app's sound in the Sound Mixer to lower it, boost it or send it to another output. Nothing is recorded; the sound is only played again.</string>
+	<string>Lighthouse takes each app's sound in the Sound Mixer to lower it, boost it or send it to another output. Nothing is recorded; the sound is only played again.</string>
 </dict>
 </plist>

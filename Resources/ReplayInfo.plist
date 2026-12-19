@@ -10,7 +10,7 @@
 		<string>tr</string>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>WatchtowerReplay</string>
+	<string>LighthouseReplay</string>
 	<key>CFBundleIconFile</key>
 	<string>ReplayIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -18,9 +18,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Watchtower Replay</string>
+	<string>Lighthouse Replay</string>
 	<key>CFBundleDisplayName</key>
-	<string>Watchtower Replay</string>
+	<string>Lighthouse Replay</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -36,8 +36,8 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Watchtower Replay uses the microphone you choose to add your voice to Replay Buffer clips. Sound is only written to clips on this Mac.</string>
+	<string>Lighthouse Replay uses the microphone you choose to add your voice to Replay Buffer clips. Sound is only written to clips on this Mac.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Watchtower Replay — the last minutes of your screen, always ready.</string>
+	<string>Lighthouse Replay — the last minutes of your screen, always ready.</string>
 </dict>
 </plist>

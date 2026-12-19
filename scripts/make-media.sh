@@ -1,16 +1,16 @@
 #!/bin/bash
 # Renders the README media in docs/media from made-up data only.
 #
-# A second copy of the app runs with `--demo` (Sources/Watchtower/Demo): it starts no monitor, helper, service or
+# A second copy of the app runs with `--demo` (Sources/Lighthouse/Demo): it starts no monitor, helper, service or
 # agent and shows invented apps, devices, files and addresses (documentation IP ranges), so nothing from this Mac can
-# end up in a picture. It runs next to an installed Watchtower and keeps its data in a throwaway folder.
+# end up in a picture. It runs next to an installed Lighthouse and keeps its data in a throwaway folder.
 #
-# Needs: dist/Watchtower.app (scripts/build.sh release), ffmpeg, and the screen recording permission for the app
+# Needs: dist/Lighthouse.app (scripts/build.sh release), ffmpeg, and the screen recording permission for the app
 # that runs this script (Terminal…), because the window is captured with `screencapture -l`.
 # Usage: scripts/make-media.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="$ROOT/dist/Watchtower.app/Contents/MacOS/Watchtower"
+BIN="$ROOT/dist/Lighthouse.app/Contents/MacOS/Lighthouse"
 OUT="$ROOT/docs/media"
 WORK="$(mktemp -d)"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is needed (brew install ffmpeg)"; exit 1; }

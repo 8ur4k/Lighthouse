@@ -10,7 +10,7 @@
 		<string>tr</string>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>WatchtowerLab</string>
+	<string>LighthouseLab</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -18,9 +18,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Watchtower Lab</string>
+	<string>Lighthouse Lab</string>
 	<key>CFBundleDisplayName</key>
-	<string>Watchtower Lab</string>
+	<string>Lighthouse Lab</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -34,6 +34,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Watchtower Lab — try suspicious files in a throwaway Mac.</string>
+	<string>Lighthouse Lab — try suspicious files in a throwaway Mac.</string>
 </dict>
 </plist>

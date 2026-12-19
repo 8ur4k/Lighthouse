@@ -38,13 +38,13 @@ for n in e["notes"]: print(f"- {n}")   # English: the app shows the translations
 # The full list of changes since the previous published release (the app's "See all changes" opens this page).
 prev = next((h["version"] for h in hist if h["build"] < e["build"] and "v" + h["version"] in published and h["version"] != e["version"]), None)
 if prev:
-    print(f"\n**Full changelog:** https://github.com/8ur4k/watchtower/compare/v{prev}...v{e['version']}")
+    print(f"\n**Full changelog:** https://github.com/8ur4k/Lighthouse/compare/v{prev}...v{e['version']}")
 print(f"""
 ---
 
-**Install:** download `{e['url']}`, unzip it and drag **Watchtower.app** into your Applications folder.
+**Install:** download `{e['url']}`, unzip it and drag **Lighthouse.app** into your Applications folder.
 If macOS warns on first launch: System Settings › Privacy & Security › **Open Anyway**.
-Already using Watchtower? It updates itself from inside the app.
+Already using Lighthouse? It updates itself from inside the app.
 
 <sub>Version {e['version']} (build {e['build']}) · {e['date']} · SHA-256 `{e['sha256']}`</sub>""")
 PY
@@ -54,12 +54,12 @@ ASSET="$ROOT/dist/updates/$ZIP"
 [ -f "$ASSET" ] || { echo "✗ Archive not found: $ASSET"; exit 1; }
 if gh release view "$TAG" >/dev/null 2>&1; then
   gh release upload "$TAG" "$ASSET" --clobber
-  gh release edit "$TAG" --notes-file "$NOTES_FILE" --title "Watchtower $VERSION"
+  gh release edit "$TAG" --notes-file "$NOTES_FILE" --title "Lighthouse $VERSION"
 else
   # Tag the current commit when GitHub already has it, otherwise the default branch's tip.
   TARGET=()
   if git branch -r --contains HEAD 2>/dev/null | grep -q .; then TARGET=(--target "$(git rev-parse HEAD)"); fi
-  gh release create "$TAG" "$ASSET" --title "Watchtower $VERSION" --notes-file "$NOTES_FILE" --latest ${TARGET[@]+"${TARGET[@]}"}
+  gh release create "$TAG" "$ASSET" --title "Lighthouse $VERSION" --notes-file "$NOTES_FILE" --latest ${TARGET[@]+"${TARGET[@]}"}
 fi
 # The feed rides along on the newest release: installed copies read releases/latest/download/appcast.json.
 LATEST="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["latest"]["version"])' "$FEED")"

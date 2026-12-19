@@ -1,5 +1,5 @@
-// Renders the Replay Buffer icon from the Watchtower icon: the same lighthouse in warm red tones with a replay badge,
-// so Cmd+Tab and the Dock tell the editor apart from Watchtower.
+// Renders the Replay Buffer icon from the Lighthouse icon: the same lighthouse in warm red tones with a replay badge,
+// so Cmd+Tab and the Dock tell the editor apart from Lighthouse.
 // Usage: swift scripts/make-replay-icon.swift Resources/AppIcon-1024.png <output-dir>
 // Produces <output-dir>/ReplayIcon.iconset/*.png, then: iconutil -c icns <output-dir>/ReplayIcon.iconset
 import AppKit

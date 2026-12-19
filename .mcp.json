@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "watchtower": {
-      "command": "/Applications/Watchtower.app/Contents/Helpers/watchtower-mcp",
+    "lighthouse": {
+      "command": "/Applications/Lighthouse.app/Contents/Helpers/lighthouse-mcp",
       "args": []
     }
   }

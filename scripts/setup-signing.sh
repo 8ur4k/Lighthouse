@@ -1,11 +1,11 @@
 #!/bin/bash
-# Creates (once) a stable local code-signing identity for Watchtower.
+# Creates (once) a stable local code-signing identity for Lighthouse.
 #
 # Why: macOS privacy permissions (Full Disk Access, Bluetooth, Location...) are bound to the
 # app's code-signing identity. Ad-hoc signatures change on every build, which would force the
 # user to re-grant every permission after each update. A stable self-signed identity keeps
 # permissions across updates, and lets the privileged helper verify that it is talking to a
-# genuine Watchtower build (same signing certificate).
+# genuine Lighthouse build (same signing certificate).
 #
 # The identity lives in a dedicated keychain outside the repository:
 #   ~/.watchtower-signing/watchtower-signing.keychain-db
