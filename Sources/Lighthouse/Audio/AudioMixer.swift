@@ -114,6 +114,14 @@ final class AudioMixer {
     /// microphone is left alone until the next connect/disconnect.
     @ObservationIgnored private var micEnforceUntil = Date.distantPast
 
+    /// An app that records sound (a call, a screen share) plays by itself while it records (Screen Share section).
+    var leavesRecordingAppsAlone: Bool = UserDefaults.standard.object(forKey: "mixerLeaveRecordingApps") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(leavesRecordingAppsAlone, forKey: "mixerLeaveRecordingApps")
+            engine.setLeavesRecordingAppsAlone(leavesRecordingAppsAlone)
+        }
+    }
+
     var showsMenuBarItem: Bool = UserDefaults.standard.object(forKey: "mixerMenuBar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsMenuBarItem, forKey: "mixerMenuBar") }
     }
@@ -131,6 +139,7 @@ final class AudioMixer {
         engine.onScan = { [weak self] scan in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.apply(scan) } }
         }
+        engine.setLeavesRecordingAppsAlone(leavesRecordingAppsAlone)
         engine.start(settings: settings, allowed: permission != .denied)
         // Asks once at start only when the user already set something up (an earlier install had it granted).
         if permission == .unknown && settings.values.contains(where: { !$0.isDefault }) { requestPermission() }
@@ -436,6 +445,15 @@ final class MixerEngine: @unchecked Sendable {
     private let ownPid = getpid()
 
     private var scanInterval: Double = 2
+    private var leavesRecordingAppsAlone = true
+
+    func setLeavesRecordingAppsAlone(_ on: Bool) {
+        queue.async {
+            guard on != self.leavesRecordingAppsAlone else { return }
+            self.leavesRecordingAppsAlone = on
+            self.schedule(delay: 0.03)
+        }
+    }
 
     func setScanInterval(_ s: Double) {
         queue.async {
@@ -619,7 +637,7 @@ final class MixerEngine: @unchecked Sendable {
                 // An app that records sound (a call, a screen share with audio) plays by itself: our copy would come from
                 // Lighthouse, so the app could not leave its own sound out of what it sends (the other side heard
                 // themselves in a Discord stream). Mute needs no copy and stays.
-                if !s.muted && recordingSeen[key] != nil {
+                if leavesRecordingAppsAlone && !s.muted && recordingSeen[key] != nil {
                     paused.insert(key)
                     continue
                 }

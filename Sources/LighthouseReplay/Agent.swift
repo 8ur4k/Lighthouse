@@ -53,6 +53,8 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     private let mics = MicManager()
     private var server: UnixSocketServer?
     private var subscribers: [ObjectIdentifier: LineConnection] = [:]
+    /// The connection that turned Screen Share mode on.
+    var streamOwner: ObjectIdentifier?
     private var statusItem: NSStatusItem?
     private var state: State = .starting
     private var message: String?
@@ -109,6 +111,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
 
         startServer()
         observe()
+        StreamHost.shared.onChange = { [weak self] in self?.broadcast() }
         applyHotkeys()
         updateStatusItem()
         engine.onStop = { [weak self] error in
@@ -259,6 +262,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         guard !shuttingDown else { return }
         shuttingDown = true
         retryTask?.cancel()
+        StreamHost.shared.setOn(false, config: config)
         Task {
             await engine.stop()
             await clearBuffer()
@@ -344,13 +348,20 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         let ws = NSWorkspace.shared.notificationCenter
         // willLaunch comes before the app has a window: the censor already watches every frame then.
         ws.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engine.appLaunched() }
+            MainActor.assumeIsolated {
+                self?.engine.appLaunched()
+                StreamHost.shared.appLaunched()
+            }
         }
         for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if n == NSWorkspace.didLaunchApplicationNotification { self?.engine.appLaunched() }
+                    if n == NSWorkspace.didLaunchApplicationNotification {
+                        self?.engine.appLaunched()
+                        StreamHost.shared.appLaunched()
+                    }
                     self?.refreshFilters()
+                    StreamHost.shared.refreshFilters()
                 }
             }
         }
@@ -429,6 +440,9 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             if new.micPriority != old.micPriority || new.micFallbackToDefault != old.micFallbackToDefault { microphonesChanged() }
         }
         if new.minFreeGB != old.minFreeGB { checkDisk() }
+        if new.rules != old.rules || new.included != old.included || new.appMode != old.appMode || new.censorStyle != old.censorStyle {
+            StreamHost.shared.configChanged(new)
+        }
         broadcast()
     }
 
@@ -924,7 +938,16 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             }
             let key = ObjectIdentifier(conn)
             conn.onClose = {
-                DispatchQueue.main.async { MainActor.assumeIsolated { ReplayAgent.shared.subscribers[key] = nil } }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        let a = ReplayAgent.shared
+                        a.subscribers[key] = nil
+                        if a.streamOwner == key {
+                            a.streamOwner = nil
+                            StreamHost.shared.ownerGone()
+                        }
+                    }
+                }
             }
             conn.start()
         }
@@ -968,6 +991,14 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             reply(.bool(true))
+        case ReplayCmd.stream:
+            let want = args["on"]?.boolValue ?? false
+            if want { streamOwner = ObjectIdentifier(conn) } else { streamOwner = nil }
+            StreamHost.shared.setOn(want, config: config)
+            reply(statusJSON())
+        case ReplayCmd.streamAudio:
+            StreamHost.shared.setAudioAllowed(args["allowed"]?.boolValue ?? false)
+            reply(statusJSON())
         case ReplayCmd.quit:
             reply(.bool(true))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -1011,6 +1042,10 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             "displayWidth": .num(displaySize.0), "displayHeight": .num(displaySize.1),
         ]
         if let m = currentMic, engine.running { j["mic"] = ["uid": .string(m.uid), "name": .string(m.name)] }
+        let sh = StreamHost.shared
+        j["pid"] = .num(Int(getpid()))
+        j["stream"] = ["on": .bool(sh.on), "audio": .bool(sh.audioAllowed), "fps": .num(sh.fps), "error": .str(sh.error),
+                       "excluded": .array(sh.excludedNames.map { .string($0) })]
         return .object(j)
     }
 }
