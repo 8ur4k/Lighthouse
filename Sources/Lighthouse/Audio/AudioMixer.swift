@@ -68,6 +68,8 @@ struct MixerApp: Identifiable, Equatable, Sendable {
     let pids: [Int32]
     let playing: Bool
     let isSystem: Bool
+    /// One of its processes records sound (microphone, or system audio where Core Audio reports it): a call, a stream.
+    var recording = false
 }
 
 /// Per-app volume (0–300 %), mute and output device, on top of Core Audio process taps (see `AppAudioRoute`).
@@ -89,6 +91,9 @@ final class AudioMixer {
     var routeErrors: [String: String] = [:]
     /// Keys of apps whose sound currently goes through Lighthouse.
     var routedKeys: Set<String> = []
+    /// Apps with a volume/output setting that the mixer leaves alone right now because they record sound (see
+    /// `MixerEngine.reconcile`); they play by themselves until 10 s after the recording ends.
+    var pausedForRecording: Set<String> = []
     var started = false
     /// Automatic system microphone by priority (Sound tab only).
     var micPriority = MicPrioritySettings()
@@ -172,6 +177,7 @@ final class AudioMixer {
         if defaultInputUID != scan.defaultInputUID { defaultInputUID = scan.defaultInputUID }
         if routeErrors != scan.errors { routeErrors = scan.errors }
         if routedKeys != scan.routed { routedKeys = scan.routed }
+        if pausedForRecording != scan.pausedForRecording { pausedForRecording = scan.pausedForRecording }
         readMaster()
         let uids = Set(scan.inputs.map(\.uid))
         if knownInputUIDs != uids {
@@ -404,6 +410,7 @@ final class MixerEngine: @unchecked Sendable {
         var defaultInputUID: String
         var errors: [String: String]
         var routed: Set<String>
+        var pausedForRecording: Set<String>
     }
 
     var onScan: (@Sendable (Scan) -> Void)?
@@ -421,6 +428,11 @@ final class MixerEngine: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var stopped = false
     private var idleSince: [String: Date] = [:]
+    /// Last moment each app was seen recording; the route stays off for `recordingHold` after it (a call app may
+    /// stop and restart its input, e.g. on mute, and the volume should not jump back and forth).
+    private var recordingSeen: [String: Date] = [:]
+    private let recordingHold: TimeInterval = 10
+    private var pausedForRecording: Set<String> = []
     private let ownPid = getpid()
 
     private var scanInterval: Double = 2
@@ -483,8 +495,10 @@ final class MixerEngine: @unchecked Sendable {
                     AudioObjectRemovePropertyListenerBlock(sys, &a, queue, listener)
                 }
                 for p in watchedProcesses {
-                    var a = CAProp.addr(kAudioProcessPropertyIsRunningOutput)
-                    AudioObjectRemovePropertyListenerBlock(p, &a, queue, listener)
+                    for sel in [kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyIsRunningInput] {
+                        var a = CAProp.addr(sel)
+                        AudioObjectRemovePropertyListenerBlock(p, &a, queue, listener)
+                    }
                 }
             }
             listener = nil
@@ -517,6 +531,7 @@ final class MixerEngine: @unchecked Sendable {
         let object: AudioObjectID
         let pid: Int32
         let running: Bool
+        let recording: Bool
     }
 
     private func scan() {
@@ -552,38 +567,48 @@ final class MixerEngine: @unchecked Sendable {
         for p in CAProp.objects(sys, kAudioHardwarePropertyProcessObjectList) {
             guard let pid: pid_t = CAProp.get(p, kAudioProcessPropertyPID, pid_t(0)), pid > 0, pid != ownPid else { continue }
             let run: UInt32 = CAProp.get(p, kAudioProcessPropertyIsRunningOutput, UInt32(0)) ?? 0
-            procs.append(Proc(object: p, pid: pid, running: run != 0))
+            let rec: UInt32 = CAProp.get(p, kAudioProcessPropertyIsRunningInput, UInt32(0)) ?? 0
+            procs.append(Proc(object: p, pid: pid, running: run != 0, recording: rec != 0))
             if !watchedProcesses.contains(p), let listener {
                 var a = CAProp.addr(kAudioProcessPropertyIsRunningOutput)
                 if AudioObjectAddPropertyListenerBlock(p, &a, queue, listener) == noErr { watchedProcesses.insert(p) }
+                var b = CAProp.addr(kAudioProcessPropertyIsRunningInput)
+                AudioObjectAddPropertyListenerBlock(p, &b, queue, listener)
             }
         }
         let alive = Set(procs.map(\.object))
         watchedProcesses.formIntersection(alive)
 
-        var grouped: [String: (name: String, path: String?, objs: [AudioObjectID], pids: [Int32], playing: Bool, system: Bool)] = [:]
+        var grouped: [String: (name: String, path: String?, objs: [AudioObjectID], pids: [Int32], playing: Bool, system: Bool, recording: Bool)] = [:]
         for p in procs {
             let ident = IdentityCache.shared.identity(pid: p.pid)
             // Lighthouse and its own services (Replay) are never mixed.
             if ident.groupPath == Bundle.main.bundlePath || (ident.bundleID ?? "").hasPrefix("io.lighthouse.") { continue }
-            var g = grouped[ident.groupKey] ?? (ident.groupName, ident.groupPath, [], [], false, ident.isAppleSystem && ident.appBundlePath == nil)
+            var g = grouped[ident.groupKey] ?? (ident.groupName, ident.groupPath, [], [], false, ident.isAppleSystem && ident.appBundlePath == nil, false)
             g.objs.append(p.object)
             g.pids.append(p.pid)
             g.playing = g.playing || p.running
+            g.recording = g.recording || p.recording
             grouped[ident.groupKey] = g
         }
         let apps = grouped.map { k, g in
-            MixerApp(key: k, name: g.name, path: g.path, processObjects: g.objs.sorted(), pids: g.pids.sorted(), playing: g.playing, isSystem: g.system)
+            MixerApp(key: k, name: g.name, path: g.path, processObjects: g.objs.sorted(), pids: g.pids.sorted(), playing: g.playing,
+                     isSystem: g.system, recording: g.recording)
         }
 
         reconcile(apps: apps, outputs: outputs, defaultUID: defOutUID)
         onScan?(Scan(apps: apps, outputs: outputs, inputs: inputs, defaultOutputUID: defOutUID, defaultInputUID: defInUID,
-                     errors: errors, routed: Set(routes.filter { $0.value.running || $0.value.muteOnly }.keys)))
+                     errors: errors, routed: Set(routes.filter { $0.value.running || $0.value.muteOnly }.keys),
+                     pausedForRecording: pausedForRecording))
     }
 
     private func reconcile(apps: [MixerApp], outputs: [MixerDevice], defaultUID: String) {
         let byKey = Dictionary(uniqueKeysWithValues: apps.map { ($0.key, $0) })
         var wanted: Set<String> = []
+        var paused: Set<String> = []
+        let now = Date()
+        for a in apps where a.recording { recordingSeen[a.key] = now }
+        recordingSeen = recordingSeen.filter { now.timeIntervalSince($0.value) < recordingHold }
         if allowed && !defaultUID.isEmpty {
             for (key, s) in settings where !s.isDefault {
                 guard let app = byKey[key], !app.processObjects.isEmpty else { continue }
@@ -591,6 +616,13 @@ final class MixerEngine: @unchecked Sendable {
                 let device = routedUID ?? defaultUID
                 // Full volume on the system output needs nothing.
                 if !s.muted && abs(s.volume - 1) < 0.005 && device == defaultUID { continue }
+                // An app that records sound (a call, a screen share with audio) plays by itself: our copy would come from
+                // Lighthouse, so the app could not leave its own sound out of what it sends (the other side heard
+                // themselves in a Discord stream). Mute needs no copy and stays.
+                if !s.muted && recordingSeen[key] != nil {
+                    paused.insert(key)
+                    continue
+                }
                 wanted.insert(key)
                 let signature = "\(app.processObjects)|\(device)|\(s.muted)"
                 if let r = routes[key], "\(r.processObjects)|\(r.deviceUID)|\(r.muteOnly)" == signature {
@@ -626,5 +658,6 @@ final class MixerEngine: @unchecked Sendable {
             idleSince.removeValue(forKey: key)
         }
         for key in errors.keys where !wanted.contains(key) { errors.removeValue(forKey: key) }
+        pausedForRecording = paused
     }
 }

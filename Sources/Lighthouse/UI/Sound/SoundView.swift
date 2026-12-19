@@ -245,6 +245,9 @@ struct SoundAppRow: View {
     private func status(_ s: MixerAppSetting) -> String {
         let m = app.mixer
         if let e = m.routeErrors[appItem.key] { return e }
+        if m.pausedForRecording.contains(appItem.key) {
+            return String(localized: "Recording sound: plays by itself until it stops")
+        }
         var parts: [String] = []
         parts.append(appItem.playing ? String(localized: "Playing sound") : String(localized: "Silent, waiting"))
         if s.outputUID != nil { parts.append("→ \(m.outputName(s.outputUID))") }
