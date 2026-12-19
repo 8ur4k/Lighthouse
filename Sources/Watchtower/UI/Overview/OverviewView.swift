@@ -197,7 +197,7 @@ private struct StatusColumn: View {
                               title: app.network.vpn.active ? String(localized: "VPN on") : String(localized: "VPN off"),
                               detail: app.network.vpn.active ? (app.network.vpn.carrierName ?? app.network.vpn.interfaces.sorted().joined(separator: ", ")) : String(localized: "Traffic goes straight to the internet"))
                     if let w = app.network.wifi, w.powerOn {
-                        statusRow(symbol: "wifi", color: w.rssi > -67 ? .green : (w.rssi > -75 ? .yellow : .orange), title: w.ssid ?? String(localized: "Wi‑Fi (name hidden)"), detail: "\(w.quality) · \(w.rssi) dBm · \(w.band)")
+                        statusRow(symbol: "wifi", color: w.rssi > -67 ? .green : (w.rssi > -75 ? .yellow : .orange), title: "Wi‑Fi", detail: "\(w.quality) · \(w.rssi) dBm · \(w.band)")
                     }
                     statusRow(symbol: "arrow.up.arrow.down", color: .blue, title: String(localized: "Today \(Fmt.bytes(app.network.snapshot.todayIn + app.network.snapshot.todayOut))"),
                               detail: "↓ \(Fmt.bytes(app.network.snapshot.todayIn)) · ↑ \(Fmt.bytes(app.network.snapshot.todayOut))")

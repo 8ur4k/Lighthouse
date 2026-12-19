@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 import UserNotifications
-import CoreLocation
 import ServiceManagement
+import CoreBluetooth
 
 // MARK: - Activity log ------------------------------------------------------------------------------
 
@@ -333,33 +333,35 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
 @MainActor
 @Observable
-final class PermissionCenter: NSObject, CLLocationManagerDelegate {
+final class PermissionCenter: NSObject {
     enum State { case granted, denied, notDetermined, unknown }
     var fullDiskAccess: State = .unknown
-    var location: State = .unknown
     var notifications: State = .unknown
-    @ObservationIgnored private var locationManager: CLLocationManager?
+    var bluetooth: State = .unknown
 
     func refresh() {
-        fullDiskAccess = PermissionCenter.hasFullDiskAccess() ? .granted : .denied
-        let lm = locationManager ?? CLLocationManager()
-        locationManager = lm
-        lm.delegate = self
-        switch lm.authorizationStatus {
-        case .authorizedAlways, .authorized: location = .granted
-        case .denied, .restricted: location = .denied
-        case .notDetermined: location = .notDetermined
-        @unknown default: location = .unknown
+        if WT.isDemo { return }
+        let fda: State = PermissionCenter.hasFullDiskAccess() ? .granted : .denied
+        if fullDiskAccess != fda { fullDiskAccess = fda }
+        let bt: State
+        switch CBManager.authorization {
+        case .allowedAlways: bt = .granted
+        case .denied, .restricted: bt = .denied
+        case .notDetermined: bt = .notDetermined
+        @unknown default: bt = .unknown
         }
+        if bluetooth != bt { bluetooth = bt }
         Task {
             let s = await UNUserNotificationCenter.current().notificationSettings()
             await MainActor.run {
+                let n: State
                 switch s.authorizationStatus {
-                case .authorized, .provisional, .ephemeral: self.notifications = .granted
-                case .denied: self.notifications = .denied
-                case .notDetermined: self.notifications = .notDetermined
-                @unknown default: self.notifications = .unknown
+                case .authorized, .provisional, .ephemeral: n = .granted
+                case .denied: n = .denied
+                case .notDetermined: n = .notDetermined
+                @unknown default: n = .unknown
                 }
+                if self.notifications != n { self.notifications = n }
             }
         }
     }
@@ -375,13 +377,6 @@ final class PermissionCenter: NSObject, CLLocationManagerDelegate {
         return false
     }
 
-    func requestLocation() {
-        let lm = locationManager ?? CLLocationManager()
-        locationManager = lm
-        lm.delegate = self
-        lm.requestWhenInUseAuthorization()
-    }
-
     func requestNotifications() {
         Task {
             _ = await Notifier.shared.requestAuthorization()
@@ -389,14 +384,9 @@ final class PermissionCenter: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        Task { @MainActor in self.refresh() }
-    }
-
     static func openSettings(_ anchor: String) {
         let urls = [
             "fda": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
-            "location": "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices",
             "bluetooth": "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth",
             "notifications": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
             "login": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",

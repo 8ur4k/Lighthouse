@@ -1,8 +1,9 @@
 import SwiftUI
 import AppKit
-import CoreBluetooth
 
-/// First-run guide: explains what Watchtower can do and walks through every permission it needs.
+/// First-run guide: explains what Watchtower can do and walks through every permission it needs. On the first run every
+/// permission is required: the guide cannot be closed or skipped until all of them are granted. Opened again later
+/// (Settings, menu) it can be closed.
 struct OnboardingView: View {
     private var app: AppModel { AppModel.shared }
     @Environment(\.dismiss) private var dismiss
@@ -22,18 +23,35 @@ struct OnboardingView: View {
                 if page == 0 {
                     Button("Continue") { withAnimation(.snappy) { page = 1 } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Later") { finish() }
+                    if !allGranted {
+                        Text(String(localized: "\(missingCount) of \(requiredCount) permissions left")).font(.callout).foregroundStyle(.secondary)
+                    }
+                    if app.prefs.onboardingDone && !allGranted {
+                        Button("Close") { dismiss() }
+                    }
                     Button("Get Started") { finish() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .disabled(!allGranted)
                 }
             }
             .padding(16)
         }
         .frame(width: 720, height: 620)
         .background(BackdropView())
+        .interactiveDismissDisabled(!app.prefs.onboardingDone)
+        .onAppear { app.permissions.refresh() }
         .onReceive(timer) { _ in app.permissions.refresh() }
     }
 
+    private var grants: [Bool] {
+        let p = app.permissions
+        return [p.fullDiskAccess == .granted, app.helper.isConnected, p.notifications == .granted, p.bluetooth == .granted]
+    }
+    private var requiredCount: Int { grants.count }
+    private var missingCount: Int { grants.filter { !$0 }.count }
+    private var allGranted: Bool { WT.isDemo || missingCount == 0 }
+
     func finish() {
+        guard allGranted else { return }
         app.prefs.onboardingDone = true
         dismiss()
     }
@@ -63,7 +81,7 @@ struct OnboardingView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Permissions Watchtower needs").font(.title2.weight(.bold))
-                Text("Each permission turns on a feature. Give the ones you want now and the rest later. Watchtower never sends your data anywhere.")
+                Text("Watchtower needs all of these to work. Grant each one to continue. Watchtower never sends your data anywhere.")
                     .font(.callout).foregroundStyle(.secondary)
                 PermissionRow(symbol: "externaldrive.fill.badge.checkmark", color: .purple, title: String(localized: "Full Disk Access"),
                               text: String(localized: "To map the whole disk and read privacy permissions and security settings. In Settings, add Watchtower to the list and turn it on."),
@@ -73,13 +91,16 @@ struct OnboardingView: View {
                               granted: app.helper.isConnected, action: app.helper.status == .installing ? String(localized: "Installing…") : String(localized: "Install")) { Task { _ = await app.helper.install() } }
                 PermissionRow(symbol: "bell.badge.fill", color: .red, title: String(localized: "Notifications"),
                               text: String(localized: "To tell you when the disk fills up, a new app connects to the internet or something suspicious happens."),
-                              granted: p.notifications == .granted, action: String(localized: "Allow")) { p.requestNotifications() }
-                PermissionRow(symbol: "location.fill", color: .blue, title: String(localized: "Location (only for the Wi‑Fi name)"),
-                              text: String(localized: "macOS shares the name of the Wi‑Fi network you're on only with this permission. Your location is not used or stored."),
-                              granted: p.location == .granted, action: String(localized: "Allow")) { p.requestLocation() }
+                              granted: p.notifications == .granted,
+                              action: p.notifications == .denied ? String(localized: "Open Settings") : String(localized: "Allow")) {
+                    if p.notifications == .denied { PermissionCenter.openSettings("notifications") } else { p.requestNotifications() }
+                }
                 PermissionRow(symbol: "dot.radiowaves.left.and.right", color: .teal, title: "Bluetooth",
-                              text: String(localized: "For the nearby device radar and the tracker (AirTag etc.) warning. Asked the first time you open the radar."),
-                              granted: CBManager.authorization == .allowedAlways, action: String(localized: "Open Radar")) { app.devices.setRadar(true); app.devicesTab = .radar }
+                              text: String(localized: "For your Bluetooth devices and their batteries, the nearby device radar and the tracker (AirTag etc.) warning."),
+                              granted: p.bluetooth == .granted,
+                              action: p.bluetooth == .notDetermined ? String(localized: "Allow") : String(localized: "Open Settings")) {
+                    if p.bluetooth == .notDetermined { app.devices.requestBluetoothAccess() } else { PermissionCenter.openSettings("bluetooth") }
+                }
                 if app.ai.isAvailable == false {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "sparkles").foregroundStyle(.pink)
