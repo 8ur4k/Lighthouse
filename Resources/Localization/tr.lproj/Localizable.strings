@@ -3832,35 +3832,3 @@
 "The update could not be installed" = "Güncelleme kurulamadı";
 "Recording sound: plays by itself until it stops" = "Ses kaydediyor: bitene kadar kendi sesiyle çalıyor";
 "While an app records sound (a call or a screen share), the mixer leaves it alone so the app can keep its own sound out of what it sends. Your setting comes back 10 seconds after it stops." = "Bir uygulama ses kaydederken (görüşme ya da ekran paylaşımı) mikser ona dokunmaz; böylece uygulama kendi sesini gönderdiği sesin dışında tutabilir. Kayıt bitince ayarınız 10 saniye sonra geri gelir.";
-
-/* Screen Share */
-"Screen Share" = "Ekran Paylaş";
-"Share a censored screen with clean sound in any call or stream app" = "Her görüşme ve yayın uygulamasında sansürlü ekranı temiz sesle paylaşın";
-"Screen Share On" = "Ekran Paylaşımı Açık";
-"Screen Share Mode" = "Yayın Modu";
-"Off until you turn it on; it ends when Lighthouse quits" = "Siz açana kadar kapalı; Lighthouse kapanınca kendiliğinden biter";
-"While it is on, a window called \"Lighthouse Screen Share\" (app: Lighthouse Replay) appears in the share lists of Discord, Zoom, Meet, Teams and other apps. Share that window instead of your screen: the other side sees your screen with the censor rules applied and hears every app's original sound, without the voices of the call app itself. You hear everything as before. The window is placed outside your displays: you never see it and the pointer can't reach it." = "Açıkken Discord, Zoom, Meet, Teams ve diğer uygulamaların paylaşım listesinde \"Lighthouse Ekran Paylaşımı\" adlı bir pencere (uygulama: Lighthouse Replay) çıkar. Ekranınız yerine bu pencereyi paylaşın: karşı taraf ekranınızı sansür kurallarıyla görür ve uygulamaların orijinal sesini duyar; görüşme uygulamasının kendi sesleri bunun dışında kalır. Siz her şeyi eskisi gibi duyarsınız. Pencere ekranlarınızın dışında durur: onu görmezsiniz, fare de oraya gidemez.";
-"The Replay Buffer service needs an update for Screen Share." = "Yayın modu için Replay Buffer servisinin güncellenmesi gerekiyor.";
-"Screen Share runs in the Replay Buffer service: install or turn it on first." = "Yayın modu Replay Buffer servisinde çalışır: önce onu kurun ya da açın.";
-"Open Replay Buffer" = "Replay Buffer'ı Aç";
-"%@ frames per second" = "Saniyede %@ kare";
-"Sound" = "Ses";
-"Sent to the share, silent on your speakers" = "Paylaşıma gidiyor, hoparlörünüzde sessiz";
-"Waiting until it is silent on your speakers…" = "Hoparlörünüzde susturulması bekleniyor…";
-"Left out of the sound" = "Sesi gitmeyenler";
-"None yet (apps that record sound are added by themselves)" = "Henüz yok (ses kaydeden uygulamalar kendiliğinden eklenir)";
-"Share the \"Lighthouse Screen Share\" window, not your whole screen: a whole-screen share would also get this mode's sound, and every sound would be sent twice." = "Tüm ekranı değil, \"Lighthouse Ekran Paylaşımı\" penceresini paylaşın: tüm ekran paylaşımı bu modun sesini de alır ve her ses iki kez gider.";
-"Uses the app rules of Replay Buffer" = "Replay Buffer'ın uygulama kurallarını kullanır";
-"Censored" = "Sansürlenen";
-"Hidden" = "Gizlenen";
-"Hidden and censored apps' sound is left out of the share too." = "Gizlenen ve sansürlenen uygulamaların sesi de paylaşıma gitmez.";
-"Edit the Rules in Replay Buffer" = "Kuralları Replay Buffer'da Düzenle";
-"Apps That Record Sound" = "Ses Kaydeden Uygulamalar";
-"Sound Mixer, for calls and shares of your whole screen" = "Ses Mikseri; görüşmeler ve tüm ekran paylaşımları için";
-"Give the recording app back its own sound automatically" = "Ses kaydeden uygulamaya kendi sesini otomatik geri ver";
-"On: while an app records sound (a call, a screen share), the Sound Mixer leaves it alone, so the app can keep its own voices out of what it sends; your setting comes back 10 seconds after it stops. Off: the Sound Mixer keeps your setting; the other side may then hear the call's voices (an echo) when you share your whole screen." = "Açık: bir uygulama ses kaydederken (görüşme, ekran paylaşımı) Ses Mikseri ona dokunmaz; böylece uygulama kendi seslerini gönderdiği sesin dışında tutabilir. Kayıt bitince ayarınız 10 saniye sonra geri gelir. Kapalı: Ses Mikseri ayarınızı korur; o zaman tüm ekranı paylaştığınızda karşı taraf görüşmenin seslerini (yankı) duyabilir.";
-"Screen Share could not be switched: %@" = "Yayın modu değiştirilemedi: %@";
-"The share's sound could not be kept off your speakers, so no sound is sent: %@" = "Paylaşımın sesi hoparlörünüzden uzak tutulamadı, bu yüzden ses gönderilmiyor: %@";
-"Adds Screen Share mode: a window that call and stream apps can share, with the censor rules and clean sound." = "Yayın modu eklendi: görüşme ve yayın uygulamalarının paylaşabileceği, sansür kurallı ve temiz sesli bir pencere.";
-"Lighthouse Screen Share" = "Lighthouse Ekran Paylaşımı";
-"Sound could not be prepared: %@" = "Ses hazırlanamadı: %@";

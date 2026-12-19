@@ -37,13 +37,6 @@ struct ReplayStatus: Equatable, Sendable {
     var freeBytes = 0.0
     var displayWidth = 0
     var displayHeight = 0
-    /// The service's process (Screen Share: Lighthouse mutes it to the speakers).
-    var pid: Int32 = 0
-    var streamOn = false
-    var streamAudio = false
-    var streamFPS = 0.0
-    var streamError: String?
-    var streamExcluded: [String] = []
 
     init() {}
 
@@ -79,14 +72,6 @@ struct ReplayStatus: Equatable, Sendable {
         freeBytes = j["freeBytes"]?.doubleValue ?? 0
         displayWidth = j["displayWidth"]?.intValue ?? 0
         displayHeight = j["displayHeight"]?.intValue ?? 0
-        pid = Int32(j["pid"]?.intValue ?? 0)
-        if let st = j["stream"] {
-            streamOn = st["on"]?.boolValue ?? false
-            streamAudio = st["audio"]?.boolValue ?? false
-            streamFPS = (st["fps"]?.doubleValue ?? 0).rounded()
-            streamError = st["error"]?.stringValue
-            streamExcluded = (st["excluded"]?.arrayValue ?? []).compactMap(\.stringValue)
-        }
     }
 }
 
@@ -270,8 +255,6 @@ final class ReplayClient {
         guard msg["event"]?.stringValue == ReplayEvent.status, let data = msg["data"] else { return }
         UIBeat.shared.post { [weak self] in self?.apply(status: data) }
     }
-
-    func applyStatus(_ data: JSONValue) { apply(status: data) }
 
     private func apply(status data: JSONValue) {
         let s = ReplayStatus(data)
