@@ -315,6 +315,11 @@ final class DevicesModel: NSObject, CBCentralManagerDelegate {
 
     // MARK: Nearby radar (CoreBluetooth)
 
+    /// Makes macOS ask for Bluetooth access (setup) without starting the radar's scan.
+    func requestBluetoothAccess() {
+        if central == nil { central = CBCentralManager(delegate: self, queue: DispatchQueue(label: "wt.ble")) }
+    }
+
     func setRadar(_ on: Bool) {
         radarOn = on
         if on {

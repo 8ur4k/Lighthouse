@@ -279,7 +279,7 @@ struct WiFiVPNTab: View {
                                 HStack(spacing: 16) {
                                     SignalBars(rssi: w.rssi).frame(width: 46, height: 36)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(w.ssid ?? String(localized: "Name hidden (Location permission needed)")).font(.title3.weight(.semibold))
+                                        Text(w.connected ? String(localized: "Connected") : String(localized: "Not connected to a network")).font(.title3.weight(.semibold))
                                         Text(w.quality).foregroundStyle(.secondary)
                                     }
                                 }
@@ -290,9 +290,6 @@ struct WiFiVPNTab: View {
                                     GridRow { Text("Standard").foregroundStyle(.secondary); Text(w.phyMode); Text("Security").foregroundStyle(.secondary); Text(w.security) }
                                 }
                                 .font(.callout)
-                                if w.ssid == nil {
-                                    Button("Grant Location permission to see the Wi‑Fi name") { app.permissions.requestLocation() }.controlSize(.small)
-                                }
                             } else {
                                 Text("Wi‑Fi is off or not in use.").foregroundStyle(.secondary)
                             }

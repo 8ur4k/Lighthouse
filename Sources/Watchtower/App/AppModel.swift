@@ -637,7 +637,7 @@ final class AppModel {
                 }
             }
         }
-        if let w = network.wifi, w.ssid != nil, w.rssi < -75 {
+        if let w = network.wifi, w.connected, w.rssi < -75 {
             list.append(Insight(id: "wifi-weak", area: .network, severity: .notice, title: String(localized: "Weak Wi‑Fi signal (\(w.rssi) dBm)"),
                                 detail: String(localized: "Moving closer to the router or switching to a 5 GHz network improves speed and latency."), symbol: "wifi.exclamationmark", action: .diagnostics, actionTitle: String(localized: "Diagnose")))
             net -= 10

@@ -39,10 +39,6 @@
 	<string>Watchtower — a control tower for your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Watchtower uses Bluetooth to show your Bluetooth devices, their battery levels and devices nearby (for example trackers).</string>
-	<key>NSLocationUsageDescription</key>
-	<string>macOS shares the name of your Wi‑Fi network only with the Location permission. Watchtower does not use or store your location.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>macOS shares the name of your Wi‑Fi network only with the Location permission. Watchtower does not use or store your location.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Watchtower takes each app's sound in the Sound Mixer to lower it, boost it or send it to another output. Nothing is recorded; the sound is only played again.</string>
 </dict>

@@ -977,7 +977,6 @@
 "Duplicates" = "Kopyalar";
 "E.g.: Find the gaming-related ones · Mark Adobe leftovers · Don't touch photos" = "Ör: Oyunlarla ilgili olanları bul · Adobe'dan kalanları işaretle · Fotoğraflara dokunma";
 "Each color is an item in the list beside it. The outer rings are what's inside that item." = "Her renk yandaki listede bir öğedir. Dış halkalar o öğenin içindekilerdir.";
-"Each permission turns on a feature. Give the ones you want now and the rest later. Watchtower never sends your data anywhere." = "Her izin bir özelliği açar. İstediğinizi şimdi, istediğinizi daha sonra verebilirsiniz. Watchtower verilerinizi hiçbir yere göndermez.";
 "Edit" = "Düzenle";
 "Edit system sound and the microphone on separate rows" = "Sistem sesini ve mikrofonu ayrı satırlarda düzenle";
 "Effect" = "Efekt";
@@ -1098,7 +1097,6 @@
 "For sites added by hand, the first segment is also sent out of order and the Host header is changed in HTTP." = "Elle eklenen sitelerde ek olarak ilk parça sırası bozularak gönderilir ve HTTP'de Host başlığı değiştirilir.";
 "For the Claude desktop app:" = "Claude masaüstü uygulaması için:";
 "For the chosen apps," = "Seçili uygulamaların";
-"For the nearby device radar and the tracker (AirTag etc.) warning. Asked the first time you open the radar." = "Yakındaki cihaz radarı ve takip cihazı (AirTag vb.) uyarısı için. Radarı ilk açtığınızda sorulur.";
 "For the whole Mac," = "Tüm Mac'teki";
 "Force Quit" = "Zorla Çık";
 "Force quit" = "Zorla çık";
@@ -1172,7 +1170,6 @@
 "Google updater" = "Google güncelleyici";
 "Gradle cache" = "Gradle önbelleği";
 "Grant Access" = "İzin ver";
-"Grant Location permission to see the Wi‑Fi name" = "Wi‑Fi adını görmek için Konum izni ver";
 "Grant screen recording permission…" = "Ekran kaydı iznini ver…";
 "Granted" = "Verildi";
 "Graphics (GPU process)" = "Grafik (GPU işlemi)";
@@ -1387,7 +1384,6 @@
 "Latency to the router %@ ms, no loss." = "Modeme gecikme %@ ms, kayıp yok.";
 "Latency to the router is %lld ms, loss %lld%%. It may be Wi‑Fi interference, router load or a cable problem." = "Modeme olan gecikme %1$lld ms, kayıp %%%2$lld. Wi‑Fi paraziti, modem yükü veya kablo sorunu olabilir.";
 "Latency/loss to the router and the internet is measured, DNS speed is tested, a speed test runs if you want; the result is explained in plain words." = "Modeme ve internete gecikme/kayıp ölçülür, DNS hızı test edilir, isterseniz hız testi yapılır; sonuç sade bir dille açıklanır.";
-"Later" = "Sonra";
 "Latest operations at the top" = "Son işlemler en üstte";
 "Launch" = "Açılış";
 "LaunchDarkly feature flags" = "LaunchDarkly özellik bayrakları";
@@ -1437,7 +1433,6 @@
 "Local network names (printer, router) and lookups inside a VPN go as they are." = "Yerel ağ adları (yazıcı, modem) ve VPN içindeki sorgular olduğu gibi gider.";
 "Local router / VPN" = "Yerel modem / VPN";
 "Location" = "Konum";
-"Location (only for the Wi‑Fi name)" = "Konum (yalnız Wi‑Fi adı için)";
 "Location and maps service" = "Konum ve harita servisi";
 "Location based" = "Konum bazlı";
 "Location services" = "Konum servisleri";
@@ -1583,7 +1578,6 @@
 "Mute" = "Sessize al";
 "Mute the whole layer" = "Katmanı tamamen sessize al";
 "Muted" = "Sessiz";
-"Name hidden (Location permission needed)" = "Ad gizli (Konum izni gerekli)";
 "Named like it belongs to Apple, but not signed by Apple." = "Apple'a ait gibi adlandırılmış ama Apple imzalı değil.";
 "Nearby Action" = "Yakındaki İşlem";
 "Nearby Devices" = "Yakındaki Cihazlar";
@@ -2936,7 +2930,6 @@
 "With an empty list every site goes with the standard method; most blocked sites open that way too." = "Liste boşsa her site standart yöntemle gider; çoğu engelli site böyle de açılır.";
 "With the menu bar on, Watchtower keeps watching even if you close the window." = "Menü çubuğu açıkken pencereyi kapatsanız da Watchtower izlemeye devam eder.";
 "Wi‑Fi & VPN" = "Wi‑Fi ve VPN";
-"Wi‑Fi (name hidden)" = "Wi‑Fi (ad gizli)";
 "Wi‑Fi direct connection" = "Wi‑Fi doğrudan bağlantı";
 "Wi‑Fi driver" = "Wi‑Fi sürücüsü";
 "Wi‑Fi is off or not in use." = "Wi‑Fi kapalı veya kullanılmıyor.";
@@ -3110,7 +3103,6 @@
 "macOS package receipts (%lld) stay in place; they are harmless." = "macOS'un paket kayıtları (%lld) yerinde kalır; zararsızdır.";
 "macOS recovery" = "macOS kurtarma";
 "macOS services connected outside the VPN" = "macOS servisleri VPN dışından bağlandı";
-"macOS shares the name of the Wi‑Fi network you're on only with this permission. Your location is not used or stored." = "macOS, bağlı olduğunuz Wi‑Fi ağının adını yalnız bu izinle paylaşır. Konumunuz kullanılmaz ve kaydedilmez.";
 "macOS software update" = "macOS yazılım güncellemesi";
 "macOS system services." = "macOS sistem servisleri.";
 "macOS virtual memory" = "macOS sanal bellek";
@@ -3792,3 +3784,7 @@
 "system database" = "sistem veritabanı";
 "Analysis" = "Analiz";
 "One of Apple's servers: usually macOS's own background traffic." = "Apple'ın sunucularından biri: genellikle macOS'un kendi arka plan trafiği.";
+"Watchtower needs all of these to work. Grant each one to continue. Watchtower never sends your data anywhere." = "Watchtower'ın çalışması için bunların hepsi gerekli. Devam etmek için her birini verin. Watchtower verilerinizi hiçbir yere göndermez.";
+"For your Bluetooth devices and their batteries, the nearby device radar and the tracker (AirTag etc.) warning." = "Bluetooth aygıtlarınız ve pilleri, yakındaki cihaz radarı ve takip cihazı (AirTag vb.) uyarısı için.";
+"%lld of %lld permissions left" = "%2$lld izinden %1$lld tanesi kaldı";
+"Not connected to a network" = "Bir ağa bağlı değil";

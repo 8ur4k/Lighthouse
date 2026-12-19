@@ -457,8 +457,6 @@ enum DemoData {
         ]
         var w = WiFiInfo()
         w.interface = "en0"
-        w.ssid = "Home Network"
-        w.bssid = "02:00:5e:10:00:01"
         w.rssi = -52
         w.noise = -94
         w.txRate = 1201

@@ -146,7 +146,7 @@ enum AgentTools {
                     "thermal": .string(a.system.thermalText),
                     "battery": s.battery.present ? ["percent": J.n(s.battery.percent), "charging": J.b(s.battery.isCharging), "health_percent": J.n(s.battery.healthPercent), "cycles": J.n(s.battery.cycleCount)] : .null,
                     "network_now": ["download": J.rate(a.network.snapshot.appsInRate), "upload": J.rate(a.network.snapshot.appsOutRate), "vpn_active": J.b(a.network.vpn.active),
-                                    "wifi": J.s(a.network.wifi?.ssid.map { _ in String(localized: "connected") })],
+                                    "wifi": J.s(a.network.wifi.flatMap { $0.connected ? String(localized: "connected") : nil })],
                     "top_cpu": .array(groups.sorted { $0.cpu > $1.cpu }.prefix(5).map(groupJSON)),
                     "top_memory": .array(groups.sorted { $0.memory > $1.memory }.prefix(5).map(groupJSON)),
                     "top_network": .array(a.network.apps.sorted { $0.totalRate > $1.totalRate }.prefix(5).map { netAppJSON($0) }),
@@ -238,7 +238,7 @@ enum AgentTools {
                         "top_apps": .array(n.apps.sorted { $0.todayTotal > $1.todayTotal }.prefix(12).map { netAppJSON($0) }),
                         "vpn": ["active": J.b(n.vpn.active), "interfaces": .array(n.vpn.interfaces.sorted().map { .string($0) }), "carrier_app": J.s(n.vpn.carrierName),
                                 "services": J.arr(n.vpn.services) { ["name": .string($0.name), "status": .string($0.status)] }],
-                        "wifi": w.map { ["connected": J.b($0.ssid != nil), "rssi_dbm": J.n($0.rssi), "noise_dbm": J.n($0.noise), "quality": .string($0.quality), "band": .string($0.band), "channel": J.n($0.channel), "tx_rate_mbps": J.n($0.txRate), "security": .string($0.security)] } ?? .null,
+                        "wifi": w.map { ["connected": J.b($0.connected), "rssi_dbm": J.n($0.rssi), "noise_dbm": J.n($0.noise), "quality": .string($0.quality), "band": .string($0.band), "channel": J.n($0.channel), "tx_rate_mbps": J.n($0.txRate), "security": .string($0.security)] } ?? .null,
                         "dns_servers": .array(n.dnsServers.map { .string($0) }),
                         "proxies": .object(n.proxies.mapValues { .string($0) }),
                         "interfaces": J.arr(n.interfaces.filter(\.isUp)) { i in ["name": .string(i.name), "kind": .string(i.kind.title), "down": J.rate(i.inRate), "up": J.rate(i.outRate), "primary": J.b(i.isPrimary)] }]

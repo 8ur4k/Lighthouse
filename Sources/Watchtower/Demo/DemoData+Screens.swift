@@ -22,7 +22,7 @@ extension DemoData {
         app.helper.helperBuild = WT.helperBuild
         app.permissions.fullDiskAccess = .granted
         app.permissions.notifications = .granted
-        app.permissions.location = .granted
+        app.permissions.bluetooth = .granted
         populateStorage(app, now)
         populateSecurity(app, now)
         populateDevices(app, now)

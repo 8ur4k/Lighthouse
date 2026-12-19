@@ -63,8 +63,6 @@ struct VPNService: Identifiable, Sendable {
 
 struct WiFiInfo: Sendable {
     var interface = ""
-    var ssid: String?
-    var bssid: String?
     var rssi = 0
     var noise = 0
     var txRate: Double = 0
@@ -75,6 +73,8 @@ struct WiFiInfo: Sendable {
     var security = ""
     var countryCode: String?
     var powerOn = false
+    /// Joined to a network (macOS gives the network's name only with the Location permission, which Watchtower does not ask for).
+    var connected: Bool { powerOn && rssi != 0 }
     var snr: Int { rssi - noise }
     var quality: String {
         if rssi == 0 { return "—" }
@@ -222,8 +222,6 @@ enum InterfaceKit {
         var w = WiFiInfo()
         w.interface = iface.interfaceName ?? "en1"
         w.powerOn = iface.powerOn()
-        w.ssid = iface.ssid()
-        w.bssid = iface.bssid()
         w.rssi = iface.rssiValue()
         w.noise = iface.noiseMeasurement()
         w.txRate = iface.transmitRate()
