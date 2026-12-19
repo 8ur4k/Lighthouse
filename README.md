@@ -1,23 +1,23 @@
 <div align="center">
 
-<img src="Resources/AppIcon-1024.png" width="128" alt="Watchtower icon">
+<img src="Resources/AppIcon-1024.png" width="128" alt="Lighthouse icon">
 
-# Watchtower
+# Lighthouse
 
 ### A control tower for your Mac.
 
 Network, performance, storage, devices and security, all in **one window**, in plain words.<br>
 It shows what is going on and why, and lets you act on it in one click.
 
-[![Latest release](https://img.shields.io/github/v/release/8ur4k/watchtower?label=release&color=2ec4b6&style=for-the-badge)](https://github.com/8ur4k/watchtower/releases/latest)
-[![Download](https://img.shields.io/badge/%E2%AC%87%EF%B8%8E%20Download-macOS%2026%2B-111?style=for-the-badge&logo=apple)](https://github.com/8ur4k/watchtower/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/8ur4k/Lighthouse?label=release&color=2ec4b6&style=for-the-badge)](https://github.com/8ur4k/Lighthouse/releases/latest)
+[![Download](https://img.shields.io/badge/%E2%AC%87%EF%B8%8E%20Download-macOS%2026%2B-111?style=for-the-badge&logo=apple)](https://github.com/8ur4k/Lighthouse/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-555?style=for-the-badge)](LICENSE)
 
 <br>
 
-<img src="docs/media/hero.gif" width="760" alt="Watchtower's launch animation, then a tour of its screens">
+<img src="docs/media/hero.gif" width="760" alt="Lighthouse's launch animation, then a tour of its screens">
 
-<sub>All pictures on this page show made-up demo data (<code>Watchtower --demo</code>). <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
+<sub>All pictures on this page show made-up demo data (<code>Lighthouse --demo</code>). <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
 
 </div>
 
@@ -30,11 +30,11 @@ It shows what is going on and why, and lets you act on it in one click.
 | 🌐 **Network**<br><sub>Which app, where, how much. Even behind a VPN.</sub> | ⚡ **Performance**<br><sub>CPU, memory, GPU, energy.</sub> | 💽 **Storage**<br><sub>Ring map, smart cleanup, duplicates.</sub> |
 | 📡 **Devices**<br><sub>Bluetooth radar, AirTag alert, USB, camera.</sub> | 🎚️ **Sound Mixer**<br><sub>A volume for every app, up to 300%.</sub> | 🛡️ **Security**<br><sub>Score, startup items, extensions, permissions.</sub> |
 | 🕵️ **Install Detective**<br><sub>What did an installer leave on your Mac?</sub> | 🌍 **DPI Bypass**<br><sub>Get past DPI blocks without a VPN.</sub> | 🔴 **Replay Buffer**<br><sub>The last minutes of your screen, always ready.</sub> |
-| 🚦 **Rules**<br><sub>Cut or slow down an app's internet.</sub> | 🤖 **Assistant**<br><sub>Ask about your Mac in plain words.</sub> | 🔌 **Claude (MCP)**<br><sub>Claude uses Watchtower as a tool.</sub> |
+| 🚦 **Rules**<br><sub>Cut or slow down an app's internet.</sub> | 🤖 **Assistant**<br><sub>Ask about your Mac in plain words.</sub> | 🔌 **Claude (MCP)**<br><sub>Claude uses Lighthouse as a tool.</sub> |
 
-> **Your data stays on your Mac.** Watchtower sends nothing to any server. If you turn on the optional AI, only
+> **Your data stays on your Mac.** Lighthouse sends nothing to any server. If you turn on the optional AI, only
 > **names and numbers** are shared, never file contents. The AI can't do anything on its own: every action asks for
-> **your approval** inside Watchtower.
+> **your approval** inside Lighthouse.
 
 The interface is in **English** and **Turkish** (Settings › General › Language).
 
@@ -44,7 +44,7 @@ The interface is in **English** and **Turkish** (Settings › General › Langua
 
 <img src="docs/media/overview.png" alt="Overview screen with a health score, live gauges and smart findings">
 
-A health score, live gauges and **"what needs your attention right now"**. When Watchtower notices something (an app
+A health score, live gauges and **"what needs your attention right now"**. When Lighthouse notices something (an app
 wearing out the CPU, the disk filling up, the microphone left on), it tells you itself.
 
 ---
@@ -63,7 +63,7 @@ wearing out the CPU, the disk filling up, the microphone left on), it tells you 
 </table>
 
 **Live packet inspector.** Watch an app's packets live: DNS, TLS (SNI), QUIC and plain HTTP are made readable.
-Save a 30-second `.pcap` and open it in Wireshark. Encrypted content stays encrypted; Watchtower never claims otherwise.
+Save a 30-second `.pcap` and open it in Wireshark. Encrypted content stays encrypted; Lighthouse never claims otherwise.
 
 <img src="docs/media/network-history.png" alt="Daily network usage history per app">
 
@@ -148,7 +148,7 @@ suspicious processes.
 
 <img src="docs/media/install-detective.png" alt="Install Detective with recorded installation reports">
 
-When you open a `.dmg` or install a `.pkg`, Watchtower starts recording by itself. When the installation is done you get a
+When you open a `.dmg` or install a `.pkg`, Lighthouse starts recording by itself. When the installation is done you get a
 report: **what was added, changed and deleted**, and what needs attention (privileged helpers, background services,
 system extensions). **Remove Without Leftovers** undoes it all; nothing that existed before the installation is touched.
 
@@ -181,27 +181,27 @@ stays out of it. Cut, split sounds and add effects in the built-in editor.
 <img src="docs/media/assistant.png" alt="Assistant answering why the internet is slow">
 
 Ask **"What is slowing down my internet?"** or **"What are the biggest things I can safely delete?"**. The assistant looks
-at Watchtower's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
+at Lighthouse's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
 
-Watchtower also includes an **MCP server**: Claude (desktop or Claude Code) can use Watchtower as a tool. Every action
-Claude takes still waits for your approval inside Watchtower.
+Lighthouse also includes an **MCP server**: Claude (desktop or Claude Code) can use Lighthouse as a tool. Every action
+Claude takes still waits for your approval inside Lighthouse.
 
 ---
 
 ## ⬇️ Install
 
-1. **[Download the latest release](https://github.com/8ur4k/watchtower/releases/latest)** (`Watchtower-….zip`).
-2. Unzip it and drag **Watchtower.app** into your **Applications** folder.
-3. On first launch macOS may say *"the developer cannot be verified"*: Watchtower is not notarized by Apple (that is a
+1. **[Download the latest release](https://github.com/8ur4k/Lighthouse/releases/latest)** (`Lighthouse-….zip`).
+2. Unzip it and drag **Lighthouse.app** into your **Applications** folder.
+3. On first launch macOS may say *"the developer cannot be verified"*: Lighthouse is not notarized by Apple (that is a
    paid service). Press **Open Anyway** at the bottom of **System Settings › Privacy & Security**. Or in Terminal:
 
    ```bash
-   xattr -dr com.apple.quarantine /Applications/Watchtower.app
+   xattr -dr com.apple.quarantine /Applications/Lighthouse.app
    ```
 
 4. The welcome screen walks you through the permissions, one by one, with what each is for. All of them are optional.
 
-Watchtower keeps itself up to date: new versions show up as a banner inside the app (**Update and Restart**).
+Lighthouse keeps itself up to date: new versions show up as a banner inside the app (**Update and Restart**).
 
 **Requires:** macOS 26 (Tahoe) or later, Apple Silicon.
 
@@ -236,15 +236,15 @@ You can come back to this screen from **Help › Permissions & Setup…**.
 
 ## 🛠️ Technical details
 
-Watchtower is a native **SwiftUI** app built with the Command Line Tools (~45,000 lines of Swift, no external
+Lighthouse is a native **SwiftUI** app built with the Command Line Tools (~45,000 lines of Swift, no external
 dependencies). Work that needs privileges is split into separate, narrowly scoped services:
 
 ```mermaid
 flowchart LR
     subgraph User["User session"]
-        APP["Watchtower.app<br/>SwiftUI · @Observable"]
-        REPLAY["Watchtower Replay<br/>launchd agent · ScreenCaptureKit"]
-        MCP["watchtower-mcp<br/>stdio ⇄ unix socket bridge"]
+        APP["Lighthouse.app<br/>SwiftUI · @Observable"]
+        REPLAY["Lighthouse Replay<br/>launchd agent · ScreenCaptureKit"]
+        MCP["lighthouse-mcp<br/>stdio ⇄ unix socket bridge"]
         CLAUDE["Claude / MCP client"]
     end
     subgraph Root["root (launchd daemons)"]
@@ -264,20 +264,20 @@ flowchart LR
 
 | Component | What it does |
 |---|---|
-| `Sources/Watchtower` | The app. Per-app traffic from `nettop`; process, GPU and energy measurements from `libproc`/IOKit; a disk scanner on `getattrlistbulk` (struct-of-arrays file tree); a CoreBluetooth radar; the sound mixer on Core Audio process taps; SQLite usage history; the DeepSeek assistant. |
-| `Sources/WatchtowerHelper` | The root helper. Per-app blocks and limits: **pf** rules on each socket's local port (anchor `com.apple/250.Watchtower`) and **dummynet** pipes; a marked section in `/etc/hosts`; packet capture through **pktap** with a hand-assembled kernel BPF filter (matched to apps via DNS/SNI/HTTP); focused `fs_usage`. |
-| `Sources/WatchtowerDPI` | An independent root DPI bypass service: users' 80/443 traffic goes to a local relay through pf `rdr`; TCP/TLS record splitting, out-of-order sending, a decoy ClientHello with a TTL measured per network (raw socket), automatic fallback methods, DoH. Each activation checks the path as user `nobody`; on trouble it goes to safe mode. |
-| `Sources/WatchtowerReplay` | A user agent. Three ScreenCaptureKit streams (picture, censor overlay, sound), a buffer of 4-second mp4 pieces, joining without re-encoding, real-time noise reduction (vDSP), a video editor in its own process. |
-| `Sources/WatchtowerMCP` | A stdio ⇄ unix socket bridge for MCP clients such as Claude. |
-| `Sources/WatchtowerKit` | Shared code: JSON values, a line-based socket protocol, the nettop parser, the helper protocol, signature checks. |
-| `Sources/Watchtower/Demo` | Made-up data for every screen (`Watchtower --demo`); `scripts/make-media.sh` renders this page's pictures from it. |
+| `Sources/Lighthouse` | The app. Per-app traffic from `nettop`; process, GPU and energy measurements from `libproc`/IOKit; a disk scanner on `getattrlistbulk` (struct-of-arrays file tree); a CoreBluetooth radar; the sound mixer on Core Audio process taps; SQLite usage history; the DeepSeek assistant. |
+| `Sources/LighthouseHelper` | The root helper. Per-app blocks and limits: **pf** rules on each socket's local port (anchor `com.apple/250.Watchtower`) and **dummynet** pipes; a marked section in `/etc/hosts`; packet capture through **pktap** with a hand-assembled kernel BPF filter (matched to apps via DNS/SNI/HTTP); focused `fs_usage`. |
+| `Sources/LighthouseDPI` | An independent root DPI bypass service: users' 80/443 traffic goes to a local relay through pf `rdr`; TCP/TLS record splitting, out-of-order sending, a decoy ClientHello with a TTL measured per network (raw socket), automatic fallback methods, DoH. Each activation checks the path as user `nobody`; on trouble it goes to safe mode. |
+| `Sources/LighthouseReplay` | A user agent. Three ScreenCaptureKit streams (picture, censor overlay, sound), a buffer of 4-second mp4 pieces, joining without re-encoding, real-time noise reduction (vDSP), a video editor in its own process. |
+| `Sources/LighthouseMCP` | A stdio ⇄ unix socket bridge for MCP clients such as Claude. |
+| `Sources/LighthouseKit` | Shared code: JSON values, a line-based socket protocol, the nettop parser, the helper protocol, signature checks. |
+| `Sources/Lighthouse/Demo` | Made-up data for every screen (`Lighthouse --demo`); `scripts/make-media.sh` renders this page's pictures from it. |
 
 </details>
 
 <details>
 <summary><b>Security model</b></summary>
 
-- The helper only accepts commands from a Watchtower (`io.watchtower.app`) **signed with the same certificate**.
+- The helper only accepts commands from a Lighthouse (`io.watchtower.app`) **signed with the same certificate**.
 - The helper **never** runs arbitrary code as root or writes/deletes arbitrary places: deleting is limited to known
   leftover locations with a symlink-safe check, and critical system processes are never signalled.
 - Updating the helper always asks for the Mac password (password-free self-update was removed on purpose). The install
@@ -292,20 +292,20 @@ flowchart LR
 No Xcode needed; the Command Line Tools are enough.
 
 ```bash
-git clone https://github.com/8ur4k/watchtower.git && cd watchtower
+git clone https://github.com/8ur4k/Lighthouse.git && cd Lighthouse
 scripts/setup-signing.sh      # once: creates a local signing certificate
 scripts/install.sh            # builds, signs, installs to /Applications and opens it
 ```
 
 - Build: `swift build --build-system native` (the default build system doesn't work on this setup).
-- `scripts/build.sh [release|debug]` → `dist/Watchtower.app` (app, helper, DPI service, Replay, MCP bridge).
-- `scripts/test-update.sh "note"` → builds a **test build** and offers it only to the Watchtower installed on your Mac:
+- `scripts/build.sh [release|debug]` → `dist/Lighthouse.app` (app, helper, DPI service, Replay, MCP bridge).
+- `scripts/test-update.sh "note"` → builds a **test build** and offers it only to the Lighthouse installed on your Mac:
   the sidebar shows *Test build ready* within a second or two, one click installs it. Nothing is published; the
-  builds sit in `~/Library/Application Support/Watchtower/Local Updates`. Try a change this way as often as you like.
+  builds sit in `~/Library/Application Support/Lighthouse/Local Updates`. Try a change this way as often as you like.
 - `scripts/release.sh "note"` → when you are happy with it: builds the version and publishes it as a **GitHub Release**;
   every copy offers it within about ten minutes. (Publishing needs push rights to the repo and `gh auth login`.)
-- Self-tests (no root needed): `WatchtowerHelper --selftest`, `WatchtowerDPI --selftest`,
-  `WatchtowerReplay --selftest`, `Watchtower --packet-selftest`.
+- Self-tests (no root needed): `LighthouseHelper --selftest`, `LighthouseDPI --selftest`,
+  `LighthouseReplay --selftest`, `Lighthouse --packet-selftest`.
 - Translations: English is in the code; Turkish lives in `Resources/Localization/tr.lproj`. `scripts/l10n-check.sh`
   lists texts that have no Turkish line yet.
 - Detailed architecture notes: [`CLAUDE.md`](CLAUDE.md).
@@ -318,14 +318,14 @@ scripts/install.sh            # builds, signs, installs to /Applications and ope
 **Allow MCP connections** under **Settings › AI and MCP** is on by default. For Claude Code:
 
 ```bash
-claude mcp add --scope user watchtower -- "/Applications/Watchtower.app/Contents/Helpers/watchtower-mcp"
+claude mcp add --scope user lighthouse -- "/Applications/Lighthouse.app/Contents/Helpers/lighthouse-mcp"
 ```
 
 For the Claude desktop app, use the **Add to Claude Desktop…** button in Settings.
 Read tools (system overview, connections, storage, security…) need no approval; action tools (quit, block, move to
-Trash…) ask for approval inside Watchtower every time.
+Trash…) ask for approval inside Lighthouse every time.
 
-**DeepSeek assistant:** paste your API key into `~/Library/Application Support/Watchtower/deepseek-api-key.txt`
+**DeepSeek assistant:** paste your API key into `~/Library/Application Support/Lighthouse/deepseek-api-key.txt`
 (Settings › AI and MCP › **Open File**). Without a key, no AI button is shown.
 
 </details>
@@ -335,9 +335,9 @@ Trash…) ask for approval inside Watchtower every time.
 
 | Place | Contents |
 |---|---|
-| `~/Library/Application Support/Watchtower/` | Settings, rules, usage history, AI key, MCP socket |
-| `~/Downloads/Watchtower Captures/` | Packet captures (.pcap, open with Wireshark) |
-| `~/Movies/Watchtower Replay/` | Replay Buffer clips |
+| `~/Library/Application Support/Lighthouse/` | Settings, rules, usage history, AI key, MCP socket |
+| `~/Downloads/Lighthouse Captures/` | Packet captures (.pcap, open with Wireshark) |
+| `~/Movies/Lighthouse Replay/` | Replay Buffer clips |
 | `/Library/PrivilegedHelperTools/` | The helper and the DPI service |
 | `/Library/Logs/Watchtower/` | Service logs |
 | `/etc/hosts` (marked section) | Blocked domains |
@@ -350,5 +350,5 @@ Removing the helper with **Settings › Helper Service › Remove…** also clea
 
 <div align="center">
 <br>
-<sub>Watchtower · A control tower for your Mac · <a href="LICENSE">MIT</a></sub>
+<sub>Lighthouse · A control tower for your Mac · <a href="LICENSE">MIT</a></sub>
 </div>

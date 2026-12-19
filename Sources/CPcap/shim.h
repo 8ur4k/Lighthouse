@@ -1,5 +1,5 @@
-#ifndef WATCHTOWER_CPCAP_SHIM_H
-#define WATCHTOWER_CPCAP_SHIM_H
+#ifndef LIGHTHOUSE_CPCAP_SHIM_H
+#define LIGHTHOUSE_CPCAP_SHIM_H
 #include <pcap/pcap.h>
 
 // Apple-specific libpcap extensions (exported by /usr/lib/libpcap, not declared in the public SDK headers).

@@ -2,28 +2,28 @@
 import PackageDescription
 
 let package = Package(
-    name: "Watchtower",
+    name: "Lighthouse",
     platforms: [.macOS("26.0")],
     products: [
-        .executable(name: "Watchtower", targets: ["Watchtower"]),
-        .executable(name: "WatchtowerHelper", targets: ["WatchtowerHelper"]),
-        .executable(name: "watchtower-mcp", targets: ["WatchtowerMCP"]),
-        .executable(name: "WatchtowerDPI", targets: ["WatchtowerDPI"]),
-        .executable(name: "WatchtowerReplay", targets: ["WatchtowerReplay"]),
-        .executable(name: "WatchtowerLab", targets: ["WatchtowerLab"]),
+        .executable(name: "Lighthouse", targets: ["Lighthouse"]),
+        .executable(name: "LighthouseHelper", targets: ["LighthouseHelper"]),
+        .executable(name: "lighthouse-mcp", targets: ["LighthouseMCP"]),
+        .executable(name: "LighthouseDPI", targets: ["LighthouseDPI"]),
+        .executable(name: "LighthouseReplay", targets: ["LighthouseReplay"]),
+        .executable(name: "LighthouseLab", targets: ["LighthouseLab"]),
     ],
     targets: [
         // libpcap + Apple pktap extensions (used by the privileged helper for DNS/SNI attribution)
         .systemLibrary(name: "CPcap", path: "Sources/CPcap"),
 
         // Shared code: JSON values, IPC framing, nettop parsing, protocol definitions
-        .target(name: "WatchtowerKit", path: "Sources/WatchtowerKit"),
+        .target(name: "LighthouseKit", path: "Sources/LighthouseKit"),
 
         // The SwiftUI application
         .executableTarget(
-            name: "Watchtower",
-            dependencies: ["WatchtowerKit", "WatchtowerReplayKit"],
-            path: "Sources/Watchtower",
+            name: "Lighthouse",
+            dependencies: ["LighthouseKit", "LighthouseReplayKit"],
+            path: "Sources/Lighthouse",
             linkerSettings: [
                 .linkedFramework("IOKit"),
                 .linkedFramework("IOBluetooth"),
@@ -45,36 +45,36 @@ let package = Package(
 
         // Root launchd daemon: firewall (pf/dummynet), packet attribution, privileged actions
         .executableTarget(
-            name: "WatchtowerHelper",
-            dependencies: ["WatchtowerKit", "CPcap"],
-            path: "Sources/WatchtowerHelper",
+            name: "LighthouseHelper",
+            dependencies: ["LighthouseKit", "CPcap"],
+            path: "Sources/LighthouseHelper",
             linkerSettings: [.linkedFramework("Security")]
         ),
 
         // Root launchd daemon io.watchtower.dpi: DPI bypass (pf redirect -> local relay with TCP/TLS desync, DoH DNS).
         // Installed, disabled and removed on its own; works whether or not the app runs.
         .executableTarget(
-            name: "WatchtowerDPI",
-            dependencies: ["WatchtowerKit", "CPcap"],
-            path: "Sources/WatchtowerDPI",
+            name: "LighthouseDPI",
+            dependencies: ["LighthouseKit", "CPcap"],
+            path: "Sources/LighthouseDPI",
             linkerSettings: [.linkedFramework("Security")]
         ),
 
         // Replay Buffer: settings, clip joining / export pipeline and the clip editor (shared by the app and the service)
         .target(
-            name: "WatchtowerReplayKit",
-            dependencies: ["WatchtowerKit"],
-            path: "Sources/WatchtowerReplayKit",
+            name: "LighthouseReplayKit",
+            dependencies: ["LighthouseKit"],
+            path: "Sources/LighthouseReplayKit",
             linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("AVKit"), .linkedFramework("Carbon"), .linkedFramework("CoreMedia"),
                             .linkedFramework("AudioToolbox")]
         ),
 
-        // User launchd agent io.watchtower.replay ("Watchtower Replay.app", menu bar): keeps the last minutes of the
+        // User launchd agent io.watchtower.replay ("Lighthouse Replay.app", menu bar): keeps the last minutes of the
         // screen on disk and saves them on a hotkey. Installed, disabled and removed on its own; starts at login.
         .executableTarget(
-            name: "WatchtowerReplay",
-            dependencies: ["WatchtowerKit", "WatchtowerReplayKit"],
-            path: "Sources/WatchtowerReplay",
+            name: "LighthouseReplay",
+            dependencies: ["LighthouseKit", "LighthouseReplayKit"],
+            path: "Sources/LighthouseReplay",
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"), .linkedFramework("AVFoundation"), .linkedFramework("CoreImage"),
                 .linkedFramework("AudioToolbox"), .linkedFramework("Carbon"), .linkedFramework("UserNotifications"),
@@ -82,20 +82,20 @@ let package = Package(
             ]
         ),
 
-        // Analysis Lab ("Watchtower Lab.app"): a throwaway macOS virtual machine with its own made-up home network and
+        // Analysis Lab ("Lighthouse Lab.app"): a throwaway macOS virtual machine with its own made-up home network and
         // internet (mediated or fake, HTTPS read in the middle), started by the app for one suspicious file at a time.
         .executableTarget(
-            name: "WatchtowerLab",
-            dependencies: ["WatchtowerKit"],
-            path: "Sources/WatchtowerLab",
+            name: "LighthouseLab",
+            dependencies: ["LighthouseKit"],
+            path: "Sources/LighthouseLab",
             linkerSettings: [.linkedFramework("Virtualization"), .linkedFramework("Security"), .linkedFramework("Network")]
         ),
 
-        // stdio <-> app socket bridge so Claude (MCP clients) can drive Watchtower
+        // stdio <-> app socket bridge so Claude (MCP clients) can drive Lighthouse
         .executableTarget(
-            name: "WatchtowerMCP",
-            dependencies: ["WatchtowerKit"],
-            path: "Sources/WatchtowerMCP"
+            name: "LighthouseMCP",
+            dependencies: ["LighthouseKit"],
+            path: "Sources/LighthouseMCP"
         ),
     ],
     swiftLanguageModes: [.v5]

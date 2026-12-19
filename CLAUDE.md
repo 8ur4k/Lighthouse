@@ -1,16 +1,16 @@
-# Watchtower — notes for Claude sessions
+# Lighthouse — notes for Claude sessions
 
-Watchtower is a native macOS (26+) SwiftUI app: system "control tower" for network, performance, storage,
+Lighthouse is a native macOS (26+) SwiftUI app: system "control tower" for network, performance, storage,
 devices and security, with an optional root helper, DeepSeek AI and an MCP bridge. The interface is English (default) and
 Turkish (Settings › General › Language). Everything in the repo (code, comments, README, media) is English.
 The owner is non‑technical and writes in Turkish; answer in Turkish.
 
 ## Build & release (no Xcode — Command Line Tools only)
 - Always build with `swift build --build-system native` (the default build system fails on this machine).
-- `scripts/build.sh [debug|release]` → assembles and signs `dist/Watchtower.app` (app, helper, MCP bridge).
+- `scripts/build.sh [debug|release]` → assembles and signs `dist/Lighthouse.app` (app, helper, MCP bridge).
 - Two update channels, the app reads both and offers the higher build (`UpdateManager`):
   - **Test builds** (this Mac only): `scripts/test-update.sh "<English note>"` bumps BUILD_NUMBER (and, first time after a
-    release, VERSION to the next patch), builds release, zips to `~/Library/Application Support/Watchtower/Local Updates/`
+    release, VERSION to the next patch), builds release, zips to `~/Library/Application Support/Lighthouse/Local Updates/`
     with an `appcast.json` marked `"test": true`. The app finds that folder at run time (no path or user name is baked
     in; it watches the folder) and shows "Test build ready: <build>" within seconds.
   - **Releases**: `scripts/release.sh "<notes>"` bumps the build (VERSION = marketing version; an unreleased VERSION is
@@ -28,29 +28,29 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   so the user can try it from the "Test build ready" strip (no push, no release). Only when the user says "release"
   ("release et"): run `scripts/release.sh "<English notes for every change since the last release>" "<same in Turkish>"`, commit, push.**
   For the very first install use `scripts/install.sh` (builds, copies to /Applications and launches; publishes nothing).
-- The repo is public on GitHub (github.com/8ur4k/watchtower). `release.sh` ends with `scripts/github-release.sh`: a GitHub
+- The repo is public on GitHub (github.com/8ur4k/Lighthouse). `release.sh` ends with `scripts/github-release.sh`: a GitHub
   Release `v<version>` with the zip and the feed's notes (needs `gh auth login` once; without it, only a warning). After a
   release: commit + push as usual; if the release was skipped, run `scripts/github-release.sh <version>` by hand.
-- The GitHub feed is `github.com/8ur4k/watchtower/releases/latest/download/appcast.json` (uploaded by `github-release.sh`
+- The GitHub feed is `github.com/8ur4k/Lighthouse/releases/latest/download/appcast.json` (uploaded by `github-release.sh`
   to the newest release); a zip is downloaded from its own tag `v<version>`. Until 1.6.2 the app had the developer's
   local feed path baked into Info.plist (`WTUpdateFeed`, with the user name); 1.6.3 removed it. Remote installs need the SHA-256 and our leaf signature.
   The first GitHub release must be ≥ 1.5.11 (older builds have no GitHub fallback).
-- README media live in `docs/media` and come ONLY from demo mode: `scripts/make-media.sh` (needs `dist/Watchtower.app`,
-  ffmpeg, screen recording permission) runs `Watchtower --demo` next to the installed copy and renders the stills, the
+- README media live in `docs/media` and come ONLY from demo mode: `scripts/make-media.sh` (needs `dist/Lighthouse.app`,
+  ffmpeg, screen recording permission) runs `Lighthouse --demo` next to the installed copy and renders the stills, the
   captioned tour (`tour.mp4`), `hero.gif` (launch animation via `--intro-video` + tour) and the feature GIFs. Never capture
   the real app for the repo: 1.5.11's media showed the owner's apps, IPs and devices and had to be purged from history.
-- Demo mode (`Sources/Watchtower/Demo`, `WT.isDemo`): `AppModel.start` fills every model with invented data and starts no
+- Demo mode (`Sources/Lighthouse/Demo`, `WT.isDemo`): `AppModel.start` fills every model with invented data and starts no
   monitor, helper, service, agent or AI call; data folder is a throwaway temp folder; `IdentityCache` answers made-up
   pids; apps are built-in Apple apps (icons), addresses are documentation ranges (192.0.2/198.51.100/203.0.113, 2001:db8).
   Views that read the system directly need a demo guard (e.g. mixer `viewAppeared`, `bluetoothAuthorized`). Scripts drive
-  it with `Watchtower --demo-show "section/tab|caption"` and find the window with `--window-id <pid>`. A new screen or
+  it with `Lighthouse --demo-show "section/tab|caption"` and find the window with `--window-id <pid>`. A new screen or
   field shown in the README needs demo data here, never real data.
 - Signing identity: "Watchtower Local Code Signing" in `~/.watchtower-signing/watchtower-signing.keychain-db`
   (password in `~/.watchtower-signing/keychain.pass`; created by `scripts/setup-signing.sh`). The stable leaf
   certificate keeps TCC permissions across updates and lets the helper / agent socket authenticate clients.
 
 ## Privileged helper notes
-- `WatchtowerHelper --version` prints the protocol version (`WT.helperVersion`); the app refuses to install a helper
+- `LighthouseHelper --version` prints the protocol version (`WT.helperVersion`); the app refuses to install a helper
   that reports less and shows an older installed one as "outdated" (Settings › Reinstall, admin prompt). Bump
   `WT.helperVersion` whenever the helper protocol changes.
 - Security model: the signing key sits in the user's home, so anything running as the user could sign with it. The
@@ -59,7 +59,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (`DeletionCheck`), critical system processes are never signalled or slowed (`CriticalProcesses`), and clients must be
   the app itself (identifier `io.watchtower.app` + leaf cert). Root scripts go to osascript inline (base64), never via
   a file; the install script re-verifies the copied helper with `codesign -R` as root. Keep it that way.
-- `WatchtowerHelper --selftest` (no root) checks the packet parsers, the kernel BPF program and pf rule syntax
+- `LighthouseHelper --selftest` (no root) checks the packet parsers, the kernel BPF program and pf rule syntax
   (`pfctl -n`); `--socket <path>` runs an unprivileged test server for protocol checks.
 - libpcap cannot compile filter expressions for the pktap link type, so the kernel filter is hand-assembled in
   `BPF.swift`. `pcap_set_pktap_hdr_v` is not exported on arm64 — do not call it.
@@ -68,7 +68,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Helper protocol 5: `watchPackets` takes `pids` (every process of an app; `pid` kept for old apps) and each packet event
   carries a 10th element, base64 of the IP packet (headers + up to 1 KB payload). The app decodes it
   (`Network/PacketDecoder`: IP/TCP/UDP/ICMP, DNS, TLS handshake (SNI, ALPN, versions), QUIC long header, plain HTTP,
-  readable strings, hex; `Watchtower --packet-selftest`). Encrypted content stays encrypted — never claim otherwise.
+  readable strings, hex; `Lighthouse --packet-selftest`). Encrypted content stays encrypted — never claim otherwise.
   The AI only gets packet header metadata, never payload text. Switching the watched app clears the log; packets older
   than the switch are dropped client-side.
 - Rules: `remoteAddrs` scopes a rule to IPs (with `hostSuffixes`, either matches; `isAppWide` = no scope). Per-connection
@@ -101,12 +101,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   behind it, so fs_usage ran on after the app turned it off. `--selftest` floods it with a stand-in command.
 
 ## DPI Bypass service notes
-- `Sources/WatchtowerDPI` is a second, independent root launchd daemon `io.watchtower.dpi` (binary
+- `Sources/LighthouseDPI` is a second, independent root launchd daemon `io.watchtower.dpi` (binary
   `/Library/PrivilegedHelperTools/io.watchtower.dpi`, plist `/Library/LaunchDaemons/io.watchtower.dpi.plist`, settings
   `/Library/Application Support/Watchtower DPI`, log `/Library/Logs/Watchtower/dpi.log`, socket
   `/var/run/io.watchtower.dpi/control.sock`). It works without the app and starts at boot. The app (`Engine/DPIClient`,
   `UI/DPI/DPIView`) only shows its status, changes settings, installs/updates it (admin prompt, same osascript + `codesign -R`
-  route as the helper), disables it (marker file + `launchctl disable`) or removes it. Shared types: `WatchtowerKit/DPIShared`.
+  route as the helper), disables it (marker file + `launchctl disable`) or removes it. Shared types: `LighthouseKit/DPIShared`.
 - Raise `DPI.serviceBuild` whenever the service code changes (the app then offers "Update"); raise `DPI.version` only for
   an incompatible control-protocol change (the app then calls the service outdated).
 - pf anchor `com.apple/251.WatchtowerDPI` (after the helper's 250) sends users' (uid > 0) TCP 80/443, and DNS when secure DNS
@@ -148,20 +148,20 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   helper anchor every 2 s and resets relayed connections of newly blocked ports. Helper download limits have lo0 variants.
 - Accounting: the relay process (`ident.path == DPI.installPath`) is a carrier like a VPN tunnel (category `dpiRelay`, left
   out of internet totals); an app's lo0 flow with a public remote is redirected internet traffic (`FlowInfo.viaDPI`).
-- Without root: `WatchtowerDPI --selftest`, `--test-proxy PORT [--notlsrec --nosplit --disorder --fake --fakettl N --fakebadseq
+- Without root: `LighthouseDPI --selftest`, `--test-proxy PORT [--notlsrec --nosplit --disorder --fake --fakettl N --fakebadseq
   --hosttricks --noauto --strongall --strong HOST]` (the fake needs root) (curl `--connect-to ::127.0.0.1:PORT`), `--test-dns PORT` (dig `@127.0.0.1 -p
   PORT`). In zsh pass flags as separate words (`${=flags}`; test mode refuses an unsplit "--a --b"). Never try a blocked
   site directly before a relayed try: the reset puts Türk Telekom into its strict phase (wait a minute or more).
 
 ## Replay Buffer notes
-- `Sources/WatchtowerReplay` is a user-level launchd agent `io.watchtower.replay` (NOT root: ScreenCaptureKit needs the user
-  session). It is its own LSUIElement bundle `Watchtower Replay.app` (built into `Contents/Helpers/`, entitlement
+- `Sources/LighthouseReplay` is a user-level launchd agent `io.watchtower.replay` (NOT root: ScreenCaptureKit needs the user
+  session). It is its own LSUIElement bundle `Lighthouse Replay.app` (built into `Contents/Helpers/`, entitlement
   `device.audio-input`), installed by the app (`Engine/ReplayClient`, no admin prompt) to
   `~/Library/Application Support/Watchtower Replay/` (bundle, `settings.json`, `buffer/`, `control.sock`), plist
   `~/Library/LaunchAgents/io.watchtower.replay.plist`, log `~/Library/Logs/Watchtower/replay.log`; recordings default to
-  `~/Movies/Watchtower Replay`. Uninstall removes all of that, the LaunchServices entry and the TCC grants (tccutil);
+  `~/Movies/Lighthouse Replay`. Uninstall removes all of that, the LaunchServices entry and the TCC grants (tccutil);
   recordings only on request (to the Trash). Raise `Replay.serviceBuild` whenever the service changes.
-- Shared code `Sources/WatchtowerReplayKit`: `ReplayConfig` (merge-with-defaults loading), `ReplayPipeline` (joins buffer
+- Shared code `Sources/LighthouseReplayKit`: `ReplayConfig` (merge-with-defaults loading), `ReplayPipeline` (joins buffer
   segments / exports edits), the editor (`ReplayEditorWindows.open(url)`, used by the app and the service) and the library.
 - Capture: three SCStreams — picture (hidden AND censored apps excluded), overlay (only the censored apps, ~640 px wide,
   BGRA on a clear background) and sound (system audio without hidden+censored apps, plus the microphone via
@@ -179,7 +179,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - AVAssetWriter interleaves in ~1 s chunks: the pipeline reads picture and sound with independent cursors across pieces
   and never blocks on one input (a per-piece loop deadlocked at piece boundaries).
 - Live noise suppression is light: `SpectralDenoiser` (vDSP FFT 1024/512, minimum-tracked noise floor ×2, ~0.4 % of a
-  core) + low-cut + noise gate. Apple's `AUSoundIsolation` (`WatchtowerReplayKit/VoiceIsolation`) ran live in 1.1.0 at
+  core) + low-cut + noise gate. Apple's `AUSoundIsolation` (`LighthouseReplayKit/VoiceIsolation`) ran live in 1.1.0 at
   ~35 % of a core (tiny buffers); now it only runs when exporting from the editor (`ReplayOutput.cleanMic`, ~18× real
   time; its 56 ms latency is dropped from the mic lane in the pipeline). Hotkeys: Carbon `RegisterEventHotKey`.
 - Keep the service light (it runs all day). 1.1.0 lagged the whole Mac: the 1 s status read the free space with
@@ -187,8 +187,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   permissions every second. Now statfs (the expensive figure only near the limit) and cached lists. The censor reads
   the window list 10×/s (moving windows covered over old + next place), copies the frame and renders only the covered
   region with a low-priority CIContext.
-- The editor runs in its own process (`WatchtowerReplay --edit <file>`, `ReplayEditorLauncher`), so a crash there never
-  takes down the service's buffer or Watchtower; library changes are announced with a distributed notification
+- The editor runs in its own process (`LighthouseReplay --edit <file>`, `ReplayEditorLauncher`), so a crash there never
+  takes down the service's buffer or Lighthouse; library changes are announced with a distributed notification
   (`ReplayLibrary.notifyChanged`). AVAssetReader throws an ObjC exception (uncatchable) for sample rates below 8 kHz:
   the 1.1.0 waveform asked for 4 kHz and crashed both.
 - Censor: a just-started app is not in ScreenCaptureKit's list for ~1 s: until the filter refresh has excluded it, its
@@ -197,9 +197,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   on screen). `censoredPIDs`/`invisiblePIDs` are set only after the stream filter update (+150 ms): they mean "left out
   of the picture". A rule change passes the new config to `refreshFilters` (the engine kept the old one before).
 - Pause = off: turning Replay Buffer off deletes the buffer (`clearing` state, waits for a clip being saved), so a clip
-  never joins the time before a pause to the time after it. Quit (Watchtower disables/updates/removes the service),
+  never joins the time before a pause to the time after it. Quit (Lighthouse disables/updates/removes the service),
   SIGTERM and terminate delete it too; `disableService` also removes the folder. Lock/sleep/low-disk pauses keep it.
-- `WatchtowerReplay --censor-check <report>` (needs the screen recording permission, so only the installed bundle via
+- `LighthouseReplay --censor-check <report>` (needs the screen recording permission, so only the installed bundle via
   `open -n … --args --censor-check …`; a copy elsewhere has no permission): a red window of its own through appear,
   genie, hide, fade and drag; the picture stream must never contain more red than its baseline (the least red frame:
   red the screen shows anyway, e.g. a menu bar icon). Measured 2026-12-13 on build 5: 375 frames, all at the same
@@ -219,12 +219,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   "Add back to the video" / "Close the gap") and clickable chips
   on the parts (`PartChip`: effect, sound level) that show what was done and open it to change/remove. Shortcuts sit
   behind the "?" button. `--edit-snapshot` also renders both popovers.
-  `WatchtowerReplay --edit-snapshot <clip> <folder>` renders the window to PNGs through split → delete → split sound →
+  `LighthouseReplay --edit-snapshot <clip> <folder>` renders the window to PNGs through split → delete → split sound →
   close gap (look check without screen recording permission).
 - The "clip saved" notice is our own panel (HUD), not a system notification: "Edit" + "QuickCut" (keep the last
   1/3/5/10/… minutes shorter than the clip; `ReplayQuickCut`: passthrough from the key frame at or before the cut,
   re-encode fallback; the original goes to the Trash). The Replay bundle has its own icon (`Resources/ReplayIcon.icns`,
-  `scripts/make-replay-icon.swift`) so Cmd+Tab tells the editor apart from Watchtower.
+  `scripts/make-replay-icon.swift`) so Cmd+Tab tells the editor apart from Lighthouse.
 - Saving is instant from the user's view (build 9): the hotkey shows the notice at once (`ClipJob` + observable
   `ClipNotice`, `ClipHUDView`) with the clip's final name fixed up front; the file is written to a hidden
   `.<name>.saving-<id>.<ext>` and renamed when complete, so the editor opened from "Edit" just waits for the file
@@ -233,18 +233,18 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   AVAssetWriter leaves a `.sb-…` scratch file a moment later: cleaned up 3 s after. `--hud-snapshot <folder>` renders the notice.
   The notice (`ReplayAgent.hudView`) must hold its `ClipJob` strongly: once saved nothing else does (1.4.3 held it weakly:
   QuickCut vanished and Edit did nothing when the clip became ready; selftest "QuickCut and Edit on the ready notice").
-- Clips (first card of the Replay screen, big 16:9 tiles): click plays inside the Watchtower window
+- Clips (first card of the Replay screen, big 16:9 tiles): click plays inside the Lighthouse window
   (`ReplayPlayerOverlay`, `replay.playing`; AVPlayerView's own button at the bottom right goes really full screen; Esc
   closes), the scissors button edits, the square boxes select for bulk Trash.
 - Editor 1.4.6: "Cut" (was "Split"). "Save" saves at once with the remembered settings (`ExportSettings`, gear button,
   `editor-save.json` in the support folder) and closes the window; its arrow offers "Save with settings just for this clip…"
   (asked once, not remembered). The clip is written by `ReplayBackgroundSaves` to a hidden `.<name>.saving-edit-….<ext>`;
   the editor process stays without a Dock icon until done (`quitWhenIdle`), posts progress (distributed
-  `io.watchtower.replay.saveProgress`) and Watchtower shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
+  `io.watchtower.replay.saveProgress`) and Lighthouse shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
   "Split sounds" is part of the undo history. An open gap (removed, not closed, between kept parts) stays in the result
   black and silent (`ReplayEdit.isBlankIndex`), in the preview and the saved file; a closed gap and trimmed ends are
   left out.
-- `WatchtowerReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
+- `LighthouseReplay --selftest` (no permissions) checks buffer → join → edit/export → waveform → AI-cleaned export →
   live denoiser (cost) → censor (a real on-screen window by folder; the overlay with made-up window lists: covers,
   Cmd+Tab switcher, a window in front; cost) → voice isolation on synthetic data. Measure costs with
   the release build (`swift build -c release`); debug Swift is ~30× slower.
@@ -263,7 +263,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   never showed it again, so an invisible modal blocked the whole app. At the reveal and at the end every window of the
   app below alpha 1 is set back to 1.
 - Off via the `launchAnimation` default (Settings › General) or Reduce Motion. Check the look without launching:
-  `Watchtower --intro-frames <folder>` writes still PNGs; `--intro-demo` runs the scene next to a running copy with a
+  `Lighthouse --intro-frames <folder>` writes still PNGs; `--intro-demo` runs the scene next to a running copy with a
   stand-in window (starts nothing) and prints its timings.
 
 ## Network accounting notes
@@ -290,7 +290,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `Audio/AudioMixer` (`MixerEngine` on its own queue: Core Audio can stall) groups audio processes by `IdentityCache` group,
   listens to process/device changes; apps at 100 % on the system output are never tapped. Settings: `mixer.json`.
 - Needs the "system audio recording" TCC permission (`NSAudioCaptureUsageDescription`; private TCCAccessPreflight/Request,
-  `AudioCapturePermission`). `Watchtower --mixer-selftest <report>` (run the bundle with `open -n … --args`) plays a quiet
+  `AudioCapturePermission`). `Lighthouse --mixer-selftest <report>` (run the bundle with `open -n … --args`) plays a quiet
   tone with afplay and measures it through routes at 50 %/200 % (measured 2026-12-14: 0.0250 / 0.1000).
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
@@ -313,13 +313,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   week, or during the recording) is added as a phase. Reports: `installs/<id>.json`, kept `installRetention` days (pinned kept).
 - Clean uninstall: launch items via the helper's `disableLaunchItem` (user agents: launchctl bootout), user files to the
   Trash, root-owned ones via `deletePaths` (its allowed roots). Pre-existing files are never touched; shell files can be
-  restored from the kept copy. `Watchtower --install-selftest` checks classification, BTM parsing and a made-up install.
+  restored from the kept copy. `Lighthouse --install-selftest` checks classification, BTM parsing and a made-up install.
 - Undo copies (1.7, helper build 3, `Installs/InstallUndo`, helper `InstallBackups`): every recording starts with an APFS
   snapshot (`tmutil localsnapshot`: works as the user, near instant; pending dates in `installSnapshots`, deleted after use or
   at the next start). After the report, items that existed before and were deleted / replaced (`replaced`: there before, born
   during the recording) / changed are copied out of it: the helper mounts it read-only (mounting needs root,
   `/var/run/io.watchtower.helper/snapshot`), the app copies home-folder items into `installs/<id>.backup/`, the helper keeps the
-  others in `Watchtower Helper/install-backups/<id>/` (root 0700, only places `DeletionCheck` allows, no links on the way,
+  others in `Lighthouse Helper/install-backups/<id>/` (root 0700, only places `DeletionCheck` allows, no links on the way,
   ≤ 2 GB an item / 4 GB a call). Restore never overwrites and only copies what the helper saved itself (ownership kept), so it
   is no arbitrary root write. "Remove Without Leftovers" puts them back (current version first to the Trash / helper delete);
   changed ones only when ticked. Report deleted → copies deleted (helper copies of vanished reports pruned at start).
@@ -356,10 +356,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   programs, signer, servers, later changes; Terminal lines only as counts) → `aiReview` with flagged items by id.
 
 ## Analysis Lab (1.7) notes
-- `Sources/WatchtowerLab` = `Contents/Helpers/Watchtower Lab.app` (`io.watchtower.lab`, entitlement `com.apple.security.virtualization`,
+- `Sources/LighthouseLab` = `Contents/Helpers/Lighthouse Lab.app` (`io.watchtower.lab`, entitlement `com.apple.security.virtualization`,
   works with our self-signed leaf). A throwaway macOS VM (Virtualization.framework) per analysis; the app (`Lab/LabModel`,
-  `UI/Lab`) only starts it (`--install`, `--setup`, `--run <id>`) and reads JSON files in `~/Library/Application Support/Watchtower/Lab`
-  (`state.json`, `runs/<id>/run.json|status.json|network.jsonl|agent.log|report.json`; shared types `WatchtowerKit/LabShared`).
+  `UI/Lab`) only starts it (`--install`, `--setup`, `--run <id>`) and reads JSON files in `~/Library/Application Support/Lighthouse/Lab`
+  (`state.json`, `runs/<id>/run.json|status.json|network.jsonl|agent.log|report.json`; shared types `LighthouseKit/LabShared`).
 - Install: `VZMacOSRestoreImage.latestSupported` IPSW (~17 GB, resumable `.part`, deleted after), VZMacOSInstaller → `base/`
   (72 GB sparse raw disk, aux, hw model, machine id, an Apple-prefix MAC). Setup in 4 starts (`LabSetup`, resumable via
   `setup-stage.txt`): Setup Assistant by hand (name/account/password shown in the bar) → photos/documents written into the
@@ -374,7 +374,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   > 60 new destinations a minute; QUIC dropped while reading HTTPS. HTTPS read (default) = per-host leaf certs from the lab CA
   (openssl) on loopback NWListeners; a program that refuses it is remembered and passed through unread (`refusedByProgram`).
   NTP answers host time + `timeOffset`: "Move Clock Forward" adds to it and re-plugs the cable so the guest asks again.
-  `WatchtowerLab --net-selftest` checks all of it with a made-up guest.
+  `LighthouseLab --net-selftest` checks all of it with a made-up guest.
 - Each run: `clonefile` of the base, the file placed in the VM's `~/Downloads` with a Safari quarantine xattr + WhereFroms (disk
   mounted writable on the host while the VM is off: `LabDisk`, `hdiutil attach -imagekey diskimage-class=CRawDiskImage`), then
   the user drives the VM. Report (`LabAnalysis`, app side, VM off): Data volume mounted read-only and listed vs `base-index.tsv`,
@@ -382,7 +382,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (`InstallReport.lab`, trigger `.lab`; removal/follow/undo hidden; "Install on My Mac" = `openAndRecord`); the VM's unified log
   read offline as a logarchive (launchd spawns, Gatekeeper, XProtect, BTM, TCC); network summary; detailed mode adds programs
   per change. The run's disk is deleted after the report. AI gets `analysis_lab` metadata (`LabAI`, query values stripped).
-  `Watchtower --lab-selftest` checks the report pieces on made-up data.
+  `Lighthouse --lab-selftest` checks the report pieces on made-up data.
 - Learned live (2026-12-16, macOS 27.3 guest):
   - The guest clock follows the VM's own clock (`AppleVirtualPlatformRTCPlugin`); timed never asks the router's NTP again, so
     "Move Clock Forward" only works in detailed mode: the root recorder polls `http://192.168.1.1/clock` ("<offset> <epoch>")
@@ -428,8 +428,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   updates; `--demo-show not-now` presses Not Now (demo never writes these defaults).
 
 ## Self Control (1.7) notes
-- `SelfControl/` + `UI/SelfControl`: section "Self Control" (Öz Denetim) shows what Watchtower itself costs: every own
-  process (app, helper, DPI, Replay agent/editor, watchtower-mcp bridges, and tools any of them start, two levels deep;
+- `SelfControl/` + `UI/SelfControl`: section "Self Control" (Öz Denetim) shows what Lighthouse itself costs: every own
+  process (app, helper, DPI, Replay agent/editor, lighthouse-mcp bridges, and tools any of them start, two levels deep;
   tools map to a feature by name in `SelfSampler.toolFeature`, fs_usage to Install Detective / Storage / helper) plus
   the app split by feature: main thread → Interface, Core Audio IO threads → Sound Mixer, `SelfMeter.measure("<feature>")`
   blocks → that feature (thread CPU clock; keep blocks short), the rest → Other. Memory/disk of in-app features cannot be
@@ -438,7 +438,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   of RAM, network as share of the line (`NetCapacity`: highest speed held 3 s, half-life 30 days, modest fallback until
   ≥ 4 Mbit/s was seen), GPU %, disk and energy absolute (energy steps ×2 without a battery). +1 step while the Mac is busy
   (CPU ≥ 85 %, memory pressure (+2 critical), line ≥ 70 % full, on battery). The DPI relay's traffic is other apps' and
-  never rated. `Watchtower --self-selftest` checks the split and the scale.
+  never rated. `Lighthouse --self-selftest` checks the split and the scale.
 - Switches and modes (LITE/ECO/NORMAL/ULTRA/MONSTER, NORMAL = old behaviour) live in `SelfControlActions`: on/off of the
   app's own monitors is stored in `selfControl.settings` (UserDefaults `selfControl.settings`) and honoured in
   `AppModel.start`; DPI, Replay, MCP, update checks and Install Detective keep their own setting. Modes tune intervals
@@ -451,7 +451,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   ratings. Sampling runs on every n-th UIBeat (`beat()`), not a timer of its own: with two timers a window held one
   UI update, then two, and the interface line zigzagged. Measured 2026-12-15 (demo): Self Control 5–6 % vs Overview 0.4 %
   of a core (the rest is SwiftUI layout of the cards).
-- Shown rates are 6 s averages (`SelfSmoother`, ≥ 3 samples): Watchtower's own jobs run every 1–2 s, so 1 s readings
+- Shown rates are 6 s averages (`SelfSmoother`, ≥ 3 samples): Lighthouse's own jobs run every 1–2 s, so 1 s readings
   alternated 0/20 % (15 ↔ 45 % for the app, 2026-12-15). The app's counters, its threads and the meters are read at the
   same moment (`Raw.time`); helper counters get their own time. "Heaviest first" ranks by the last 30 s every 15 s
   (`heavyOrder`). The self-test checks a 2 s job: raw swings, shown stays steady.
@@ -459,17 +459,17 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   list reparses Localizable.strings on every call (1.6.5: over half of the main thread on the Self Control screen).
 
 ## Layout
-- `Sources/WatchtowerKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
+- `Sources/LighthouseKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
   sockets), Nettop parser/runner, HelperProtocol (commands/events, NetPolicy), CodeSign, ProcCounters, Fmt.
-- `Sources/WatchtowerHelper` — root launchd daemon `io.watchtower.helper` (pf anchor `com.apple/250.Watchtower`,
+- `Sources/LighthouseHelper` — root launchd daemon `io.watchtower.helper` (pf anchor `com.apple/250.Watchtower`,
   dummynet pipes, /etc/hosts block markers, pktap capture with DNS/SNI/HTTP host sniffing, fs_usage, procStats).
   Socket `/var/run/io.watchtower.helper/helper.sock`; clients must be signed with our leaf cert.
-- `Sources/WatchtowerDPI` — `io.watchtower.dpi` DPI bypass daemon (relay, desync, DoH forwarder, pf), bundled at
-  `Contents/Helpers/WatchtowerDPI` and installed from the app's "DPI Bypass" tab.
-- `Sources/WatchtowerReplay`, `Sources/WatchtowerReplayKit` — Replay Buffer service and its shared code (see above).
-- `Sources/WatchtowerMCP` — `watchtower-mcp` stdio⇄unix-socket bridge to the app's agent socket
-  (`~/Library/Application Support/Watchtower/agent.sock`). Bundled at `Contents/Helpers/watchtower-mcp`.
-- `Sources/Watchtower` — the app:
+- `Sources/LighthouseDPI` — `io.watchtower.dpi` DPI bypass daemon (relay, desync, DoH forwarder, pf), bundled at
+  `Contents/Helpers/LighthouseDPI` and installed from the app's "DPI Bypass" tab.
+- `Sources/LighthouseReplay`, `Sources/LighthouseReplayKit` — Replay Buffer service and its shared code (see above).
+- `Sources/LighthouseMCP` — `lighthouse-mcp` stdio⇄unix-socket bridge to the app's agent socket
+  (`~/Library/Application Support/Lighthouse/agent.sock`). Bundled at `Contents/Helpers/lighthouse-mcp`.
+- `Sources/Lighthouse` — the app:
   - `Engine/` system/process sampling, helper client, AppCore (ActivityLog, RulesStore, InsightEngine, permissions)
   - `Network/` nettop engine, traffic classifier (category per hostname), usage DB (SQLite), diagnostics
   - `Storage/` getattrlistbulk scanner → FileTree (struct of arrays), SmartCleaner, AppInventory, FileDetails
@@ -488,15 +488,15 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (names such as "DeepSeek" or "PID" may stay).
 - `AppLanguage` (Settings › General › Language): a new install starts in English; a copy set up before 1.6 (Turkish only
   back then, `onboardingDone` already true) keeps Turkish. The choice is stored as `appLanguage` and written to `AppleLanguages` for
-  the app domain and `io.watchtower.replay` in `WatchtowerApp.init`, before any text loads (so it applies in that same
-  launch). A change applies at once, no restart (1.6.3): `WatchtowerReplayKit/LiveLanguage` gives `Bundle.main` a subclass
+  the app domain and `io.watchtower.replay` in `LighthouseApp.init`, before any text loads (so it applies in that same
+  launch). A change applies at once, no restart (1.6.3): `LighthouseReplayKit/LiveLanguage` gives `Bundle.main` a subclass
   that answers `String(localized:)` (private `_localizedStringForKey:value:table:localizations:`, called with nil) and
   `NSLocalizedString` from the chosen lproj; SwiftUI `Text` looks up with the environment locale, so every window root
   has `.liveLanguage()` (sets `\.locale`, `.id(code)` rebuilds the content). Model texts are made again
   (`AppModel.evaluate`, demo `DemoData.relocalize`); dates use `LiveLanguage.locale`. The Replay agent follows a
   distributed notification (`LiveLanguage.distributed`, Replay build 12). AppKit's own menu items keep the launch
   language. `--demo-show language/<code>` switches a demo copy (never the user's stored choice).
-  `Watchtower --l10n-sample -AppleLanguages '(tr)'` prints the loaded language and a few texts.
+  `Lighthouse --l10n-sample -AppleLanguages '(tr)'` prints the loaded language and a few texts.
 - Stored or protocol values never depend on the language: activity actor "You" (older logs: "Siz"), AI verdicts
   "delete"/"review"/"keep" and risk "low"/"medium"/"high" (the Turkish prompts keep these English values; `AIVerdict.label`
   shows them translated). Dates and numbers use `Locale.current`.

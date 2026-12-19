@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds and signs dist/Watchtower.app (app + root helper + DPI bypass service + Replay Buffer service + Analysis Lab + MCP bridge). Usage: scripts/build.sh [release|debug]
+# Builds and signs dist/Lighthouse.app (app + root helper + DPI bypass service + Replay Buffer service + Analysis Lab + MCP bridge). Usage: scripts/build.sh [release|debug]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
@@ -8,30 +8,32 @@ BUILD="$(tr -d '[:space:]' < BUILD_NUMBER)"
 ROOT="$(pwd)"
 
 echo "▸ Building ($CONFIG) — version $VERSION ($BUILD)"
-for P in Watchtower WatchtowerHelper WatchtowerDPI WatchtowerReplay WatchtowerLab watchtower-mcp; do
+for P in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseLab lighthouse-mcp; do
   swift build --build-system native -c "$CONFIG" --product "$P" 2>&1 | grep -E "error:|warning: unre|Compiling|Build of" | grep -v "Swift 6 language mode" || true
 done
 BIN="$(swift build --build-system native -c "$CONFIG" --show-bin-path 2>/dev/null)"
-for f in Watchtower WatchtowerHelper WatchtowerDPI WatchtowerReplay WatchtowerLab watchtower-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
+for f in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseLab lighthouse-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
 
-APP="$ROOT/dist/Watchtower.app"
+APP="$ROOT/dist/Lighthouse.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
-cp "$BIN/Watchtower" "$APP/Contents/MacOS/Watchtower"
-cp "$BIN/WatchtowerHelper" "$APP/Contents/Helpers/WatchtowerHelper"
-cp "$BIN/WatchtowerDPI" "$APP/Contents/Helpers/WatchtowerDPI"
-cp "$BIN/watchtower-mcp" "$APP/Contents/Helpers/watchtower-mcp"
+cp "$BIN/Lighthouse" "$APP/Contents/MacOS/Lighthouse"
+cp "$BIN/LighthouseHelper" "$APP/Contents/Helpers/LighthouseHelper"
+cp "$BIN/LighthouseDPI" "$APP/Contents/Helpers/LighthouseDPI"
+cp "$BIN/lighthouse-mcp" "$APP/Contents/Helpers/lighthouse-mcp"
+# Before the rename the bridge was watchtower-mcp: MCP settings that name it keep working.
+ln -s lighthouse-mcp "$APP/Contents/Helpers/watchtower-mcp"
 # Replay Buffer service: its own small app bundle (menu bar item, notifications, its own privacy permissions).
-RAPP="$APP/Contents/Helpers/Watchtower Replay.app"
+RAPP="$APP/Contents/Helpers/Lighthouse Replay.app"
 mkdir -p "$RAPP/Contents/MacOS" "$RAPP/Contents/Resources"
-cp "$BIN/WatchtowerReplay" "$RAPP/Contents/MacOS/WatchtowerReplay"
+cp "$BIN/LighthouseReplay" "$RAPP/Contents/MacOS/LighthouseReplay"
 cp Resources/ReplayIcon.icns "$RAPP/Contents/Resources/ReplayIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/ReplayInfo.plist > "$RAPP/Contents/Info.plist"
 printf "APPL????" > "$RAPP/Contents/PkgInfo"
 # Analysis Lab: its own app bundle (the virtual machine window; needs the virtualization entitlement).
-LAPP="$APP/Contents/Helpers/Watchtower Lab.app"
+LAPP="$APP/Contents/Helpers/Lighthouse Lab.app"
 mkdir -p "$LAPP/Contents/MacOS" "$LAPP/Contents/Resources"
-cp "$BIN/WatchtowerLab" "$LAPP/Contents/MacOS/WatchtowerLab"
+cp "$BIN/LighthouseLab" "$LAPP/Contents/MacOS/LighthouseLab"
 cp Resources/AppIcon.icns "$LAPP/Contents/Resources/AppIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/LabInfo.plist > "$LAPP/Contents/Info.plist"
 printf "APPL????" > "$LAPP/Contents/PkgInfo"
@@ -52,11 +54,11 @@ else
   echo "! No signing identity, using an ad-hoc signature (run scripts/setup-signing.sh)"
   SIGN=(codesign --force -s - -o runtime)
 fi
-"${SIGN[@]}" -i io.watchtower.helper "$APP/Contents/Helpers/WatchtowerHelper"
-"${SIGN[@]}" -i io.watchtower.dpi "$APP/Contents/Helpers/WatchtowerDPI"
-"${SIGN[@]}" -i io.watchtower.mcp "$APP/Contents/Helpers/watchtower-mcp"
+"${SIGN[@]}" -i io.watchtower.helper "$APP/Contents/Helpers/LighthouseHelper"
+"${SIGN[@]}" -i io.watchtower.dpi "$APP/Contents/Helpers/LighthouseDPI"
+"${SIGN[@]}" -i io.watchtower.mcp "$APP/Contents/Helpers/lighthouse-mcp"
 "${SIGN[@]}" --entitlements Resources/Replay.entitlements "$RAPP"
 "${SIGN[@]}" --entitlements Resources/Lab.entitlements "$LAPP"
-"${SIGN[@]}" --entitlements Resources/Watchtower.entitlements "$APP"
+"${SIGN[@]}" --entitlements Resources/Lighthouse.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 echo "✓ $APP ready"

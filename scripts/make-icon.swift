@@ -1,4 +1,4 @@
-// Renders the Watchtower app icon (watchtower + radar beam) with CoreGraphics.
+// Renders the Lighthouse app icon (lighthouse + radar beam) with CoreGraphics.
 // Usage: swift scripts/make-icon.swift <output-dir>
 // Produces <output-dir>/AppIcon.iconset/*.png and a 1024px master PNG.
 import AppKit

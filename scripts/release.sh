@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a new Watchtower version and publishes it as a GitHub Release (dist/updates holds the zips and the feed that
+# Builds a new Lighthouse version and publishes it as a GitHub Release (dist/updates holds the zips and the feed that
 # scripts/github-release.sh uploads). Copies everywhere offer it within ~10 minutes ("Update and Restart").
 # To try a change on this Mac first, without publishing anything, use scripts/test-update.sh.
 #
@@ -42,18 +42,18 @@ scripts/build.sh release
 
 UPD="$ROOT/dist/updates"
 mkdir -p "$UPD"
-ZIP="Watchtower-$VERSION-$BUILD.zip"
+ZIP="Lighthouse-$VERSION-$BUILD.zip"
 rm -f "$UPD/$ZIP"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$ROOT/dist/Watchtower.app" "$UPD/$ZIP"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$ROOT/dist/Lighthouse.app" "$UPD/$ZIP"
 SHA="$(shasum -a 256 "$UPD/$ZIP" | awk '{print $1}')"
 SIZE="$(stat -f %z "$UPD/$ZIP")"
 
 /usr/bin/python3 "$ROOT/scripts/write-feed.py" "$UPD" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" ${NOTES_TR:+--tr "$NOTES_TR"}
 
 # Keep only the 5 newest archives
-ls -1t "$UPD"/Watchtower-*.zip 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
+ls -1t "$UPD"/Lighthouse-*.zip 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
 
-echo "✓ Released: Watchtower $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
+echo "✓ Released: Lighthouse $VERSION ($BUILD) — $(du -h "$UPD/$ZIP" | cut -f1)"
 
 # Also publish it as a GitHub Release (only warns without gh)
 "$ROOT/scripts/github-release.sh" "$VERSION" || echo "⚠︎ GitHub Release failed; later by hand: scripts/github-release.sh $VERSION"
