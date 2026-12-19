@@ -344,6 +344,11 @@ struct PanelAppRow: View {
             if let err = m.routeErrors[appItem.key] {
                 Text(err).font(.system(size: 10)).foregroundStyle(.orange).padding(.leading, 30)
             }
+            if m.pausedForRecording.contains(appItem.key) {
+                Text("Recording sound: plays by itself until it stops").font(.system(size: 10)).foregroundStyle(.secondary)
+                    .padding(.leading, 30)
+                    .help("While an app records sound (a call or a screen share), the mixer leaves it alone so the app can keep its own sound out of what it sends. Your setting comes back 10 seconds after it stops.")
+            }
         }
     }
 }

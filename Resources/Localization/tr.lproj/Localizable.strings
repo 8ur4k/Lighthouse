@@ -3830,3 +3830,5 @@
 "The new version could not be put in place of the old one, so the old one was started again." = "Yeni sürüm eskisinin yerine konamadı, bu yüzden eski sürüm yeniden açıldı.";
 "The update could not be installed. %@" = "Güncelleme kurulamadı. %@";
 "The update could not be installed" = "Güncelleme kurulamadı";
+"Recording sound: plays by itself until it stops" = "Ses kaydediyor: bitene kadar kendi sesiyle çalıyor";
+"While an app records sound (a call or a screen share), the mixer leaves it alone so the app can keep its own sound out of what it sends. Your setting comes back 10 seconds after it stops." = "Bir uygulama ses kaydederken (görüşme ya da ekran paylaşımı) mikser ona dokunmaz; böylece uygulama kendi sesini gönderdiği sesin dışında tutabilir. Kayıt bitince ayarınız 10 saniye sonra geri gelir.";
