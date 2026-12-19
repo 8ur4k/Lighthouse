@@ -29,7 +29,7 @@ final class ModuleUpdates {
             switch self {
             case .helper: return [.network, .rules, .installs]
             case .dpi: return [.dpi]
-            case .replay: return [.replay]
+            case .replay: return [.replay, .screenShare]
             }
         }
 
@@ -51,7 +51,7 @@ final class ModuleUpdates {
             case .dpi:
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:
-                return String(localized: "Replay Buffer runs under Lighthouse's own name; your clips stay in Movies › Lighthouse Replay.")
+                return String(localized: "Adds Screen Share mode: a window that call and stream apps can share, with the censor rules and clean sound.")
             }
         }
     }
