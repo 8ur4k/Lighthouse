@@ -88,7 +88,7 @@ private struct ShareCensorCard: View {
         let hidden = rules.filter { $0.action == .hide }.map(\.app.name)
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: String(localized: "Censor and Hide"), symbol: "eye.slash.fill", tint: .purple,
+                CardHeader(title: String(localized: "Censor"), symbol: "eye.slash.fill", tint: .purple,
                            subtitle: String(localized: "Uses the app rules of Replay Buffer"))
                 KV(key: String(localized: "Censored"), value: censored.isEmpty ? String(localized: "None") : censored.joined(separator: ", "))
                 KV(key: String(localized: "Hidden"), value: hidden.isEmpty ? String(localized: "None") : hidden.joined(separator: ", "))
