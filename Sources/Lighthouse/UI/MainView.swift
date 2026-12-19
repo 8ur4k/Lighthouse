@@ -153,7 +153,6 @@ struct Sidebar: View {
             }
             Section("Tools") {
                 row(.replay, badge: app.replay.needsAttention ? 1 : 0)
-                row(.screenShare, badge: app.screenShare.isOn ? 1 : 0)
             }
             Section("Lighthouse") {
                 row(.selfControl, badge: app.selfControl.alarm ? 1 : 0)
@@ -428,7 +427,6 @@ struct DetailRouter: View {
             case .activity: ActivityView()
             case .dpi: DPIView()
             case .replay: ReplayView()
-            case .screenShare: ScreenShareView()
             case .selfControl: SelfControlView()
             case .assistant: AssistantView()
             }

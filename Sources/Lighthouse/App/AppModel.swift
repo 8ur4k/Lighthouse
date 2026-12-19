@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, screenShare, selfControl, assistant
+    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -20,7 +20,6 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return String(localized: "Activity")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
-        case .screenShare: return String(localized: "Screen Share")
         case .selfControl: return String(localized: "Self Control")
         case .assistant: return String(localized: "Assistant")
         }
@@ -40,7 +39,6 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return "clock.arrow.circlepath"
         case .dpi: return "globe.europe.africa.fill"
         case .replay: return "record.circle"
-        case .screenShare: return "rectangle.on.rectangle"
         case .selfControl: return "waveform.path.ecg"
         case .assistant: return "sparkles"
         }
@@ -60,7 +58,6 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return .gray
         case .dpi: return .mint
         case .replay: return .red
-        case .screenShare: return .orange
         case .selfControl: return .cyan
         case .assistant: return .pink
         }
@@ -158,7 +155,6 @@ final class AppModel {
     let assistant = AssistantModel()
     let dpi = DPIClient()
     let replay = ReplayClient()
-    let screenShare = ScreenShare()
     let mixer = AudioMixer()
     let installs = InstallDetective()
     let lab = LabModel()

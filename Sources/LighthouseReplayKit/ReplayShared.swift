@@ -12,7 +12,7 @@ public enum Replay {
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 15
+    public static let serviceBuild = 14
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, buffer and control socket: one folder, removed as a whole on uninstall.
@@ -47,10 +47,6 @@ public enum ReplayCmd {
     public static let openEditor = "openEditor"
     public static let requestPermissions = "requestPermissions"
     public static let quit = "quit"
-    /// Screen Share mode on/off (`on`); the connection that turns it on owns it (closing it ends the mode).
-    public static let stream = "stream"
-    /// Lighthouse muted this process to the speakers (`allowed`): the stream mix may play.
-    public static let streamAudio = "streamAudio"
 }
 
 public enum ReplayEvent {
