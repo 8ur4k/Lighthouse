@@ -502,6 +502,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   shows them translated). Dates and numbers use `Locale.current`.
 
 ## Rules that must hold
+- First-run setup (`OnboardingView`): every permission listed there is required (no "Later"; the sheet cannot be dismissed until
+  all are granted; reopened later it can be closed). No Location permission (removed 2026-12-19, the owner's wish): it was
+  only for the Wi‑Fi name, which is no longer shown. Don't add permissions for cosmetic data.
 - AI (DeepSeek or MCP) never acts by itself: every action tool goes through an in‑app approval card.
 - AI only ever receives metadata (names, paths with home → `~`, sizes, dates) — never file contents.
 - If `deepseek-api-key.txt` (in the data folder) has no key, no AI UI is shown anywhere.
