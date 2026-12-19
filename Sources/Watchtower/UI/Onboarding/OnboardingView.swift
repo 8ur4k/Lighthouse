@@ -71,7 +71,9 @@ struct OnboardingView: View {
                 FeatureTile(symbol: "internaldrive.fill", color: .purple, title: String(localized: "Storage"), text: String(localized: "Ring map, previews and safe cleanup"))
                 FeatureTile(symbol: "shield.lefthalf.filled", color: .red, title: String(localized: "Security"), text: String(localized: "Suspicious startup items, extensions, permissions"))
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 24)
+            Spacer(minLength: 0)
         }
         .padding(.top, 30)
     }
@@ -128,7 +130,7 @@ struct FeatureTile: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.cardFill))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.cardStroke))
     }
