@@ -47,36 +47,6 @@ if let i = args.firstIndex(of: "--hud-snapshot"), i + 1 < args.count {
     }
     exit(0)
 }
-// `--stream-test <seconds> [--censor <bundle id>] [--hide <bundle id>]`: Screen Share mode alone (no socket, no buffer),
-// this process muted to the speakers by its own tap the way Lighthouse does it; another program captures the window.
-if let i = args.firstIndex(of: "--stream-test"), i + 1 < args.count, let secs = Double(args[i + 1]) {
-    _ = NSApplication.shared
-    NSApp.setActivationPolicy(.accessory)
-    var cfg = ReplayConfig()
-    for (flag, action) in [("--censor", ReplayAppAction.censor), ("--hide", .hide)] {
-        if let j = args.firstIndex(of: flag), j + 1 < args.count {
-            let id = args[j + 1]
-            let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.path ?? ""
-            cfg.rules.append(ReplayAppRule(app: ReplayApp(bundleID: id, name: id, path: path), action: action))
-        }
-    }
-    MainActor.assumeIsolated { StreamHost.shared.setOn(true, config: cfg) }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-        MainActor.assumeIsolated {
-            let ok = StreamTestMute.muteSelf()
-            print("stream-test: muted to speakers: \(ok)")
-            if ok { StreamHost.shared.setAudioAllowed(true) }
-        }
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + secs) {
-        MainActor.assumeIsolated {
-            print("stream-test: fps \(StreamHost.shared.fps), excluded \(StreamHost.shared.excludedNames), error \(StreamHost.shared.error ?? "none")")
-            StreamHost.shared.setOn(false, config: cfg)
-        }
-        exit(0)
-    }
-    NSApp.run()
-}
 // Editor only (its own process: opened from the notification, the menu or Lighthouse).
 if let i = args.firstIndex(of: "--edit"), i + 1 < args.count {
     EditorProcess.run(URL(fileURLWithPath: args[i + 1]))

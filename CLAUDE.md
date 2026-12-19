@@ -334,15 +334,6 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   tap still delivers its sound to captures at full level (440 Hz 0.05 in, 0.0500 out), so the stream mix can be silent
   locally. But a whole-display capture also gets that muted sound: the mix must play only while stream mode is on.
   No public API says who captures a window (SCK audio shows only `replayd` recording).
-- Screen Share (1.6.11 test, Replay build 15): section `.screenShare` (`ScreenShare/ScreenShare`, `UI/ScreenShare`); the
-  window lives in the Replay service (`LighthouseReplay/StreamHost`: own picture/overlay/audio SCStreams, Replay's
-  `Censor` and rules, 30 fps, ≤ 2560 wide, frames into an `AVSampleBufferDisplayLayer`). Commands `stream` (the sending
-  connection owns the mode; its close ends it) and `streamAudio`; the app puts the `.muted` tap on the service pid
-  (status `pid`) before allowing sound. Mix = display audio minus io.lighthouse.*, hidden/censored apps and every app
-  seen recording (outer .app of the pid) this session. Never stored. `LighthouseReplay --stream-test <s> [--censor id]`
-  runs it alone (mutes itself). Measured 2026-12-20 (release, 1080p): listed as on screen, ~28 fps, 440 Hz 0.05 → 0.0513
-  in a window capture, Chrome censored, ~20 % of a core. The mixer's recording rule is a switch here
-  (`mixerLeaveRecordingApps`).
 - Microphone Priority (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
   On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
   connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
