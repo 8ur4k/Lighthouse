@@ -3790,3 +3790,30 @@
 "Not connected to a network" = "Bir ağa bağlı değil";
 "New name: Lighthouse Replay. The clips folder becomes Movies › Lighthouse Replay (your clips move with it)." = "Yeni adı: Lighthouse Replay. Klip klasörü Filmler › Lighthouse Replay olur (klipleriniz de taşınır).";
 "Pixelated" = "Pikselli";
+
+/* Settings › General › Uninstall */
+"Uninstall" = "Kaldır";
+"Remove Lighthouse from this Mac" = "Lighthouse'u bu Mac'ten kaldır";
+"Removes the app, every module (helper, DPI Bypass, Replay Buffer, Analysis Lab) and everything they left behind: settings, data, logs, rules and permissions." = "Uygulamayı, tüm modülleri (yardımcı servis, DPI Bypass, Replay Buffer, Analiz Laboratuvarı) ve geride bıraktıkları her şeyi siler: ayarlar, veriler, kayıtlar (loglar), kurallar ve izinler.";
+"Uninstall…" = "Kaldır…";
+"Uninstall Lighthouse completely?" = "Lighthouse tamamen kaldırılsın mı?";
+"These are deleted for good and cannot be undone:" = "Şunlar kalıcı olarak silinir, geri alınamaz:";
+"The Lighthouse app and its login item" = "Lighthouse uygulaması ve oturum açılış öğesi";
+"The helper service: internet rules, speed limits, domain blocks in /etc/hosts, firewall rules" = "Yardımcı servis: internet kuralları, hız sınırları, /etc/hosts içindeki alan adı engelleri, güvenlik duvarı kuralları";
+"The DPI Bypass service, its settings and firewall rules" = "DPI Bypass servisi, ayarları ve güvenlik duvarı kuralları";
+"Replay Buffer: the service, its buffer and settings" = "Replay Buffer: servis, arabelleği ve ayarları";
+"Analysis Lab: the virtual Mac and its reports" = "Analiz Laboratuvarı: sanal Mac ve raporları";
+"All data: usage history, activity log, Install Detective reports and undo copies, the AI key" = "Tüm veriler: kullanım geçmişi, etkinlik kaydı, Kurulum Dedektifi raporları ve geri alma kopyaları, yapay zekâ anahtarı";
+"Logs, caches, preferences and crash reports" = "Kayıtlar (loglar), önbellekler, tercihler ve çökme raporları";
+"Privacy permissions granted to Lighthouse, and its entries in Claude's MCP settings" = "Lighthouse'a verilen gizlilik izinleri ve Claude'un MCP ayarlarındaki kayıtları";
+"Also move my Replay clips to the Trash" = "Replay kliplerimi de Çöp Sepeti'ne taşı";
+"Without it, your clips stay in their folder. Startup items you turned off with Lighthouse stay off." = "İşaretlemezseniz klipleriniz klasöründe kalır. Lighthouse ile kapattığınız başlangıç öğeleri kapalı kalır.";
+"macOS asks for your password once, to remove the services that run with administrator rights." = "Yönetici yetkisiyle çalışan servisleri kaldırmak için macOS parolanızı bir kez sorar.";
+"Uninstall Lighthouse" = "Lighthouse'u Kaldır";
+"Lighthouse wants to remove itself and its services from this Mac." = "Lighthouse kendisini ve servislerini bu Mac'ten kaldırmak istiyor.";
+"Cancelled. Nothing was removed." = "Vazgeçildi. Hiçbir şey silinmedi.";
+"The system services could not be removed. Nothing else was touched." = "Sistem servisleri kaldırılamadı. Başka hiçbir şeye dokunulmadı.";
+"Removing the system services…" = "Sistem servisleri kaldırılıyor…";
+"Removing Replay Buffer…" = "Replay Buffer kaldırılıyor…";
+"Removing traces…" = "Kalıntılar temizleniyor…";
+"Closing Lighthouse…" = "Lighthouse kapatılıyor…";
