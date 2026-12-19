@@ -327,7 +327,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (a Discord stream echoed the callers to the viewers). While any process of an app has `IsRunningInput` (mic; measured
   2026-12-20 with ffmpeg) its volume/output route is dropped until 10 s after (`pausedForRecording`); mute stays. Captures
   get one mix per process, so "original sound to captures, adjusted to the user" is impossible without coreaudiod injection.
-  Planned next: a "Lighthouse Yayın" window (app share: our censored picture + our own audio mix, muted locally via a tap).
+  The rule only sees mic users: an app capturing system audio with ScreenCaptureKit shows `replayd` as the recorder.
+- Stream window (planned; measured 2026-12-20 with a test tool): a borderless window placed outside every display
+  (x/y beyond the screens, `ignoresMouseEvents`) stays "on screen" for ScreenCaptureKit, is listed, and a window/app
+  capture gets live frames; alpha 0 gives blank frames, alpha 0.01 dims them (no use). A process muted with a `.muted`
+  tap still delivers its sound to captures at full level (440 Hz 0.05 in, 0.0500 out), so the stream mix can be silent
+  locally. But a whole-display capture also gets that muted sound: the mix must play only while stream mode is on.
+  No public API says who captures a window (SCK audio shows only `replayd` recording).
 - Microphone Priority (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
   On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
   connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
