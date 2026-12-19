@@ -49,8 +49,85 @@ struct GeneralSettings: View {
             Section("Permissions") {
                 Button("Open Permissions and Setup Assistant") { app.showOnboarding = true; NSApp.activate() }
             }
+            UninstallSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The last section of General: removes Lighthouse, its modules and every trace of them (`FullUninstall`).
+struct UninstallSection: View {
+    @ViewState private var showSheet = false
+    var body: some View {
+        Section("Uninstall") {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "trash.circle").font(.title2).foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Remove Lighthouse from this Mac").font(.callout.weight(.semibold))
+                    Text("Removes the app, every module (helper, DPI Bypass, Replay Buffer, Analysis Lab) and everything they left behind: settings, data, logs, rules and permissions.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button("Uninstall…", role: .destructive) { showSheet = true }
+                    .disabled(WT.isDemo)
+            }
+            .padding(.vertical, 2)
+        }
+        .sheet(isPresented: $showSheet) { SelfUninstallSheet() }
+    }
+}
+
+struct SelfUninstallSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ViewState private var trashClips = false
+    private var job: FullUninstall { FullUninstall.shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.title).foregroundStyle(.red)
+                Text("Uninstall Lighthouse completely?").font(.title3.weight(.semibold))
+            }
+            Text("These are deleted for good and cannot be undone:").font(.callout)
+            VStack(alignment: .leading, spacing: 5) {
+                item("app.badge", String(localized: "The Lighthouse app and its login item"))
+                item("lock.shield", String(localized: "The helper service: internet rules, speed limits, domain blocks in /etc/hosts, firewall rules"))
+                item("globe.europe.africa", String(localized: "The DPI Bypass service, its settings and firewall rules"))
+                item("record.circle", String(localized: "Replay Buffer: the service, its buffer and settings"))
+                item("shippingbox", String(localized: "Analysis Lab: the virtual Mac and its reports"))
+                item("folder", String(localized: "All data: usage history, activity log, Install Detective reports and undo copies, the AI key"))
+                item("doc.text", String(localized: "Logs, caches, preferences and crash reports"))
+                item("hand.raised", String(localized: "Privacy permissions granted to Lighthouse, and its entries in Claude's MCP settings"))
+            }
+            Toggle("Also move my Replay clips to the Trash", isOn: $trashClips)
+            Text("Without it, your clips stay in their folder. Startup items you turned off with Lighthouse stay off.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if FullUninstall.shared.rootTracesExist {
+                Text("macOS asks for your password once, to remove the services that run with administrator rights.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let err = job.error {
+                Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+            }
+            HStack {
+                if job.running {
+                    ProgressView().controlSize(.small)
+                    Text(job.step).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(job.running)
+                Button("Uninstall Lighthouse", role: .destructive) { Task { await job.run(trashClips: trashClips) } }
+                    .buttonStyle(.borderedProminent).tint(.red).disabled(job.running)
+            }
+        }
+        .padding(22)
+        .frame(width: 520)
+    }
+
+    private func item(_ symbol: String, _ text: String) -> some View {
+        Label { Text(text).font(.caption).fixedSize(horizontal: false, vertical: true) } icon: {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18)
+        }
     }
 }
 
