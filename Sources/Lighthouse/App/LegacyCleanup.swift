@@ -117,7 +117,15 @@ enum LegacyCleanup {
         let fm = FileManager.default
         return [oldReplaySupport, oldReplayPlist, oldRecordings, oldPrefs, lib.appendingPathComponent("Logs/Watchtower"),
                 lib.appendingPathComponent("Caches/\(appID)")].contains { fm.fileExists(atPath: $0.path) }
+            || !oldCrashReports.isEmpty
             || ids.contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    }
+
+    /// Crash reports of the old programs (Watchtower, WatchtowerReplay, io.watchtower.*) in the user's report folder.
+    private static var oldCrashReports: [URL] {
+        let dir = lib.appendingPathComponent("Logs/DiagnosticReports")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0.hasPrefix(oldName) || $0.hasPrefix("io.watchtower.") }.map { dir.appendingPathComponent($0) }
     }
 
     private static func cleanUser() {
@@ -142,7 +150,7 @@ enum LegacyCleanup {
                 }
             }
         }
-        var paths = [oldReplaySupport, lib.appendingPathComponent("Logs/Watchtower")]
+        var paths = [oldReplaySupport, lib.appendingPathComponent("Logs/Watchtower")] + oldCrashReports
         for id in ids {
             paths += ["Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies", "Saved Application State/\(id).savedState",
                       "WebKit/\(id)", "Application Scripts/\(id)"].map { lib.appendingPathComponent($0) }
