@@ -51,7 +51,7 @@ let package = Package(
             linkerSettings: [.linkedFramework("Security")]
         ),
 
-        // Root launchd daemon io.watchtower.dpi: DPI bypass (pf redirect -> local relay with TCP/TLS desync, DoH DNS).
+        // Root launchd daemon io.lighthouse.dpi: DPI bypass (pf redirect -> local relay with TCP/TLS desync, DoH DNS).
         // Installed, disabled and removed on its own; works whether or not the app runs.
         .executableTarget(
             name: "LighthouseDPI",
@@ -69,7 +69,7 @@ let package = Package(
                             .linkedFramework("AudioToolbox")]
         ),
 
-        // User launchd agent io.watchtower.replay ("Lighthouse Replay.app", menu bar): keeps the last minutes of the
+        // User launchd agent io.lighthouse.replay ("Lighthouse Replay.app", menu bar): keeps the last minutes of the
         // screen on disk and saves them on a hotkey. Installed, disabled and removed on its own; starts at login.
         .executableTarget(
             name: "LighthouseReplay",

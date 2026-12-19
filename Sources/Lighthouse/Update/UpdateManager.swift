@@ -106,6 +106,7 @@ final class UpdateManager {
         let last = d.integer(forKey: "lastRunBuild")
         if last > 0 && last < UpdateManager.currentBuild { pendingJustUpdated = true }
         d.set(UpdateManager.currentBuild, forKey: "lastRunBuild")
+        if !WT.isDemo { reportLastInstall() }
         guard auto else { return }
         setAutoCheck(true)
     }
@@ -135,6 +136,26 @@ final class UpdateManager {
         ]
     }
     @ObservationIgnored private var pendingJustUpdated = false
+    /// Set when the last install could not replace the app: kept over checks until an install is tried again.
+    @ObservationIgnored private var installProblem: String?
+
+    /// The install script leaves `result` in its folder: "ok", or why the old bundle stayed. Before 1.6.9 a failed
+    /// replace just started the old version again, so nobody knew. Folders of installed builds are removed.
+    private func reportLastInstall() {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: stagingDir.path)) ?? [] {
+            let dir = stagingDir.appendingPathComponent(name)
+            let result = (try? String(contentsOf: dir.appendingPathComponent("result"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let b = Int(name), b <= UpdateManager.currentBuild { try? fm.removeItem(at: dir); continue }
+            guard let result, result != "ok" else { continue }
+            try? fm.removeItem(at: dir.appendingPathComponent("result"))
+            let why = SelfUpdateCheck.message(SelfUpdateCheck.run())
+                ?? String(localized: "The new version could not be put in place of the old one, so the old one was started again.")
+            installProblem = String(localized: "The update could not be installed. \(why)")
+            state = .failed(installProblem!)
+            onEvent?(String(localized: "The update could not be installed"), why)
+        }
+    }
 
     func check() {
         if case .downloading = state { return }
@@ -158,7 +179,10 @@ final class UpdateManager {
                 justUpdated = history.first { $0.build == UpdateManager.currentBuild }
                 if let j = justUpdated { onEvent?(String(localized: "Lighthouse was updated to version \(j.version)"), j.shownNotes.joined(separator: " · ")) }
             }
-            if let latest = history.first, latest.build > UpdateManager.currentBuild {
+            if let latest = history.first, latest.build > UpdateManager.currentBuild, let problem = installProblem {
+                available = latest
+                state = .failed(problem)
+            } else if let latest = history.first, latest.build > UpdateManager.currentBuild {
                 if available?.build != latest.build {
                     let title = latest.isTest ? String(localized: "Test build \(String(latest.build)) is ready") : String(localized: "Lighthouse update \(latest.version) (\(latest.build)) is ready")
                     onEvent?(title, latest.shownNotes.joined(separator: " · "))
@@ -225,7 +249,7 @@ final class UpdateManager {
     }
 
     var stagingDir: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("io.watchtower.app/Updates", isDirectory: true)
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(WT.appBundleID)/Updates", isDirectory: true)
     }
 
     func install() {
@@ -235,6 +259,14 @@ final class UpdateManager {
         switch state {
         case .downloading, .verifying, .installing: return
         default: break
+        }
+        installProblem = nil
+        // Before anything is downloaded: can this copy replace itself at all? (macOS "App Management", see SelfUpdateCheck.)
+        if !WT.isDemo, let why = SelfUpdateCheck.message(SelfUpdateCheck.run()) {
+            state = .failed(why)
+            AppModel.shared.permissions.refreshAppManagement(probe: true)
+            if AppModel.shared.permissions.selfUpdateBlock == .appManagement { PermissionCenter.openSettings("appManagement") }
+            return
         }
         Task { await performInstall(rel) }
     }
@@ -284,6 +316,7 @@ final class UpdateManager {
         } else if remote {
             state = .failed(String(localized: "This copy's signature could not be read; the downloaded version could not be verified, so it was not installed")); return
         }
+        if let why = SelfUpdateCheck.message(SelfUpdateCheck.run()) { state = .failed(why); return }
         state = .installing
         let target = Bundle.main.bundlePath
         let script = """
@@ -293,9 +326,12 @@ final class UpdateManager {
         TARGET="\(target)"
         NEW="\(newApp.path)"
         BACKUP="\(stage.path)/previous.app"
+        RESULT="\(stage.path)/result"
         rm -rf "$BACKUP"
         if mv "$TARGET" "$BACKUP"; then
-          if ! /usr/bin/ditto "$NEW" "$TARGET"; then rm -rf "$TARGET"; mv "$BACKUP" "$TARGET"; fi
+          if /usr/bin/ditto "$NEW" "$TARGET"; then echo ok > "$RESULT"; else rm -rf "$TARGET"; mv "$BACKUP" "$TARGET"; echo copy > "$RESULT"; fi
+        else
+          echo move > "$RESULT"
         fi
         /usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null
         /usr/bin/open "$TARGET"

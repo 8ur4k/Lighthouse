@@ -6,7 +6,7 @@ import Network
 /// it (mediated: real servers through this process; fake: answered here) and a clock (NTP, for the time jump).
 /// Nothing of the user's own network is reachable: private, link-local and the Mac's own addresses are refused.
 final class LabStack {
-    let q = DispatchQueue(label: "io.watchtower.lab.net")
+    let q = DispatchQueue(label: "io.lighthouse.lab.net")
     var config: LabNetConfig
     let log: LabNetLog
     var tls: LabTLS?

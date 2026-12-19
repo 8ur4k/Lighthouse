@@ -14,7 +14,7 @@
 	<key>CFBundleIconFile</key>
 	<string>ReplayIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.watchtower.replay</string>
+	<string>io.lighthouse.replay</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

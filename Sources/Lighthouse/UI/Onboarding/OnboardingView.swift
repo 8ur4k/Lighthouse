@@ -38,13 +38,13 @@ struct OnboardingView: View {
         .frame(width: 720, height: 620)
         .background(BackdropView())
         .interactiveDismissDisabled(!app.prefs.onboardingDone)
-        .onAppear { app.permissions.refresh() }
+        .onAppear { app.permissions.refresh(); app.permissions.refreshAppManagement(probe: true) }
         .onReceive(timer) { _ in app.permissions.refresh() }
     }
 
     private var grants: [Bool] {
         let p = app.permissions
-        return [p.fullDiskAccess == .granted, app.helper.isConnected, p.notifications == .granted, p.bluetooth == .granted]
+        return [p.fullDiskAccess == .granted, app.helper.isConnected, p.notifications == .granted, p.bluetooth == .granted, p.appManagement == .granted]
     }
     private var requiredCount: Int { grants.count }
     private var missingCount: Int { grants.filter { !$0 }.count }
@@ -54,6 +54,13 @@ struct OnboardingView: View {
         guard allGranted else { return }
         app.prefs.onboardingDone = true
         dismiss()
+    }
+
+    private var appManagementText: String {
+        switch app.permissions.selfUpdateBlock {
+        case .translocated, .noWriteAccess: return SelfUpdateCheck.message(app.permissions.selfUpdateBlock) ?? ""
+        default: return String(localized: "So Lighthouse can install its own updates. macOS protects apps downloaded from the internet: in Settings, turn on Lighthouse under App Management.")
+        }
     }
 
     private var welcome: some View {
@@ -102,6 +109,13 @@ struct OnboardingView: View {
                               granted: p.bluetooth == .granted,
                               action: p.bluetooth == .notDetermined ? String(localized: "Allow") : String(localized: "Open Settings")) {
                     if p.bluetooth == .notDetermined { app.devices.requestBluetoothAccess() } else { PermissionCenter.openSettings("bluetooth") }
+                }
+                PermissionRow(symbol: "arrow.down.app.fill", color: .blue, title: String(localized: "App Management (updates)"),
+                              text: appManagementText,
+                              granted: p.appManagement == .granted,
+                              action: p.selfUpdateBlock == .appManagement ? String(localized: "Open Settings") : String(localized: "Check Again")) {
+                    if p.selfUpdateBlock == .appManagement { PermissionCenter.openSettings("appManagement") }
+                    p.refreshAppManagement(probe: true)
                 }
                 if app.ai.isAvailable == false {
                     HStack(alignment: .top, spacing: 10) {

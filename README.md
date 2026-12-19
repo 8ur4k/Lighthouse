@@ -38,8 +38,9 @@ It shows what is going on and why, and lets you act on it in one click.
 
 The interface is in **English** and **Turkish** (Settings › General › Language).
 
-> Lighthouse was called **Watchtower** up to version 1.6.6. An installed Watchtower updates itself to Lighthouse and
-> keeps its permissions, settings and history.
+> Since 1.6.9 Lighthouse uses its own identifiers everywhere (before, it kept those of its old name, Watchtower). A copy
+> older than 1.6.9 can't update itself to it: remove it (**Settings › General › Uninstall**) and install the new version.
+> The new copy also removes what an old one left behind.
 
 ---
 
@@ -301,8 +302,6 @@ flowchart LR
     DPI -. "pf anchor 251 · route-to lo0" .-> NET
 ```
 
-<sub>Bundle identifiers, service labels and a few system folders keep the old `watchtower` name, so installed copies keep their permissions and services.</sub>
-
 <details>
 <summary><b>Components</b></summary>
 
@@ -384,7 +383,7 @@ Trash…) ask for approval inside Lighthouse every time.
 | `~/Downloads/Lighthouse Captures/` | Packet captures (.pcap, open with Wireshark) |
 | `~/Movies/Lighthouse Replay/` | Replay Buffer clips |
 | `/Library/PrivilegedHelperTools/` | The helper and the DPI service |
-| `/Library/Logs/Watchtower/` | Service logs |
+| `/Library/Logs/Lighthouse/` | Service logs |
 | `/etc/hosts` (marked section) | Blocked domains |
 
 Removing the helper in **Settings › Modules** also clears every firewall rule and domain block.

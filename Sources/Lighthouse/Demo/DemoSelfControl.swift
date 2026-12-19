@@ -67,8 +67,8 @@ extension DemoData {
             p.threads = 6
             procs.append(p)
         }
-        service(312, "io.watchtower.helper", .helper, root: true, cpu: 0.4, memMB: 21, seed: 20)
-        service(318, "io.watchtower.dpi", .dpi, root: true, cpu: 0.3, memMB: 14, down: 310_000, up: 42_000, seed: 30)
+        service(312, "io.lighthouse.helper", .helper, root: true, cpu: 0.4, memMB: 21, seed: 20)
+        service(318, "io.lighthouse.dpi", .dpi, root: true, cpu: 0.3, memMB: 14, down: 310_000, up: 42_000, seed: 30)
         service(4230, "Lighthouse Replay", .replay, root: false, cpu: 7.5, memMB: 260, gpu: 4.5, disk: 2_600_000, seed: 40)
         service(4215, "nettop", .network, root: false, cpu: 1.4, memMB: 9, kind: .tool, seed: 50)
         service(5120, "lighthouse-mcp", .ai, root: false, cpu: 0.02, memMB: 6, seed: 60)

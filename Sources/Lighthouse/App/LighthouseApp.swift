@@ -9,8 +9,7 @@ struct LighthouseApp: App {
     private let app: AppModel
 
     init() {
-        AppRename.moveIfNeeded()        // an updated Watchtower.app becomes Lighthouse.app (quits and starts again)
-        AppRename.finish()              // data folder renamed, login item and Claude Desktop entry moved (normal starts only)
+        LegacyCleanup.run()             // what a copy from before 1.6.9 (old names) left behind (normal starts only)
         // Before any text is loaded: the interface language is read from AppleLanguages.
         AppLanguage.applyPreference()
         if !WT.isDemo { LiveLanguage.set(AppLanguage.current.rawValue) }   // a demo copy keeps the language of its arguments
@@ -70,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--demo-show"), i + 1 < args.count {   // remote control of a `--demo` copy (scripts/make-media.sh)
-            DistributedNotificationCenter.default().postNotificationName(Notification.Name("io.watchtower.demo.show"), object: args[i + 1],
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("io.lighthouse.demo.show"), object: args[i + 1],
                                                                          userInfo: nil, deliverImmediately: true)
             exit(0)
         }
@@ -140,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let me = getpid()
-        let id = Bundle.main.bundleIdentifier ?? "io.watchtower.app"
+        let id = Bundle.main.bundleIdentifier ?? "io.lighthouse.app"
         guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != me }) else {
             MainActor.assumeIsolated { LaunchIntro.shared.begin() }
             return

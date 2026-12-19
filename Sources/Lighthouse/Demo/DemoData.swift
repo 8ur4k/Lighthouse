@@ -95,7 +95,7 @@ enum DemoData {
             app.replay.updateAvailable = true
         }
         // Remote control for recording scripts: `section[/tab]`, e.g. "network/connections".
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.watchtower.demo.show"), object: nil, queue: .main) { n in
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.lighthouse.demo.show"), object: nil, queue: .main) { n in
             let full = n.object as? String ?? ""
             let route = full.components(separatedBy: "|")
             let parts = (route.first ?? "").split(separator: "/").map(String.init)

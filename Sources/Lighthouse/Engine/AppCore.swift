@@ -338,9 +338,15 @@ final class PermissionCenter: NSObject {
     var fullDiskAccess: State = .unknown
     var notifications: State = .unknown
     var bluetooth: State = .unknown
+    /// "App Management": whether this copy may replace itself when updating (see `SelfUpdateCheck`).
+    var appManagement: State = .unknown
+    var selfUpdateBlock: SelfUpdateCheck.Block = .none
+    @ObservationIgnored private var lastSelfUpdateProbe = Date.distantPast
+    @ObservationIgnored private var activeObserver: NSObjectProtocol?
 
     func refresh() {
         if WT.isDemo { return }
+        refreshAppManagement()
         let fda: State = PermissionCenter.hasFullDiskAccess() ? .granted : .denied
         if fullDiskAccess != fda { fullDiskAccess = fda }
         let bt: State
@@ -366,6 +372,32 @@ final class PermissionCenter: NSObject {
         }
     }
 
+    /// The first time (and when the user comes back to the app, at most every 5 s, while it is blocked) the bundle is
+    /// really written to: a copy macOS protects shows up in Settings › App Management that way. Otherwise only the
+    /// silent TCC preflight is read, so the system's "prevented from modifying apps" notice is not repeated.
+    func refreshAppManagement(probe: Bool = false) {
+        if WT.isDemo { return }
+        if activeObserver == nil {
+            activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.appManagement != .granted else { return }
+                    self.refreshAppManagement(probe: true)
+                }
+            }
+        }
+        if appManagement == .granted { return }
+        if SelfUpdateCheck.preflightGranted() { set(.granted, .none); return }
+        guard appManagement == .unknown || (probe && Date().timeIntervalSince(lastSelfUpdateProbe) > 5) else { return }
+        lastSelfUpdateProbe = Date()
+        let block = SelfUpdateCheck.run()
+        set(block == .none ? .granted : .denied, block)
+    }
+
+    private func set(_ s: State, _ b: SelfUpdateCheck.Block) {
+        if appManagement != s { appManagement = s }
+        if selfUpdateBlock != b { selfUpdateBlock = b }
+    }
+
     nonisolated static func hasFullDiskAccess() -> Bool {
         let probes = [NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db",
                       NSHomeDirectory() + "/Library/Safari/Bookmarks.plist",
@@ -387,6 +419,7 @@ final class PermissionCenter: NSObject {
     static func openSettings(_ anchor: String) {
         let urls = [
             "fda": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+            "appManagement": "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles",
             "bluetooth": "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth",
             "notifications": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
             "login": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
@@ -398,6 +431,47 @@ final class PermissionCenter: NSObject {
             "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         ]
         if let s = urls[anchor], let u = URL(string: s) { NSWorkspace.shared.open(u) }
+    }
+}
+
+/// Can this copy replace its own bundle (what the updater does)? A copy that came from the internet and passed
+/// Gatekeeper is protected by macOS ("App Management"): only apps the user allows in System Settings › Privacy &
+/// Security › App Management, or apps of the same Apple developer team, may change it. Lighthouse is signed with its
+/// own certificate (no team), so even its own updater needs that permission. A copy built on this Mac is not protected.
+enum SelfUpdateCheck {
+    enum Block: Equatable { case none, appManagement, translocated, noWriteAccess }
+
+    private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int
+    private static let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
+
+    /// The permission as macOS has it (private TCC call, no prompt, no notice); false when unknown.
+    static func preflightGranted() -> Bool {
+        guard let tcc, let sym = dlsym(tcc, "TCCAccessPreflight") else { return false }
+        return unsafeBitCast(sym, to: Preflight.self)("kTCCServiceSystemPolicyAppBundles" as CFString, nil) == 0
+    }
+
+    /// Writes and removes a small file inside the bundle: exactly what macOS checks when the update replaces it.
+    static func run(bundlePath: String = Bundle.main.bundlePath) -> Block {
+        if bundlePath.contains("/AppTranslocation/") { return .translocated }   // opened where it was downloaded (read-only copy)
+        let parent = (bundlePath as NSString).deletingLastPathComponent
+        let contents = bundlePath + "/Contents"
+        guard access(parent, W_OK) == 0, access(contents, W_OK) == 0 else { return .noWriteAccess }
+        let probe = contents + "/.lighthouse-update-check"
+        let fd = open(probe, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        if fd < 0 { return errno == EPERM ? .appManagement : .noWriteAccess }
+        close(fd)
+        unlink(probe)
+        return .none
+    }
+
+    /// What to tell the user (nil: nothing stands in the way).
+    static func message(_ b: Block) -> String? {
+        switch b {
+        case .none: return nil
+        case .appManagement: return String(localized: "macOS doesn't let Lighthouse replace itself. Turn on Lighthouse in System Settings › Privacy & Security › App Management, then press Update again.")
+        case .translocated: return String(localized: "Lighthouse runs from the folder it was downloaded to, which macOS keeps read-only. Move Lighthouse into the Applications folder, open it from there and update again.")
+        case .noWriteAccess: return String(localized: "This user account can't change Lighthouse in its folder. Update from an administrator account, or download the new version from GitHub.")
+        }
     }
 }
 

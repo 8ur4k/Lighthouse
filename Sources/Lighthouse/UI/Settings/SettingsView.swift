@@ -195,13 +195,13 @@ struct AISettings: View {
 }
 
 enum ClaudeDesktopConfig {
-    /// After the rename (Watchtower → Lighthouse) the app's path changed: an entry this app added for Claude Desktop
-    /// that runs the old bridge is moved to the new one (with a backup, as `add` makes). Nothing happens without one.
+    /// An entry a copy from before 1.6.9 added for Claude Desktop runs its old bridge: it is moved to this copy's (with a
+    /// backup, as `add` makes). Nothing happens without one.
     static func migrateLegacyEntry(bridgePath: String) {
         let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")
         guard let d = try? Data(contentsOf: file), let root = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
               let servers = root["mcpServers"] as? [String: Any],
-              servers.values.contains(where: { (($0 as? [String: Any])?["command"] as? String)?.hasSuffix("/Contents/Helpers/watchtower-mcp") == true })
+              servers.values.contains(where: { (($0 as? [String: Any])?["command"] as? String)?.hasSuffix("/Contents/Helpers/" + LegacyCleanup.mcpBridgeName) == true })
         else { return }
         _ = add(bridgePath: bridgePath)
     }
@@ -216,8 +216,8 @@ enum ClaudeDesktopConfig {
             try? d.write(to: dir.appendingPathComponent("claude_desktop_config.backup-\(Int(Date().timeIntervalSince1970)).json"))
         }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        // An entry made by a copy from before the rename (Watchtower) points at the old bridge: replaced.
-        for (k, v) in servers where ((v as? [String: Any])?["command"] as? String)?.hasSuffix("/Contents/Helpers/watchtower-mcp") == true {
+        // An entry made by a copy from before 1.6.9 points at its old bridge: replaced.
+        for (k, v) in servers where ((v as? [String: Any])?["command"] as? String)?.hasSuffix("/Contents/Helpers/" + LegacyCleanup.mcpBridgeName) == true {
             servers.removeValue(forKey: k)
         }
         servers["lighthouse"] = ["command": bridgePath, "args": [String]()]

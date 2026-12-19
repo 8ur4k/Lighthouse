@@ -48,7 +48,7 @@ import LighthouseReplayKit
         // 2. Replay Buffer (user agent) and clips.
         step = String(localized: "Removing Replay Buffer…")
         // A folder the user picked for clips is trashed only when it is a folder of its own ("…Replay…"), never e.g. ~/Movies.
-        var clipDirs = [Replay.defaultRecordingsDir, Replay.legacyRecordingsDir]
+        var clipDirs = [Replay.defaultRecordingsDir]
         let custom = app.replay.config.recordingsDir.standardizedFileURL
         if custom.lastPathComponent.range(of: "Replay", options: .caseInsensitive, locale: nil) != nil { clipDirs.append(custom) }
         if app.replay.isInstalled { await app.replay.uninstall(deleteRecordings: false) }
@@ -89,11 +89,11 @@ import LighthouseReplayKit
 
     private var rootPaths: [String] {
         [WT.helperInstallPath, WT.helperPlistPath, WT.helperSocketDir, WT.helperStateDir,
-         DPI.installPath, DPI.plistPath, DPI.socketDir, DPI.stateDir, "/Library/Logs/Watchtower"]
+         DPI.installPath, DPI.plistPath, DPI.socketDir, DPI.stateDir, "/Library/Logs/Lighthouse"]
     }
 
     var rootTracesExist: Bool {
-        if rootPaths.contains(where: { fm.fileExists(atPath: $0) }) { return true }
+        if rootPaths.contains(where: { fm.fileExists(atPath: $0) }) || LegacyCleanup.rootTracesExist { return true }
         let hosts = (try? String(contentsOfFile: "/private/etc/hosts", encoding: .utf8)) ?? ""
         return hosts.contains(WT.hostsBeginMarker)
     }
@@ -128,10 +128,11 @@ import LighthouseReplayKit
         fi
         /sbin/umount -f \(q(WT.helperSocketDir + "/snapshot")) 2>/dev/null
         /bin/rm -rf \(rootPaths.map(q).joined(separator: " "))
-        /bin/rm -f /Library/Logs/DiagnosticReports/LighthouseHelper* /Library/Logs/DiagnosticReports/LighthouseDPI* /Library/Logs/DiagnosticReports/io.watchtower.* /Library/Logs/DiagnosticReports/Watchtower*
+        /bin/rm -f /Library/Logs/DiagnosticReports/LighthouseHelper* /Library/Logs/DiagnosticReports/LighthouseDPI* /Library/Logs/DiagnosticReports/io.lighthouse.*
         for id in \(WT.appBundleID) \(WT.helperLabel) \(DPI.label) \(Replay.label) \(Lab.bundleID); do /usr/bin/tccutil reset All "$id" >/dev/null 2>&1; done
         /usr/bin/dscacheutil -flushcache 2>/dev/null
         /usr/bin/killall -HUP mDNSResponder 2>/dev/null
+        \(LegacyCleanup.rootScript)
         exit 0
         """
     }
@@ -140,7 +141,7 @@ import LighthouseReplayKit
 
     private nonisolated static func isOurBridge(_ v: Any) -> Bool {
         guard let cmd = (v as? [String: Any])?["command"] as? String else { return false }
-        return cmd.hasSuffix("/Contents/Helpers/lighthouse-mcp") || cmd.hasSuffix("/Contents/Helpers/watchtower-mcp")
+        return cmd.hasSuffix("/Contents/Helpers/lighthouse-mcp") || cmd.hasSuffix("/Contents/Helpers/" + LegacyCleanup.mcpBridgeName)
     }
 
     /// Removes the servers that run our bridge from Claude Desktop's and Claude Code's settings (nothing else changes).
@@ -198,10 +199,8 @@ import LighthouseReplayKit
         var p: [URL] = [
             WT.userDataDir,
             lib.appendingPathComponent("Application Support/Lighthouse"),
-            lib.appendingPathComponent("Application Support/Watchtower"),
             Replay.supportDir,
             Replay.plistURL,
-            lib.appendingPathComponent("Logs/Watchtower"),
             lib.appendingPathComponent("Logs/Lighthouse"),
             URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Lighthouse Demo"),
         ]
@@ -213,7 +212,7 @@ import LighthouseReplayKit
         // Crash reports of our programs.
         let reports = lib.appendingPathComponent("Logs/DiagnosticReports")
         for name in (try? fm.contentsOfDirectory(atPath: reports.path)) ?? []
-        where name.hasPrefix("Lighthouse") || name.hasPrefix("Watchtower") || name.hasPrefix("lighthouse-mcp") || name.hasPrefix("io.watchtower.") {
+        where name.hasPrefix("Lighthouse") || name.hasPrefix("lighthouse-mcp") || name.hasPrefix("io.lighthouse.") {
             p.append(reports.appendingPathComponent(name))
         }
         // Leftover scratch files from self-tests in the temp folder.
@@ -221,13 +220,11 @@ import LighthouseReplayKit
         for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("wt-") {
             p.append(tmp.appendingPathComponent(name))
         }
-        // The app itself, plus a copy under the old name or in the other Applications folder.
+        // The app itself, plus a copy in the other Applications folder.
         p.append(Bundle.main.bundleURL)
         for dir in ["/Applications", home.appendingPathComponent("Applications").path] {
-            for name in ["Lighthouse.app", "Watchtower.app"] {
-                let u = URL(fileURLWithPath: dir).appendingPathComponent(name)
-                if Bundle(url: u)?.bundleIdentifier == WT.appBundleID { p.append(u) }
-            }
+            let u = URL(fileURLWithPath: dir).appendingPathComponent("Lighthouse.app")
+            if Bundle(url: u)?.bundleIdentifier == WT.appBundleID { p.append(u) }
         }
         return Array(Set(p.map(\.standardizedFileURL.path))).filter { $0.count > 1 && $0 != home.path }.sorted()
     }

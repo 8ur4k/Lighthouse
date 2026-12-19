@@ -93,7 +93,6 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     func run() {
         let fm = FileManager.default
         try? fm.createDirectory(at: Replay.supportDir, withIntermediateDirectories: true)
-        Replay.migrateLegacyRecordings()
         config = ReplayConfig.load(from: Replay.configURL)
         if !fm.fileExists(atPath: Replay.configURL.path) { config.save(to: Replay.configURL) }
         try? fm.createDirectory(at: config.recordingsDir, withIntermediateDirectories: true)
@@ -903,8 +902,8 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         NSWorkspace.shared.open(config.recordingsDir)
     }
     @objc private func menuSettings() {
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "io.watchtower.app") else { return }
-        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "io.watchtower.app").isEmpty
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "io.lighthouse.app") else { return }
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "io.lighthouse.app").isEmpty
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + (running ? 0.2 : 2.5)) {
                 DistributedNotificationCenter.default().postNotificationName(.init(Replay.openSettingsNotification), object: nil, userInfo: nil, deliverImmediately: true)

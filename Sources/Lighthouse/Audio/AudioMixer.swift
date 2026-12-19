@@ -528,7 +528,7 @@ final class MixerEngine: @unchecked Sendable {
         var outputs: [MixerDevice] = [], inputs: [MixerDevice] = []
         var defOutUID = "", defInUID = ""
         for d in CAProp.objects(sys, kAudioHardwarePropertyDevices) {
-            guard let uid = CAProp.string(d, kAudioDevicePropertyDeviceUID), !uid.hasPrefix("io.watchtower.mixer") else { continue }
+            guard let uid = CAProp.string(d, kAudioDevicePropertyDeviceUID), !uid.hasPrefix("io.lighthouse.mixer") else { continue }
             let name = CAProp.string(d, kAudioObjectPropertyName) ?? String(localized: "Audio device")
             if name.hasPrefix("CADefaultDevice") { continue }
             let hidden: UInt32 = CAProp.get(d, kAudioDevicePropertyIsHidden, UInt32(0)) ?? 0
@@ -565,7 +565,7 @@ final class MixerEngine: @unchecked Sendable {
         for p in procs {
             let ident = IdentityCache.shared.identity(pid: p.pid)
             // Lighthouse and its own services (Replay) are never mixed.
-            if ident.groupPath == Bundle.main.bundlePath || (ident.bundleID ?? "").hasPrefix("io.watchtower.") { continue }
+            if ident.groupPath == Bundle.main.bundlePath || (ident.bundleID ?? "").hasPrefix("io.lighthouse.") { continue }
             var g = grouped[ident.groupKey] ?? (ident.groupName, ident.groupPath, [], [], false, ident.isAppleSystem && ident.appBundlePath == nil)
             g.objs.append(p.object)
             g.pids.append(p.pid)

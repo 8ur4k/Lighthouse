@@ -284,7 +284,7 @@ struct ActivityView: View {
         // Stored newest first (ActivityLog inserts at 0): keep that order, the latest event on top.
         let events = app.activity.events.filter { e in
             (kind == nil || e.kind == kind)
-            && (actor == 0 || (actor == 1 && (e.actor == "You" || e.actor == "Siz")) || (actor == 2 && ["Lighthouse", "Watchtower"].contains(e.actor ?? "Lighthouse")) || (actor == 3 && e.actor != nil && !["You", "Siz", "Lighthouse", "Watchtower"].contains(e.actor!)))
+            && (actor == 0 || (actor == 1 && (e.actor == "You" || e.actor == "Siz")) || (actor == 2 && ["Lighthouse", LegacyCleanup.oldName].contains(e.actor ?? "Lighthouse")) || (actor == 3 && e.actor != nil && !["You", "Siz", "Lighthouse", "Watchtower"].contains(e.actor!)))
             && (search.isEmpty || e.title.localizedCaseInsensitiveContains(search) || (e.detail ?? "").localizedCaseInsensitiveContains(search))
         }
         let days = Dictionary(grouping: events) { Calendar.current.startOfDay(for: $0.time) }.sorted { $0.key > $1.key }
@@ -372,7 +372,7 @@ struct ActivityRow: View {
                 if let d = e.detail, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer()
-            if let a = e.actor.map({ $0 == "Watchtower" ? "Lighthouse" : $0 }) { Pill(text: a == "You" ? String(localized: "You") : a, color: a == "You" || a == "Siz" ? .blue : (a == "Lighthouse" ? .secondary : .pink), symbol: a == "You" || a == "Siz" ? "person.fill" : (a == "Lighthouse" ? "binoculars.fill" : "sparkles")) }
+            if let a = e.actor.map({ $0 == LegacyCleanup.oldName ? "Lighthouse" : $0 }) { Pill(text: a == "You" ? String(localized: "You") : a, color: a == "You" || a == "Siz" ? .blue : (a == "Lighthouse" ? .secondary : .pink), symbol: a == "You" || a == "Siz" ? "person.fill" : (a == "Lighthouse" ? "binoculars.fill" : "sparkles")) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().opacity(0.3).padding(.leading, 76) }

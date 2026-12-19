@@ -11,7 +11,7 @@ struct ServiceState: Codable {
     var cleanExit = true
 }
 
-/// The DPI bypass service (root launchd daemon `io.watchtower.dpi`): keeps the pf rules in step with the configuration,
+/// The DPI bypass service (root launchd daemon `io.lighthouse.dpi`): keeps the pf rules in step with the configuration,
 /// runs the relay and the DNS forwarder, and answers the Lighthouse app on its control socket.
 final class DPIService: @unchecked Sendable {
     enum StartResult { case run, exitQuietly }
@@ -273,7 +273,7 @@ final class DPIService: @unchecked Sendable {
 
     private var blockedPorts: Set<UInt16> = []
 
-    /// Lighthouse's helper blocks an app with pf rules on its sockets' local ports (anchor com.apple/250.Watchtower).
+    /// Lighthouse's helper blocks an app with pf rules on its sockets' local ports (anchor com.apple/250.Lighthouse).
     /// pf meets only the first packet of a relayed connection, so connections that were already relayed when the block
     /// came would carry on: the relay resets them itself. (Runs on its own queue; `blockedPorts` is used only there.)
     private func syncBlockedApps() {
@@ -485,7 +485,7 @@ final class DPIService: @unchecked Sendable {
                 return
             }
         } else if getuid() == 0 {
-            guard path.hasSuffix("/Contents/MacOS/Lighthouse") || path.hasSuffix("/Contents/MacOS/Watchtower") else {
+            guard path.hasSuffix("/Contents/MacOS/Lighthouse") else {
                 Log.write("rejected client pid \(pid) (\(path)): the service is unsigned, only Lighthouse is allowed")
                 conn.close()
                 return

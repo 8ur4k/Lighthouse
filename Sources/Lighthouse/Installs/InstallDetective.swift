@@ -558,8 +558,7 @@ final class InstallDetective {
 
     nonisolated static func isOwnProgram(_ exe: String) -> Bool {
         exe.contains("/Lighthouse.app/") || exe.hasPrefix(WT.helperInstallPath) || exe.contains("/Lighthouse Replay.app/")
-            || exe.contains("/Watchtower.app/") || exe.contains("/Watchtower Replay.app/")   // names before the rename
-            || exe.hasPrefix("/Library/PrivilegedHelperTools/io.watchtower")
+            || exe.hasPrefix(DPI.installPath)
     }
 
     /// A program or place that belongs to what is being recorded.
@@ -585,8 +584,7 @@ final class InstallDetective {
             guard FSUsageOp.isChange(e.op) else { continue }
             let path = InstallPaths.normalize(e.path)
             guard path.hasPrefix("/"), !InstallPaths.isNoise(path) else { continue }
-            if ["Lighthouse", "Watchtower", "lighthouse-mcp", "watchtower-mcp"].contains(e.process)
-                || e.process.hasPrefix("LighthouseHelp") || e.process.hasPrefix("WatchtowerHelp") { continue }
+            if ["Lighthouse", "lighthouse-mcp"].contains(e.process) || e.process.hasPrefix("LighthouseHelp") { continue }
             if path.hasPrefix(InstallPaths.normalize(WT.userDataDir.path)) { continue }   // our own reports
             let (key, category, _) = InstallPaths.classify(path)
             if fromHelper && seenByHelper.count < 50_000 { seenByHelper[path] = now }

@@ -8,13 +8,13 @@
 # genuine Lighthouse build (same signing certificate).
 #
 # The identity lives in a dedicated keychain outside the repository:
-#   ~/.watchtower-signing/watchtower-signing.keychain-db
+#   ~/.lighthouse-signing/lighthouse-signing.keychain-db
 set -euo pipefail
 
-DIR="$HOME/.watchtower-signing"
-KC="$DIR/watchtower-signing.keychain-db"
+DIR="$HOME/.lighthouse-signing"
+KC="$DIR/lighthouse-signing.keychain-db"
 PASSFILE="$DIR/keychain.pass"
-NAME="Watchtower Local Code Signing"
+NAME="Lighthouse Local Code Signing"
 
 mkdir -p "$DIR"
 chmod 700 "$DIR"
@@ -45,7 +45,7 @@ x509_extensions = ext
 prompt = no
 [ dn ]
 CN = $NAME
-O = Watchtower Local
+O = Lighthouse Local
 [ ext ]
 basicConstraints = critical,CA:false
 keyUsage = critical,digitalSignature

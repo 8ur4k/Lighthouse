@@ -306,7 +306,7 @@ enum SelfTest {
               && InstallBackups.allowed("/Applications/Example.app") != nil)
         check("backup: system, home and macOS places refused", InstallBackups.allowed("/private/etc/sudoers") == nil
               && InstallBackups.allowed("/Users/someone/Library/x") == nil && InstallBackups.allowed("/Library/LaunchDaemons/com.apple.x.plist") == nil
-              && InstallBackups.allowed("/Library/Application Support/Watchtower Helper/x") == nil && InstallBackups.allowed("/Applications/../etc/x") == nil)
+              && InstallBackups.allowed("/Library/Application Support/Lighthouse Helper/x") == nil && InstallBackups.allowed("/Applications/../etc/x") == nil)
         let walk = "/private/tmp/wt-selftest-walk-\(getpid())"
         try? FileManager.default.createDirectory(atPath: walk + "/real/a", withIntermediateDirectories: true)
         symlink("/private/etc", walk + "/link")

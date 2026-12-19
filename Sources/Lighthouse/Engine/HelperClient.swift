@@ -332,13 +332,14 @@ final class HelperClient {
           <key>RunAtLoad</key><true/>
           <key>KeepAlive</key><true/>
           <key>ProcessType</key><string>Adaptive</string>
-          <key>StandardErrorPath</key><string>/Library/Logs/Watchtower/helper.err</string>
+          <key>StandardErrorPath</key><string>/Library/Logs/Lighthouse/helper.err</string>
         </dict></plist>
         """
         let script = """
         #!/bin/sh
         set -e
-        mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Watchtower
+        mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Lighthouse
+        \(LegacyCleanup.rootScript)
         launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
         # bootout returns before a busy old helper has exited; bootstrapping before that fails ("Input/output error").
         i=0

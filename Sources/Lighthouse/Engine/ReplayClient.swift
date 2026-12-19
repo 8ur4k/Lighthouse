@@ -75,7 +75,7 @@ struct ReplayStatus: Equatable, Sendable {
     }
 }
 
-/// Connection to the Replay Buffer service (user launchd agent `io.watchtower.replay`). The service works on its own:
+/// Connection to the Replay Buffer service (user launchd agent `io.lighthouse.replay`). The service works on its own:
 /// this shows its state, changes its settings, lists the recordings and installs, disables or removes it. Everything
 /// lives in the user's folders, so none of it needs an administrator prompt.
 @MainActor
@@ -118,8 +118,7 @@ final class ReplayClient {
     var needsAttention: Bool {
         state == .outdated || (isRunning && ["noPermission", "failed", "lowDisk"].contains(status.state))
     }
-    var isInstalled: Bool { FileManager.default.fileExists(atPath: Replay.plistURL.path) || FileManager.default.fileExists(atPath: Replay.bundleURL.path)
-        || FileManager.default.fileExists(atPath: Replay.legacyBundleURL.path) }
+    var isInstalled: Bool { FileManager.default.fileExists(atPath: Replay.plistURL.path) || FileManager.default.fileExists(atPath: Replay.bundleURL.path) }
     var isDisabled: Bool { FileManager.default.fileExists(atPath: Replay.disabledMarker.path) }
     var recordingsDir: URL { config.recordingsDir }
 
@@ -405,7 +404,7 @@ final class ReplayClient {
         <plist version="1.0"><dict>
           <key>Label</key><string>\(Replay.label)</string>
           <key>ProgramArguments</key><array><string>\(Replay.executableURL.path)</string></array>
-          <key>AssociatedBundleIdentifiers</key><array><string>io.watchtower.app</string></array>
+          <key>AssociatedBundleIdentifiers</key><array><string>io.lighthouse.app</string></array>
           <key>RunAtLoad</key><true/>
           <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
           <key>LimitLoadToSessionType</key><string>Aqua</string>
@@ -453,10 +452,6 @@ final class ReplayClient {
                 }
                 try? fm.removeItem(at: Replay.bundleURL)
                 try fm.moveItem(at: staged, to: Replay.bundleURL)
-                if fm.fileExists(atPath: Replay.legacyBundleURL.path) {   // "Watchtower Replay.app" (before the rename)
-                    _ = Self.run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-u", Replay.legacyBundleURL.path])
-                    try? fm.removeItem(at: Replay.legacyBundleURL)
-                }
                 try plist.write(to: Replay.plistURL, atomically: true, encoding: .utf8)
                 try? fm.removeItem(at: Replay.disabledMarker)
             } catch {
@@ -541,7 +536,6 @@ final class ReplayClient {
             _ = Self.run("/bin/launchctl", ["enable", "\(domain)/\(Replay.label)"])
             let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
             if fm.fileExists(atPath: Replay.bundleURL.path) { _ = Self.run(lsregister, ["-u", Replay.bundleURL.path]) }
-            if fm.fileExists(atPath: Replay.legacyBundleURL.path) { _ = Self.run(lsregister, ["-u", Replay.legacyBundleURL.path]) }
             try? fm.removeItem(at: Replay.plistURL)
             try? fm.removeItem(at: Replay.supportDir)
             let logs = Replay.logURL.deletingLastPathComponent()

@@ -38,7 +38,7 @@ final class AgentServer {
         guard conn.peerUID == getuid() else { conn.close(); return }
         // Only Lighthouse's own MCP bridge may connect; a client whose identity cannot be read is refused too.
         if let leaf = ownLeaf {
-            guard let token = conn.peerAuditToken, CodeSign.validate(auditToken: token, leafHash: leaf, identifier: "io.watchtower.mcp") else {
+            guard let token = conn.peerAuditToken, CodeSign.validate(auditToken: token, leafHash: leaf, identifier: "io.lighthouse.mcp") else {
                 app.log(.ai, String(localized: "An unknown program tried an AI connection; it was refused"), detail: ProcKit.path(of: conn.peerPID), severity: 2)
                 conn.close()
                 return

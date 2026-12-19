@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import LighthouseKit
 
-/// Append-only log at /Library/Logs/Watchtower/dpi.log (rotated at 4 MB). In test mode it goes to stderr only.
+/// Append-only log at /Library/Logs/Lighthouse/dpi.log (rotated at 4 MB). In test mode it goes to stderr only.
 enum Log {
     private static let queue = DispatchQueue(label: "wt.dpi.log")
     private static var handle: FileHandle?

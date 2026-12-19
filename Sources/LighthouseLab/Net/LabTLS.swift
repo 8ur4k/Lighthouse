@@ -9,7 +9,7 @@ import Security
 final class LabTLS {
     let dir: URL
     let caCert: URL, caKey: URL, leafKey: URL
-    private let work = DispatchQueue(label: "io.watchtower.lab.tls")
+    private let work = DispatchQueue(label: "io.lighthouse.lab.tls")
     private let q: DispatchQueue
     private var identities: [String: sec_identity_t] = [:]
     private var listeners: [String: NWListener] = [:]

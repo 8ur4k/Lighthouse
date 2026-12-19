@@ -136,21 +136,21 @@ while true; do
   sleep 2
 done
 REC
-S mkdir -p "/Library/Application Support/Watchtower Lab Recorder"
-S cp /tmp/wt-rec.sh "/Library/Application Support/Watchtower Lab Recorder/recorder.sh"
-S chmod 755 "/Library/Application Support/Watchtower Lab Recorder/recorder.sh"
+S mkdir -p "/Library/Application Support/Lighthouse Lab Recorder"
+S cp /tmp/wt-rec.sh "/Library/Application Support/Lighthouse Lab Recorder/recorder.sh"
+S chmod 755 "/Library/Application Support/Lighthouse Lab Recorder/recorder.sh"
 cat > /tmp/wt-rec.plist <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>io.watchtower.lab.recorder</string>
-<key>ProgramArguments</key><array><string>/bin/bash</string><string>/Library/Application Support/Watchtower Lab Recorder/recorder.sh</string></array>
+<key>Label</key><string>io.lighthouse.lab.recorder</string>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>/Library/Application Support/Lighthouse Lab Recorder/recorder.sh</string></array>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 </dict></plist>
 PL
-S cp /tmp/wt-rec.plist /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
-S chown root:wheel /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
-S chmod 644 /Library/LaunchDaemons/io.watchtower.lab.recorder.plist
+S cp /tmp/wt-rec.plist /Library/LaunchDaemons/io.lighthouse.lab.recorder.plist
+S chown root:wheel /Library/LaunchDaemons/io.lighthouse.lab.recorder.plist
+S chmod 644 /Library/LaunchDaemons/io.lighthouse.lab.recorder.plist
 rm -f /tmp/wt-rec.sh /tmp/wt-rec.plist
 H="/Users/$U"
 # Every analysis starts clean: nothing reopens its windows at login (Safari's tabs from here would look like the

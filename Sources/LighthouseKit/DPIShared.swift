@@ -1,29 +1,29 @@
 import Foundation
 
-/// Identifiers and locations of the DPI bypass service (`io.watchtower.dpi`), a root launchd daemon that is installed,
+/// Identifiers and locations of the DPI bypass service (`io.lighthouse.dpi`), a root launchd daemon that is installed,
 /// disabled and removed on its own: it keeps working (and starts at boot) whether or not the Lighthouse app runs.
 public enum DPI {
-    public static let label = "io.watchtower.dpi"
+    public static let label = "io.lighthouse.dpi"
     /// Control protocol version. The app shows an older installed service as "outdated" (update needs the admin prompt).
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update" for an older
     /// installed service (same protocol, so nothing breaks until the user updates).
-    public static let serviceBuild = 5
+    public static let serviceBuild = 6
 
-    public static let installPath = "/Library/PrivilegedHelperTools/io.watchtower.dpi"
-    public static let plistPath = "/Library/LaunchDaemons/io.watchtower.dpi.plist"
-    public static let socketDir = "/var/run/io.watchtower.dpi"
-    public static let socketPath = "/var/run/io.watchtower.dpi/control.sock"
-    public static let stateDir = "/Library/Application Support/Watchtower DPI"
+    public static let installPath = "/Library/PrivilegedHelperTools/io.lighthouse.dpi"
+    public static let plistPath = "/Library/LaunchDaemons/io.lighthouse.dpi.plist"
+    public static let socketDir = "/var/run/io.lighthouse.dpi"
+    public static let socketPath = "/var/run/io.lighthouse.dpi/control.sock"
+    public static let stateDir = "/Library/Application Support/Lighthouse DPI"
     /// Present while the service is switched off with "Disable" (files kept, launchd job disabled).
-    public static let disabledMarker = "/Library/Application Support/Watchtower DPI/service-disabled"
-    public static let logPath = "/Library/Logs/Watchtower/dpi.log"
+    public static let disabledMarker = "/Library/Application Support/Lighthouse DPI/service-disabled"
+    public static let logPath = "/Library/Logs/Lighthouse/dpi.log"
     /// launchd's StandardErrorPath for the daemon (crash messages).
-    public static let stderrPath = "/Library/Logs/Watchtower/dpi.stderr.log"
+    public static let stderrPath = "/Library/Logs/Lighthouse/dpi.stderr.log"
 
-    /// pf anchor of the service, next to the helper's `com.apple/250.Watchtower` (evaluated after it, so the helper's
+    /// pf anchor of the service, next to the helper's `com.apple/250.Lighthouse` (evaluated after it, so the helper's
     /// per-app block rules still win).
-    public static let pfAnchor = "com.apple/251.WatchtowerDPI"
+    public static let pfAnchor = "com.apple/251.LighthouseDPI"
     /// `host` is `domain` or one of its subdomains.
     public static func domainMatches(_ host: String, _ domain: String) -> Bool {
         host == domain || (host.hasSuffix(domain) && host.utf8.count > domain.utf8.count
