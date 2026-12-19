@@ -27,7 +27,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   processes) accept both names. `scripts/test-update.sh` writes into the data folder that exists.
 - README media: `scripts/make-media.sh` → stills, `tour.mp4`/`hero.gif` (`scripts/compose-tour.py`: launch animation, one
   zoomed scene per feature with a caption, a closing card; zoom regions measured on a 1595×936 demo window) and the
-  Replay censor scene from `scripts/make-censor-clip.py` (`--demo-clip`, `--demo-show replay/play`).
+  Replay censor scene + `replay-censor.gif` from `scripts/make-censor-clip.py` (drawn chat app + WhatsApp-style window, both
+  invented; `--demo-clip`, `--demo-show replay/play`). README image links carry `?v=N`: raise it when media change (browsers
+  kept showing the old Watchtower pictures under the same names).
 
 ## Build & release (no Xcode — Command Line Tools only)
 - Always build with `swift build --build-system native` (the default build system fails on this machine).

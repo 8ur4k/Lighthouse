@@ -17,8 +17,9 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is needed (brew install ffmpeg)";
 [ -x "$BIN" ] || { echo "Build first: scripts/build.sh release"; exit 1; }
 mkdir -p "$OUT"
 
-# A made-up screen recording for the Replay Buffer scene: Notes sharp, the censored Messages and Mail pixelated.
-python3 "$ROOT/scripts/make-censor-clip.py" "$WORK/censor.mp4" >/dev/null
+# A made-up screen recording for the Replay Buffer scene: a chat app stays sharp, the censored WhatsApp is pixelated while
+# it opens and is dragged around (both windows are drawn by the script). Also the README's replay-censor.gif.
+python3 "$ROOT/scripts/make-censor-clip.py" "$WORK/censor.mp4" "$OUT/replay-censor.gif" >/dev/null
 
 "$BIN" --demo --demo-clip "$WORK/censor.mp4" -AppleLanguages '(en)' -AppleLocale en_US >/dev/null 2>&1 &
 PID=$!
@@ -95,7 +96,7 @@ SCENES=(
   "installs/report|262 110 1560 600|What did that installer really do?|Every file, background item and server it touched, an AI review and an undo"
   "lab/report|262 110 1560 600|Try a suspicious file in a throwaway Mac|A disposable virtual Mac runs it and reports what it did; yours stays clean"
   "dpi|262 120 1560 420|Open blocked sites without a VPN|DPI Bypass works on this Mac itself; no server in between"
-  "replay/play|60 150 1540 860|Replay Buffer that respects privacy|Save the last minutes of your screen; Messages and Mail stay pixelated in every clip"
+  "replay/play|60 150 1540 860|Replay Buffer that respects privacy|Save the last minutes of your screen; WhatsApp stays pixelated, even while it moves"
   "selfControl/features|262 115 1560 560|Lighthouse watches itself too|What each feature costs this Mac, with lighter modes when you need them"
   "assistant|262 60 1360 340|Ask about your Mac in plain words|The AI sees only names and numbers, never your files, and acts only with your OK"
 )

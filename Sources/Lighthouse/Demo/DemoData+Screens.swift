@@ -474,9 +474,10 @@ extension DemoData {
         s.displayWidth = 3456; s.displayHeight = 2234
         r.status = s
         r.recordings = DemoClips.make(now)
-        // Messages and Mail are censored (pixelated) in every clip; Passwords is left out entirely.
+        // WhatsApp, Messages and Mail are censored (pixelated) in every clip (the demo clip shows WhatsApp); Passwords is left out entirely.
         r.config.censorStyle = .pixelate
         r.config.rules = [
+            ReplayAppRule(app: ReplayApp(bundleID: "net.whatsapp.WhatsApp", name: "WhatsApp", path: "/Applications/WhatsApp.app"), action: .censor),
             ReplayAppRule(app: ReplayApp(bundleID: "com.apple.MobileSMS", name: "Messages", path: "/System/Applications/Messages.app"), action: .censor),
             ReplayAppRule(app: ReplayApp(bundleID: "com.apple.mail", name: "Mail", path: "/System/Applications/Mail.app"), action: .censor),
             ReplayAppRule(app: ReplayApp(bundleID: "com.apple.Passwords", name: "Passwords", path: "/System/Applications/Passwords.app"), action: .hide),
