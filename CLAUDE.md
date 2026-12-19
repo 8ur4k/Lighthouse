@@ -5,6 +5,30 @@ devices and security, with an optional root helper, DeepSeek AI and an MCP bridg
 Turkish (Settings › General › Language). Everything in the repo (code, comments, README, media) is English.
 The owner is non‑technical and writes in Turkish; answer in Turkish.
 
+## The name (Watchtower → Lighthouse, 1.6.7)
+- The app was called Watchtower up to 1.6.6 (the icon and launch animation were always a lighthouse). The repo is
+  github.com/8ur4k/Lighthouse (GitHub redirects the old URL, so older copies still find the feed). Everything the user
+  sees, file and folder names, targets and source folders are Lighthouse; GitHub releases ≤ 1.6.6 were retitled.
+- **Kept on purpose** (installed copies depend on them; changing one resets permissions or orphans a service): every
+  `io.watchtower.*` identifier (bundle IDs, launchd labels, defaults domain, sockets, notification names), the signing
+  identity "Watchtower Local Code Signing" and `~/.watchtower-signing`, root folders `/Library/Application Support/Watchtower
+  Helper|DPI`, `/Library/Logs/Watchtower`, `~/Library/Application Support/Watchtower Replay` (Replay's support folder),
+  pf anchors `250.Watchtower` / `251.WatchtowerDPI`, the /etc/hosts markers, the helper's pf comment line, the lab
+  guest's "Watchtower Lab Recorder". Old zips keep their names (`Watchtower-<v>-<b>.zip` inside `Watchtower.app`).
+- Migration (`App/AppRename`): the old updater installs the new bundle at `…/Watchtower.app`; at its first normal start the
+  new app moves itself to `…/Lighthouse.app` (Applications folders only), starts again from there, re-registers the login
+  item and moves Claude Desktop's MCP entry to the new bridge. `WT.userDataDir` uses `…/Application Support/Lighthouse`,
+  falling back to `…/Watchtower` until `migrateLegacyDataDir` renames it — **only on a normal start** (never demo, self-tests
+  or other `--` runs: a self-test of a new build once renamed the folder of the older copy still running). Replay
+  (service build 13) renames `~/Movies/Watchtower Replay` and removes the old `Watchtower Replay.app` on its update;
+  `Replay.defaultRecordingsDir` falls back to the old folder until then. `Contents/Helpers/watchtower-mcp` is a link to
+  `lighthouse-mcp`. The helper/DPI accept a client ending in `/MacOS/Lighthouse` or `/MacOS/Watchtower` (unsigned test
+  path only; signed ones check identifier + leaf). Process/path matchers (Install Detective, Self Control, known
+  processes) accept both names. `scripts/test-update.sh` writes into the data folder that exists.
+- README media: `scripts/make-media.sh` → stills, `tour.mp4`/`hero.gif` (`scripts/compose-tour.py`: launch animation, one
+  zoomed scene per feature with a caption, a closing card; zoom regions measured on a 1595×936 demo window) and the
+  Replay censor scene from `scripts/make-censor-clip.py` (`--demo-clip`, `--demo-show replay/play`).
+
 ## Build & release (no Xcode — Command Line Tools only)
 - Always build with `swift build --build-system native` (the default build system fails on this machine).
 - `scripts/build.sh [debug|release]` → assembles and signs `dist/Lighthouse.app` (app, helper, MCP bridge).

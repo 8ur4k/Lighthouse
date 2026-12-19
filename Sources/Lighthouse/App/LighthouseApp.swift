@@ -10,8 +10,7 @@ struct LighthouseApp: App {
 
     init() {
         AppRename.moveIfNeeded()        // an updated Watchtower.app becomes Lighthouse.app (quits and starts again)
-        WT.migrateLegacyDataDir()       // ~/Library/Application Support/Watchtower → …/Lighthouse, before any store opens it
-        AppRename.finish()
+        AppRename.finish()              // data folder renamed, login item and Claude Desktop entry moved (normal starts only)
         // Before any text is loaded: the interface language is read from AppleLanguages.
         AppLanguage.applyPreference()
         if !WT.isDemo { LiveLanguage.set(AppLanguage.current.rawValue) }   // a demo copy keeps the language of its arguments

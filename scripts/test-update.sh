@@ -27,7 +27,11 @@ echo "$BUILD" > BUILD_NUMBER
 
 scripts/build.sh release
 
-LOCAL="$HOME/Library/Application Support/Lighthouse/Local Updates"
+# The data folder of the installed copy: "Lighthouse", or "Watchtower" until a copy from before the rename has updated
+# (the new version renames it at its first start).
+SUPPORT="$HOME/Library/Application Support"
+LOCAL="$SUPPORT/Lighthouse/Local Updates"
+if [ ! -d "$SUPPORT/Lighthouse" ] && [ -d "$SUPPORT/Watchtower" ]; then LOCAL="$SUPPORT/Watchtower/Local Updates"; fi
 mkdir -p "$LOCAL"
 ZIP="Lighthouse-$VERSION-$BUILD-test.zip"
 rm -f "$LOCAL/$ZIP"
@@ -37,6 +41,6 @@ SIZE="$(stat -f %z "$LOCAL/$ZIP")"
 /usr/bin/python3 "$ROOT/scripts/write-feed.py" "$LOCAL" "$VERSION" "$BUILD" "$ZIP" "$SHA" "$SIZE" "$NOTES" ${NOTES_TR:+--tr "$NOTES_TR"} --test
 
 # Keep only the 3 newest test archives
-ls -1t "$LOCAL"/Lighthouse-*.zip 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
+ls -1t "$LOCAL"/Lighthouse-*.zip "$LOCAL"/Watchtower-*.zip 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
 
 echo "✓ Test build $VERSION ($BUILD) is offered to Lighthouse on this Mac — $(du -h "$LOCAL/$ZIP" | cut -f1)"

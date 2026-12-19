@@ -11,9 +11,13 @@ enum AppRename {
     static let newName = "Lighthouse.app"
     private static let loginKey = "renameReRegisterLogin"
 
+    /// A normal start of the app (not demo mode, a self-test or another command-line run). Only then are the bundle and
+    /// the data folder renamed: a self-test of a new build once renamed the data folder of the older copy still running.
+    static var isNormalLaunch: Bool { !WT.isDemo && !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }) }
+
     /// Called first thing in `LighthouseApp.init`. Moves the bundle and quits (the copy at the new place starts by itself).
     static func moveIfNeeded() {
-        guard !WT.isDemo, !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }) else { return }
+        guard isNormalLaunch else { return }
         let fm = FileManager.default
         let url = Bundle.main.bundleURL
         let parent = url.deletingLastPathComponent()
@@ -33,7 +37,8 @@ enum AppRename {
 
     /// On the start after the move (and every start, cheaply): the login item again, Claude Desktop's entry moved to the new bridge.
     static func finish() {
-        guard !WT.isDemo else { return }
+        guard isNormalLaunch else { return }
+        WT.migrateLegacyDataDir()       // ~/Library/Application Support/Watchtower → …/Lighthouse, before any store opens it
         if UserDefaults.standard.bool(forKey: loginKey) {
             UserDefaults.standard.removeObject(forKey: loginKey)
             try? SMAppService.mainApp.register()

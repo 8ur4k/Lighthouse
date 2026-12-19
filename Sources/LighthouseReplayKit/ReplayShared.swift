@@ -185,7 +185,7 @@ public enum ReplayCensorStyle: String, Codable, Sendable, CaseIterable {
     public var title: String {
         switch self {
         case .blur: return String(localized: "Blurred")
-        case .pixelate: return "Pikselli"
+        case .pixelate: return String(localized: "Pixelated")
         case .black: return String(localized: "Black")
         }
     }
