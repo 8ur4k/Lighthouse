@@ -323,6 +323,11 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
   not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
+- Recording apps (1.6.10): our copy plays from Lighthouse, so an app that captures sound cannot leave its own sound out
+  (a Discord stream echoed the callers to the viewers). While any process of an app has `IsRunningInput` (mic; measured
+  2026-12-20 with ffmpeg) its volume/output route is dropped until 10 s after (`pausedForRecording`); mute stays. Captures
+  get one mix per process, so "original sound to captures, adjusted to the user" is impossible without coreaudiod injection.
+  Planned next: a "Lighthouse Yayın" window (app share: our censored picture + our own audio mix, muted locally via a tap).
 - Microphone Priority (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
   On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
   connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
