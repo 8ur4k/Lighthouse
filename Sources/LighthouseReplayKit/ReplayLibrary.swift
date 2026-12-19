@@ -18,7 +18,7 @@ public enum ReplayLibrary {
     /// Posted (in-process) when a clip was saved, edited, renamed or deleted.
     public static let changed = Notification.Name("ReplayLibraryChanged")
     /// The same across processes (the editor runs in its own process; the service saves clips).
-    public static let changedDistributed = Notification.Name("io.watchtower.replay.libraryChanged")
+    public static let changedDistributed = Notification.Name("io.lighthouse.replay.libraryChanged")
 
     /// Tells this process and the others (app, service, editor) that the recordings changed.
     public static func notifyChanged() {

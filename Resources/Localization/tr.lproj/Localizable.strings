@@ -234,7 +234,7 @@
 "90 days" = "90 gün";
 "; it will also finish on its own shortly" = "; birazdan kendiliğinden de bitecek";
 "<user>" = "<kullanıcı>";
-"A \"lighthouse\" entry is added to ~/Library/Application Support/Claude/claude_desktop_config.json (a backup is made first). Restart Claude for it to take effect." = "~/Library/Application Support/Claude/claude_desktop_config.json dosyasına \"watchtower\" girdisi eklenir (önce yedeği alınır). Etkinleşmesi için Claude'u yeniden başlatın.";
+"A \"lighthouse\" entry is added to ~/Library/Application Support/Claude/claude_desktop_config.json (a backup is made first). Restart Claude for it to take effect." = "~/Library/Application Support/Claude/claude_desktop_config.json dosyasına \"lighthouse\" girdisi eklenir (önce yedeği alınır). Etkinleşmesi için Claude'u yeniden başlatın.";
 "A Chrome tab, extension or service process." = "Chrome sekme, eklenti veya servis işlemi.";
 "A TCP connection opens in three steps: SYN (request), SYN-ACK (accept), ACK (confirm). This packet is part of that handshake; it carries no data." = "TCP bağlantısı üç adımda açılır: SYN (istek), SYN-ACK (kabul), ACK (onay). Bu paket o el sıkışmanın parçası; veri taşımaz.";
 "A TLS (HTTPS's encryption layer) message." = "TLS (HTTPS'in şifreleme katmanı) mesajı.";
@@ -3562,7 +3562,7 @@
 "hidden items in a home or /Users/Shared stay removable" = "ev klasöründeki veya /Users/Shared içindeki gizli öğeler kaldırılabilir kalır";
 "No copy of the deleted or replaced items could be kept: the helper service needs Full Disk Access to open the snapshot (System Settings › Privacy & Security › Full Disk Access)." = "Silinen veya yerine yenisi konan öğelerin kopyası tutulamadı: yardımcı servisin anlık görüntüyü açabilmesi için Tam Disk Erişimi gerekiyor (Sistem Ayarları › Gizlilik ve Güvenlik › Tam Disk Erişimi).";
 "Undo copies need Full Disk Access" = "Geri alma kopyaları için Tam Disk Erişimi gerekiyor";
-"To put back what an installation deleted or replaced, the helper service opens a snapshot of your disk taken before the installation. macOS allows that only to programs with Full Disk Access. Turn it on for \"io.watchtower.helper\": in the list that opens, press +, then drag in the file Finder shows (or choose it)." = "Bir kurulumun sildiği veya yerine yenisini koyduğu şeyleri geri koymak için yardımcı servis, diskinizin kurulumdan önce alınmış anlık görüntüsünü açar. macOS buna yalnızca Tam Disk Erişimi olan programlarda izin verir. \"io.watchtower.helper\" için açın: açılan listede + düğmesine basın, sonra Finder'ın gösterdiği dosyayı sürükleyin (veya seçin).";
+"To put back what an installation deleted or replaced, the helper service opens a snapshot of your disk taken before the installation. macOS allows that only to programs with Full Disk Access. Turn it on for \"io.lighthouse.helper\": in the list that opens, press +, then drag in the file Finder shows (or choose it)." = "Bir kurulumun sildiği veya yerine yenisini koyduğu şeyleri geri koymak için yardımcı servis, diskinizin kurulumdan önce alınmış anlık görüntüsünü açar. macOS buna yalnızca Tam Disk Erişimi olan programlarda izin verir. \"io.lighthouse.helper\" için açın: açılan listede + düğmesine basın, sonra Finder'ın gösterdiği dosyayı sürükleyin (veya seçin).";
 "Open Full Disk Access Settings" = "Tam Disk Erişimi Ayarlarını Aç";
 "Check Again" = "Yeniden Kontrol Et";
 "Hidden items in your home folder" = "Ev klasörünüzdeki gizli öğeler";
@@ -3817,3 +3817,16 @@
 "Removing Replay Buffer…" = "Replay Buffer kaldırılıyor…";
 "Removing traces…" = "Kalıntılar temizleniyor…";
 "Closing Lighthouse…" = "Lighthouse kapatılıyor…";
+
+/* 1.6.9: own identifiers, self-update permission */
+"macOS doesn't let Lighthouse replace itself. Turn on Lighthouse in System Settings › Privacy & Security › App Management, then press Update again." = "macOS, Lighthouse'un kendini değiştirmesine izin vermiyor. Sistem Ayarları › Gizlilik ve Güvenlik › Uygulama Yönetimi'nde Lighthouse'u açın, sonra Güncelle'ye yeniden basın.";
+"Lighthouse runs from the folder it was downloaded to, which macOS keeps read-only. Move Lighthouse into the Applications folder, open it from there and update again." = "Lighthouse indirildiği klasörden çalışıyor; macOS orayı salt okunur tutar. Lighthouse'u Uygulamalar klasörüne taşıyın, oradan açın ve yeniden güncelleyin.";
+"This user account can't change Lighthouse in its folder. Update from an administrator account, or download the new version from GitHub." = "Bu kullanıcı hesabı Lighthouse'u bulunduğu klasörde değiştiremiyor. Yönetici hesabından güncelleyin ya da yeni sürümü GitHub'dan indirin.";
+"App Management (updates)" = "Uygulama Yönetimi (güncellemeler)";
+"So Lighthouse can install its own updates. macOS protects apps downloaded from the internet: in Settings, turn on Lighthouse under App Management." = "Lighthouse'un kendi güncellemelerini kurabilmesi için. macOS internetten indirilen uygulamaları korur: Ayarlar'da Uygulama Yönetimi altında Lighthouse'u açın.";
+"The service runs under Lighthouse's own name; the old service of a copy from before is removed while installing." = "Servis artık Lighthouse'un kendi adıyla çalışıyor; önceki bir kopyanın eski servisi kurulurken kaldırılır.";
+"The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing." = "DPI Bypass servisi artık Lighthouse'un kendi adıyla çalışıyor; eskisi kurulurken kaldırılır.";
+"Replay Buffer runs under Lighthouse's own name; your clips stay in Movies › Lighthouse Replay." = "Replay Buffer artık Lighthouse'un kendi adıyla çalışıyor; klipleriniz Filmler › Lighthouse Replay'de kalır.";
+"The new version could not be put in place of the old one, so the old one was started again." = "Yeni sürüm eskisinin yerine konamadı, bu yüzden eski sürüm yeniden açıldı.";
+"The update could not be installed. %@" = "Güncelleme kurulamadı. %@";
+"The update could not be installed" = "Güncelleme kurulamadı";

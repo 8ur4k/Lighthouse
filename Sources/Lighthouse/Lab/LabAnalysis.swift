@@ -570,7 +570,8 @@ enum LabGuestLog {
             if kind == "trust", msg.range(of: "trust settings", options: .caseInsensitive) == nil { continue }
             // Background items: the registrations themselves, not the store being saved; never the lab's own recorder.
             if kind == "loginItem", ["store saved", "Items:", "getItemWithIdentifier"].contains(where: { msg.contains($0) }) { continue }
-            if msg.contains("io.watchtower.lab") || msg.contains("Watchtower Lab Recorder") { continue }
+            if msg.contains("io.lighthouse.lab") || msg.contains("Lighthouse Lab Recorder")
+                || msg.contains(LegacyCleanup.labRecorder) || msg.contains(LegacyCleanup.labRecorderFolder) { continue }   // base images made before 1.6.9
             if kind == "spawn", let name = LabAI.spawnedName(msg), LabSystemWork.appleProgramNames.contains(name.lowercased()) { continue }
             // Each kind has its own cap: Apple's daemons write hundreds of sandbox lines, which must not crowd out
             // the Gatekeeper or login item lines.

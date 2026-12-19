@@ -119,7 +119,7 @@ struct DPISiteTest: Equatable, Sendable {
     var time: Date
 }
 
-/// Connection to the DPI bypass service (root launchd daemon `io.watchtower.dpi`). The service works on its own: this
+/// Connection to the DPI bypass service (root launchd daemon `io.lighthouse.dpi`). The service works on its own: this
 /// only shows its state, changes its settings, and installs, disables or removes it (administrator prompt).
 @MainActor
 @Observable
@@ -452,7 +452,8 @@ final class DPIClient {
         let script = """
         #!/bin/sh
         set -e
-        mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Watchtower
+        mkdir -p /Library/PrivilegedHelperTools /Library/Logs/Lighthouse
+        \(LegacyCleanup.rootScript)
         launchctl bootout system/\(DPI.label) 2>/dev/null || true
         cp -f '\(path)' '\(DPI.installPath).new'
         chown root:wheel '\(DPI.installPath).new'

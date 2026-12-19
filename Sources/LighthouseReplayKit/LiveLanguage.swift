@@ -12,9 +12,9 @@ import ObjectiveC
 /// itself made at launch (its standard menu items) keep the launch language until the next start.
 public enum LiveLanguage {
     /// Posted in-process after a switch; `object` is the new code.
-    public static let changed = Notification.Name("io.watchtower.languageChanged")
+    public static let changed = Notification.Name("io.lighthouse.languageChanged")
     /// Posted by Lighthouse to other processes (the Replay agent); `object` is the new code.
-    public static let distributed = Notification.Name("io.watchtower.language")
+    public static let distributed = Notification.Name("io.lighthouse.language")
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var bundle: Bundle?

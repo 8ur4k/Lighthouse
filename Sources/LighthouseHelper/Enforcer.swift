@@ -23,7 +23,7 @@ struct RuleSockets {
 
 /// Applies the app's NetPolicy.
 /// - Per-app block / bandwidth limit: every second the sockets of the matching processes are listed and their
-///   local ports are written into the pf anchor `com.apple/250.Watchtower` (block rules, or dummynet pipes for limits).
+///   local ports are written into the pf anchor `com.apple/250.Lighthouse` (block rules, or dummynet pipes for limits).
 ///   Loopback traffic is never touched, so apps keep talking to each other locally.
 /// - Domain block list: a marked section of /etc/hosts; subdomains seen in DNS traffic are learned and added.
 final class Enforcer: @unchecked Sendable {
@@ -280,7 +280,7 @@ final class Enforcer: @unchecked Sendable {
                 }
             }
         }
-        return (["# Watchtower - generated every second, do not edit"] + dummynet + filter).joined(separator: "\n") + "\n"
+        return (["# Lighthouse - generated every second, do not edit"] + dummynet + filter).joined(separator: "\n") + "\n"
     }
 
     static func portList(_ ports: [Int]) -> String {
@@ -446,7 +446,7 @@ final class Enforcer: @unchecked Sendable {
         }
         guard text != current else { return }
         guard getuid() == 0 else { return }
-        let tmp = path + ".watchtower-tmp"
+        let tmp = path + ".lighthouse-tmp"
         do {
             try Data(text.utf8).write(to: URL(fileURLWithPath: tmp))
             chmod(tmp, 0o644)

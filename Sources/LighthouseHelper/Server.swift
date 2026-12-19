@@ -109,7 +109,7 @@ final class HelperServer: @unchecked Sendable {
                 return
             }
         } else if privileged {
-            guard path.hasSuffix("/Contents/MacOS/Lighthouse") || path.hasSuffix("/Contents/MacOS/Watchtower") else {
+            guard path.hasSuffix("/Contents/MacOS/Lighthouse") else {
                 Log.write("rejected client pid \(pid) (\(path)) — helper is unsigned, only Lighthouse is allowed")
                 conn.close()
                 return

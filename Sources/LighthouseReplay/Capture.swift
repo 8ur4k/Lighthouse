@@ -36,7 +36,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     private(set) var micUID: String?
 
     init(bufferDir: URL) {
-        queue = DispatchQueue(label: "io.watchtower.replay.capture", qos: .userInitiated)
+        queue = DispatchQueue(label: "io.lighthouse.replay.capture", qos: .userInitiated)
         buffer = SegmentBuffer(queue: queue, dir: bufferDir)
     }
 

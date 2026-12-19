@@ -51,7 +51,7 @@ private struct FullDiskAccessCard: View {
                 Image(systemName: "externaldrive.badge.exclamationmark").font(.title2).foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Undo copies need Full Disk Access").font(.headline)
-                    Text("To put back what an installation deleted or replaced, the helper service opens a snapshot of your disk taken before the installation. macOS allows that only to programs with Full Disk Access. Turn it on for \"io.watchtower.helper\": in the list that opens, press +, then drag in the file Finder shows (or choose it).")
+                    Text("To put back what an installation deleted or replaced, the helper service opens a snapshot of your disk taken before the installation. macOS allows that only to programs with Full Disk Access. Turn it on for \"io.lighthouse.helper\": in the list that opens, press +, then drag in the file Finder shows (or choose it).")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button { app.installs.openFullDiskAccessSettings() } label: { Label("Open Full Disk Access Settings", systemImage: "gearshape") }

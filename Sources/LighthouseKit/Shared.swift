@@ -2,26 +2,26 @@ import Foundation
 
 /// Identifiers and well-known locations shared by the app, the privileged helper and the MCP bridge.
 public enum WT {
-    public static let appBundleID = "io.watchtower.app"
-    public static let helperLabel = "io.watchtower.helper"
+    public static let appBundleID = "io.lighthouse.app"
+    public static let helperLabel = "io.lighthouse.helper"
     public static let helperVersion = 7
     /// The helper's own build: raised when its code changes without a protocol change. A lower build is an optional
     /// update (no orange button, no forced password prompt); only a lower `helperVersion` makes an update required.
-    public static let helperBuild = 5
+    public static let helperBuild = 6
 
     /// Installed helper locations (root owned).
-    public static let helperInstallPath = "/Library/PrivilegedHelperTools/io.watchtower.helper"
-    public static let helperPlistPath = "/Library/LaunchDaemons/io.watchtower.helper.plist"
-    public static let helperSocketDir = "/var/run/io.watchtower.helper"
-    public static let helperSocketPath = "/var/run/io.watchtower.helper/helper.sock"
-    public static let helperStateDir = "/Library/Application Support/Watchtower Helper"
-    public static let helperLogPath = "/Library/Logs/Watchtower/helper.log"
+    public static let helperInstallPath = "/Library/PrivilegedHelperTools/io.lighthouse.helper"
+    public static let helperPlistPath = "/Library/LaunchDaemons/io.lighthouse.helper.plist"
+    public static let helperSocketDir = "/var/run/io.lighthouse.helper"
+    public static let helperSocketPath = "/var/run/io.lighthouse.helper/helper.sock"
+    public static let helperStateDir = "/Library/Application Support/Lighthouse Helper"
+    public static let helperLogPath = "/Library/Logs/Lighthouse/helper.log"
 
     /// pf anchor used for per-app firewall and bandwidth rules. Evaluated by the default
     /// macOS ruleset through `anchor "com.apple/*"` and `dummynet-anchor "com.apple/*"`.
-    public static let pfAnchor = "com.apple/250.Watchtower"
-    public static let hostsBeginMarker = "# >>> Watchtower managed block list (do not edit) >>>"
-    public static let hostsEndMarker = "# <<< Watchtower managed block list <<<"
+    public static let pfAnchor = "com.apple/250.Lighthouse"
+    public static let hostsBeginMarker = "# >>> Lighthouse managed block list (do not edit) >>>"
+    public static let hostsEndMarker = "# <<< Lighthouse managed block list <<<"
 
     /// Per-user data directory (~/Library/Application Support/Lighthouse).
     /// `--demo`: the app shows made-up data only (README media). Its data lives in a throwaway folder, so nothing the
@@ -32,25 +32,7 @@ public enum WT {
         if isDemo { return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Lighthouse Demo", isDirectory: true) }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let current = base.appendingPathComponent("Lighthouse", isDirectory: true)
-        // Up to 1.6.6 the app was called Watchtower and so was this folder. The app moves it at start
-        // (`migrateLegacyDataDir`); until then, or if the move failed, the old folder is used as it is.
-        if !FileManager.default.fileExists(atPath: current.path) {
-            let legacy = base.appendingPathComponent("Watchtower", isDirectory: true)
-            if FileManager.default.fileExists(atPath: legacy.path) { return legacy }
-        }
-        return current
-    }
-
-    /// Renames ~/Library/Application Support/Watchtower to …/Lighthouse once (same volume: instant, nothing copied).
-    public static func migrateLegacyDataDir() {
-        if isDemo { return }
-        let fm = FileManager.default
-        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let current = base.appendingPathComponent("Lighthouse", isDirectory: true)
-        let legacy = base.appendingPathComponent("Watchtower", isDirectory: true)
-        guard !fm.fileExists(atPath: current.path), fm.fileExists(atPath: legacy.path) else { return }
-        try? fm.moveItem(at: legacy, to: current)
+        return base.appendingPathComponent("Lighthouse", isDirectory: true)
     }
 
     /// Unix socket where the app serves the MCP protocol for the stdio bridge.

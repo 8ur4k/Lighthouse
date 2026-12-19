@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import LighthouseKit
 
-/// Append-only log at /Library/Logs/Watchtower/helper.log (rotated at 4 MB).
+/// Append-only log at /Library/Logs/Lighthouse/helper.log (rotated at 4 MB).
 enum Log {
     private static let queue = DispatchQueue(label: "wt.helper.log")
     private static var handle: FileHandle?
@@ -99,8 +99,8 @@ enum Paths {
     /// Locations the helper refuses to delete or modify, whatever the client asks.
     static let protectedPrefixes = ["/System", "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/share", "/bin", "/sbin",
                                     "/private/var/db", "/private/etc", "/etc", "/dev", "/Library/Apple", "/private/var/vm",
-                                    "/Library/PrivilegedHelperTools/io.watchtower.helper", "/Library/LaunchDaemons/io.watchtower.helper.plist",
-                                    "/Library/Application Support/Watchtower Helper"]
+                                    "/Library/PrivilegedHelperTools/io.lighthouse.helper", "/Library/LaunchDaemons/io.lighthouse.helper.plist",
+                                    "/Library/Application Support/Lighthouse Helper"]
     static let protectedExact: Set<String> = ["/", "/Users", "/Applications", "/Library", "/private", "/private/var", "/usr", "/Volumes", "/opt",
                                               "/cores", "/Library/LaunchDaemons", "/Library/LaunchAgents", "/Library/Application Support",
                                               "/Library/Preferences", "/Library/Extensions", "/Library/Frameworks", "/Users/Shared"]
@@ -145,8 +145,8 @@ enum DeletionCheck {
     static let deniedPrefixes = [
         "/Library/Application Support/Apple", "/Library/Application Support/com.apple.", "/Library/Preferences/com.apple.",
         "/Library/Preferences/SystemConfiguration", "/Library/LaunchDaemons/com.apple.", "/Library/LaunchAgents/com.apple.",
-        "/Library/Application Support/Watchtower Helper", "/Library/PrivilegedHelperTools/io.watchtower.",
-        "/Library/LaunchDaemons/io.watchtower.",
+        "/Library/Application Support/Lighthouse Helper", "/Library/PrivilegedHelperTools/io.lighthouse.",
+        "/Library/LaunchDaemons/io.lighthouse.",
     ]
 
     /// The path to delete (parent folders resolved) or the reason it is refused.

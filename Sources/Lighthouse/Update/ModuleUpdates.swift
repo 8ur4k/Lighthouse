@@ -47,11 +47,11 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return String(localized: "Install Detective records with Endpoint Security: every change names its exact program, signer and the process that started it, so other apps working at the same time are kept out of the report.")
+                return String(localized: "The service runs under Lighthouse's own name; the old service of a copy from before is removed while installing.")
             case .dpi:
-                return String(localized: "A measured fake packet is sent on every site's first try; blocked sites open without being reset.")
+                return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:
-                return String(localized: "New name: Lighthouse Replay. The clips folder becomes Movies › Lighthouse Replay (your clips move with it).")
+                return String(localized: "Replay Buffer runs under Lighthouse's own name; your clips stay in Movies › Lighthouse Replay.")
             }
         }
     }

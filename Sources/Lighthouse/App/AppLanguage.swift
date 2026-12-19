@@ -13,7 +13,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     static let defaultsKey = "appLanguage"
-    static let replayDomain = "io.watchtower.replay"
+    static let replayDomain = "io.lighthouse.replay"
 
     /// Each language is named in itself, so it can be found whatever the current language is.
     var title: String {

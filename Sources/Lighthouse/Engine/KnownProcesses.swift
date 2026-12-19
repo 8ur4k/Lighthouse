@@ -12,7 +12,7 @@ struct ProcessKnowledge {
 
 enum KnownProcesses {
     static let table: [String: ProcessKnowledge] = [
-        "io.watchtower.dpi": .init(friendly: String(localized: "DPI Bypass service"), summary: String(localized: "Lighthouse's DPI Bypass service: it forwards web connections so they get past internet blocks, and encrypts DNS lookups."),
+        "io.lighthouse.dpi": .init(friendly: String(localized: "DPI Bypass service"), summary: String(localized: "Lighthouse's DPI Bypass service: it forwards web connections so they get past internet blocks, and encrypts DNS lookups."),
                                    busyReason: String(localized: "It uses resources during heavy downloads or video because it carries the apps' traffic."), safety: .critical),
         "kernel_task": .init(friendly: String(localized: "Kernel (kernel_task)"), summary: String(localized: "The macOS kernel. It manages hardware, memory and drivers."),
                              busyReason: String(localized: "High CPU is usually thermal throttling to prevent overheating; it drops once the Mac cools down."), safety: .critical),
@@ -154,6 +154,6 @@ enum KnownProcesses {
     static let protectedNames: Set<String> = [
         "kernel_task", "launchd", "WindowServer", "loginwindow", "logd", "opendirectoryd", "configd", "notifyd",
         "securityd", "secd", "tccd", "amfid", "diskarbitrationd", "fseventsd", "powerd", "runningboardd", "hidd", "coreaudiod",
-        "mDNSResponder", "thermalmonitord", "Lighthouse", "Watchtower", "io.watchtower.helper", "io.watchtower.dpi",
+        "mDNSResponder", "thermalmonitord", "Lighthouse", "io.lighthouse.helper", "io.lighthouse.dpi",
     ]
 }

@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import LighthouseKit
 
-// Lighthouse DPI Bypass service (launchd daemon io.watchtower.dpi, runs as root).
+// Lighthouse DPI Bypass service (launchd daemon io.lighthouse.dpi, runs as root).
 //   --version              print the control protocol version and exit
 //   --selftest             parser / technique / pf syntax / TCP_INFO checks (no root needed)
 //   --uid <uid>            the user whose Lighthouse app may control the service (set by the installer)

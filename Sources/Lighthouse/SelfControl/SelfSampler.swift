@@ -125,10 +125,10 @@ final class SelfSampler: @unchecked Sendable {
             if e.pid == me {
                 feature = .interface; name = "Lighthouse"; kind = .app
             } else if let path = Self.path(e.pid) {
-                if path == WT.helperInstallPath { feature = .helper; name = "io.watchtower.helper" }
-                else if path == DPI.installPath { feature = .dpi; name = "io.watchtower.dpi" }
-                else if path.contains("/Lighthouse Replay.app/") || path.contains("/Watchtower Replay.app/") { feature = .replay; name = "Lighthouse Replay" }
-                else if path.hasSuffix("/lighthouse-mcp") || path.hasSuffix("/watchtower-mcp") { feature = .ai; name = "lighthouse-mcp" }
+                if path == WT.helperInstallPath { feature = .helper; name = "io.lighthouse.helper" }
+                else if path == DPI.installPath { feature = .dpi; name = "io.lighthouse.dpi" }
+                else if path.contains("/Lighthouse Replay.app/") { feature = .replay; name = "Lighthouse Replay" }
+                else if path.hasSuffix("/lighthouse-mcp") { feature = .ai; name = "lighthouse-mcp" }
             }
             known[e.pid] = Known(start: start, feature: feature, name: name, kind: kind)
             if let feature { mine[e.pid] = (feature, name, kind) }

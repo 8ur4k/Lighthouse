@@ -74,7 +74,7 @@ final class AppAudioRoute: @unchecked Sendable {
         tapID = tap
         if muteOnly { return }
 
-        let aggUID = "io.watchtower.mixer.\(UUID().uuidString)"
+        let aggUID = "io.lighthouse.mixer.\(UUID().uuidString)"
         let dict: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Lighthouse Mixer",
             kAudioAggregateDeviceUIDKey: aggUID,

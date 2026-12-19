@@ -160,7 +160,7 @@ enum FeatureSelfTests {
         // A made-up install: a support folder and a preferences file appear between the two listings.
         let tag = "WTDetectiveTest-" + String(UUID().uuidString.prefix(6))
         let support = h + "/Library/Application Support/" + tag
-        let pref = h + "/Library/Preferences/io.watchtower.\(tag).plist"
+        let pref = h + "/Library/Preferences/io.lighthouse.\(tag).plist"
         let before = InstallPaths.snapshot()
         let start = Date()
         var r = InstallReport(title: "Test", trigger: .manual, started: start)
@@ -225,7 +225,7 @@ enum FeatureSelfTests {
         check(String(localized: "the writer of a script app is named after its script"), InstallWriter(L.chain(900_100).first!).name == "run" && w.name == "cp")
 
         // An item only another app touched is left out even when the before/after listing finds it new.
-        let foreign = h + "/Library/Application Support/io.watchtower.\(tag).other"
+        let foreign = h + "/Library/Application Support/io.lighthouse.\(tag).other"
         let before = InstallPaths.snapshot()
         var r = InstallReport(title: "Test", trigger: .manual, started: Date())
         try? FileManager.default.createDirectory(atPath: foreign, withIntermediateDirectories: true)
@@ -244,9 +244,9 @@ enum FeatureSelfTests {
         let fm = FileManager.default
         let h = InstallPaths.home
         let pref = h + "/Library/Preferences"
-        let replaced = pref + "/io.watchtower.\(tag).replaced.plist"
-        let changed = pref + "/io.watchtower.\(tag).changed.plist"
-        let deleted = pref + "/io.watchtower.\(tag).deleted.plist"
+        let replaced = pref + "/io.lighthouse.\(tag).replaced.plist"
+        let changed = pref + "/io.lighthouse.\(tag).changed.plist"
+        let deleted = pref + "/io.lighthouse.\(tag).deleted.plist"
         for p in [replaced, changed, deleted] { fm.createFile(atPath: p, contents: Data("<plist>before</plist>".utf8)) }
         let before = InstallPaths.snapshot()
         var r = InstallReport(title: "Test", trigger: .manual, started: Date().addingTimeInterval(2.5))

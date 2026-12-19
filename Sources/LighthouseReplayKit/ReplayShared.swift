@@ -3,44 +3,30 @@ import AVFoundation
 import Carbon.HIToolbox
 import LighthouseKit
 
-/// Identifiers and locations of the Replay Buffer service (`io.watchtower.replay`): a user-level launchd agent (a small
+/// Identifiers and locations of the Replay Buffer service (`io.lighthouse.replay`): a user-level launchd agent (a small
 /// menu bar app, `Lighthouse Replay.app`) that keeps the last minutes of the screen on disk. It is installed, disabled
 /// and removed on its own, starts at login and works whether or not the Lighthouse app runs. Everything lives in the
 /// user's own folders, so no administrator prompt is ever needed.
 public enum Replay {
-    public static let label = "io.watchtower.replay"
+    public static let label = "io.lighthouse.replay"
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 13
+    public static let serviceBuild = 14
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, buffer and control socket: one folder, removed as a whole on uninstall.
-    public static var supportDir: URL { home.appendingPathComponent("Library/Application Support/Watchtower Replay", isDirectory: true) }
+    public static var supportDir: URL { home.appendingPathComponent("Library/Application Support/Lighthouse Replay", isDirectory: true) }
     public static var bundleURL: URL { supportDir.appendingPathComponent("Lighthouse Replay.app", isDirectory: true) }
-    /// The bundle's name before the rename (service build ≤ 12); an update removes it.
-    public static var legacyBundleURL: URL { supportDir.appendingPathComponent("Watchtower Replay.app", isDirectory: true) }
     public static var executableURL: URL { bundleURL.appendingPathComponent("Contents/MacOS/LighthouseReplay") }
     public static var plistURL: URL { home.appendingPathComponent("Library/LaunchAgents/\(label).plist") }
     public static var configURL: URL { supportDir.appendingPathComponent("settings.json") }
     public static var socketPath: String { supportDir.appendingPathComponent("control.sock").path }
     public static var bufferDir: URL { supportDir.appendingPathComponent("buffer", isDirectory: true) }
     public static var disabledMarker: URL { supportDir.appendingPathComponent("service-disabled") }
-    public static var logURL: URL { home.appendingPathComponent("Library/Logs/Watchtower/replay.log") }
-    /// ~/Movies/Lighthouse Replay. Before the rename it was ~/Movies/Watchtower Replay: the service (build ≥ 13) renames it at
-    /// start (`migrateLegacyRecordings`); until then the old folder is used, so clips never seem to vanish.
-    public static var defaultRecordingsDir: URL {
-        let current = home.appendingPathComponent("Movies/Lighthouse Replay", isDirectory: true)
-        if !FileManager.default.fileExists(atPath: current.path), FileManager.default.fileExists(atPath: legacyRecordingsDir.path) { return legacyRecordingsDir }
-        return current
-    }
-    public static var legacyRecordingsDir: URL { home.appendingPathComponent("Movies/Watchtower Replay", isDirectory: true) }
-    public static func migrateLegacyRecordings() {
-        let fm = FileManager.default
-        let current = home.appendingPathComponent("Movies/Lighthouse Replay", isDirectory: true)
-        guard !fm.fileExists(atPath: current.path), fm.fileExists(atPath: legacyRecordingsDir.path) else { return }
-        try? fm.moveItem(at: legacyRecordingsDir, to: current)
-    }
+    public static var logURL: URL { home.appendingPathComponent("Library/Logs/Lighthouse/replay.log") }
+    /// ~/Movies/Lighthouse Replay.
+    public static var defaultRecordingsDir: URL { home.appendingPathComponent("Movies/Lighthouse Replay", isDirectory: true) }
     /// Other traces macOS keeps for the bundle identifier (removed on uninstall).
     public static var traces: [URL] {
         ["Library/Preferences/\(label).plist", "Library/Caches/\(label)", "Library/HTTPStorages/\(label)",
@@ -48,7 +34,7 @@ public enum Replay {
     }
 
     /// Posted by the service (distributed notification) when the user asks for the settings in the Lighthouse app.
-    public static let openSettingsNotification = "io.watchtower.replay.open-settings"
+    public static let openSettingsNotification = "io.lighthouse.replay.open-settings"
     public static let sampleRate = 48_000.0
 }
 

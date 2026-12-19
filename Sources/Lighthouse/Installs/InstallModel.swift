@@ -468,7 +468,7 @@ enum InstallPaths {
         "/Library/Caches/com.apple.", "/Library/Logs/DiagnosticReports", "/.Spotlight-V100", "/.fseventsd", "/Volumes/",
         "/private/var/db/CoreDuet", "/private/var/db/biome", "/private/var/db/locationd", "/private/var/db/timed",
         home + "/Library/Caches/com.apple.", home + "/Library/Biome", home + "/Library/Metadata", home + "/Library/Assistant",
-        home + "/Library/Application Support/Lighthouse", home + "/Library/Application Support/Watchtower", home + "/Library/Logs/Watchtower", home + "/Library/Suggestions",
+        home + "/Library/Application Support/Lighthouse", home + "/Library/Logs/Lighthouse", home + "/Library/Suggestions",
         home + "/Library/Application Support/com.apple.", home + "/Library/Containers/com.apple.", home + "/Library/Group Containers/group.com.apple.",
         home + "/Library/Caches/CloudKit", home + "/Library/Mail", home + "/Library/Messages", home + "/Library/Safari",
         home + "/Library/Daemon Containers", home + "/Library/IntelligencePlatform", home + "/Library/Trial",

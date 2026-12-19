@@ -21,8 +21,6 @@ cp "$BIN/Lighthouse" "$APP/Contents/MacOS/Lighthouse"
 cp "$BIN/LighthouseHelper" "$APP/Contents/Helpers/LighthouseHelper"
 cp "$BIN/LighthouseDPI" "$APP/Contents/Helpers/LighthouseDPI"
 cp "$BIN/lighthouse-mcp" "$APP/Contents/Helpers/lighthouse-mcp"
-# Before the rename the bridge was watchtower-mcp: MCP settings that name it keep working.
-ln -s lighthouse-mcp "$APP/Contents/Helpers/watchtower-mcp"
 # Replay Buffer service: its own small app bundle (menu bar item, notifications, its own privacy permissions).
 RAPP="$APP/Contents/Helpers/Lighthouse Replay.app"
 mkdir -p "$RAPP/Contents/MacOS" "$RAPP/Contents/Resources"
@@ -45,18 +43,18 @@ for B in "$APP" "$RAPP" "$LAPP"; do
   cp -R Resources/Localization/en.lproj Resources/Localization/tr.lproj "$B/Contents/Resources/"
 done
 
-KC="$HOME/.watchtower-signing/watchtower-signing.keychain-db"
-ID="Watchtower Local Code Signing"
+KC="$HOME/.lighthouse-signing/lighthouse-signing.keychain-db"
+ID="Lighthouse Local Code Signing"
 if [ -f "$KC" ]; then
-  security unlock-keychain -p "$(cat "$HOME/.watchtower-signing/keychain.pass")" "$KC"
+  security unlock-keychain -p "$(cat "$HOME/.lighthouse-signing/keychain.pass")" "$KC"
   SIGN=(codesign --force --keychain "$KC" -s "$ID" -o runtime --timestamp=none)
 else
   echo "! No signing identity, using an ad-hoc signature (run scripts/setup-signing.sh)"
   SIGN=(codesign --force -s - -o runtime)
 fi
-"${SIGN[@]}" -i io.watchtower.helper "$APP/Contents/Helpers/LighthouseHelper"
-"${SIGN[@]}" -i io.watchtower.dpi "$APP/Contents/Helpers/LighthouseDPI"
-"${SIGN[@]}" -i io.watchtower.mcp "$APP/Contents/Helpers/lighthouse-mcp"
+"${SIGN[@]}" -i io.lighthouse.helper "$APP/Contents/Helpers/LighthouseHelper"
+"${SIGN[@]}" -i io.lighthouse.dpi "$APP/Contents/Helpers/LighthouseDPI"
+"${SIGN[@]}" -i io.lighthouse.mcp "$APP/Contents/Helpers/lighthouse-mcp"
 "${SIGN[@]}" --entitlements Resources/Replay.entitlements "$RAPP"
 "${SIGN[@]}" --entitlements Resources/Lab.entitlements "$LAPP"
 "${SIGN[@]}" --entitlements Resources/Lighthouse.entitlements "$APP"

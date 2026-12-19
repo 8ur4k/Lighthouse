@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import LighthouseKit
 
-// Lighthouse privileged helper (launchd daemon io.watchtower.helper, runs as root).
+// Lighthouse privileged helper (launchd daemon io.lighthouse.helper, runs as root).
 //   --version          print the protocol version and exit
 //   --selftest         run parser / filter / rule-syntax checks (no root needed)
 //   --uid <uid>        the user allowed to connect (set by the installer)

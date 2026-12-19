@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import LighthouseKit
 
-/// The service's pf rules (anchor `com.apple/251.WatchtowerDPI`).
+/// The service's pf rules (anchor `com.apple/251.LighthouseDPI`).
 ///
 /// macOS pf only redirects traffic that *arrives* on an interface, so the Mac's own outgoing connections are first
 /// routed onto the loopback interface (`route-to lo0`), where `rdr` hands them to the local relay. Only sockets of
@@ -41,7 +41,7 @@ final class PFManager {
         if blockQUIC {
             filter.append("block return out quick on ! lo0 proto udp from any to ! <wtdpi_skip> port 443 user > 0")
         }
-        return (["# Watchtower DPI Bypass - managed by io.watchtower.dpi, do not edit", skipTable] + rdr + filter).joined(separator: "\n") + "\n"
+        return (["# Lighthouse DPI Bypass - managed by io.lighthouse.dpi, do not edit", skipTable] + rdr + filter).joined(separator: "\n") + "\n"
     }
 
     /// Syntax check without touching the running firewall (works without root).

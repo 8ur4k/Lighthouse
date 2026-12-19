@@ -11,7 +11,7 @@ public enum Lab {
         return appleDomains.contains { h == $0 || h.hasSuffix("." + $0) } || h.hasSuffix(".apple")
     }
 
-    public static let bundleID = "io.watchtower.lab"
+    public static let bundleID = "io.lighthouse.lab"
 
     /// ~/Library/Application Support/Lighthouse/Lab
     public static var dir: URL { WT.userDataDir.appendingPathComponent("Lab", isDirectory: true) }

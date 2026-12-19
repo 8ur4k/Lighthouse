@@ -5,26 +5,21 @@ devices and security, with an optional root helper, DeepSeek AI and an MCP bridg
 Turkish (Settings › General › Language). Everything in the repo (code, comments, README, media) is English.
 The owner is non‑technical and writes in Turkish; answer in Turkish.
 
-## The name (Watchtower → Lighthouse, 1.6.7)
-- The app was called Watchtower up to 1.6.6 (the icon and launch animation were always a lighthouse). The repo is
-  github.com/8ur4k/Lighthouse (GitHub redirects the old URL, so older copies still find the feed). Everything the user
-  sees, file and folder names, targets and source folders are Lighthouse; GitHub releases ≤ 1.6.6 were retitled.
-- **Kept on purpose** (installed copies depend on them; changing one resets permissions or orphans a service): every
-  `io.watchtower.*` identifier (bundle IDs, launchd labels, defaults domain, sockets, notification names), the signing
-  identity "Watchtower Local Code Signing" and `~/.watchtower-signing`, root folders `/Library/Application Support/Watchtower
-  Helper|DPI`, `/Library/Logs/Watchtower`, `~/Library/Application Support/Watchtower Replay` (Replay's support folder),
-  pf anchors `250.Watchtower` / `251.WatchtowerDPI`, the /etc/hosts markers, the helper's pf comment line, the lab
-  guest's "Watchtower Lab Recorder". Old zips keep their names (`Watchtower-<v>-<b>.zip` inside `Watchtower.app`).
-- Migration (`App/AppRename`): the old updater installs the new bundle at `…/Watchtower.app`; at its first normal start the
-  new app moves itself to `…/Lighthouse.app` (Applications folders only), starts again from there, re-registers the login
-  item and moves Claude Desktop's MCP entry to the new bridge. `WT.userDataDir` uses `…/Application Support/Lighthouse`,
-  falling back to `…/Watchtower` until `migrateLegacyDataDir` renames it — **only on a normal start** (never demo, self-tests
-  or other `--` runs: a self-test of a new build once renamed the folder of the older copy still running). Replay
-  (service build 13) renames `~/Movies/Watchtower Replay` and removes the old `Watchtower Replay.app` on its update;
-  `Replay.defaultRecordingsDir` falls back to the old folder until then. `Contents/Helpers/watchtower-mcp` is a link to
-  `lighthouse-mcp`. The helper/DPI accept a client ending in `/MacOS/Lighthouse` or `/MacOS/Watchtower` (unsigned test
-  path only; signed ones check identifier + leaf). Process/path matchers (Install Detective, Self Control, known
-  processes) accept both names. `scripts/test-update.sh` writes into the data folder that exists.
+## The name (Watchtower → Lighthouse)
+- The app was called Watchtower up to 1.6.6; 1.6.7–1.6.8 renamed what the user sees but kept the `io.watchtower.*`
+  identifiers. **1.6.9 dropped every old identifier** (owner's wish, 2026-12-19): bundle IDs / labels / sockets /
+  notifications `io.lighthouse.*`, root folders `/Library/Application Support/Lighthouse Helper|DPI`, `/Library/Logs/Lighthouse`,
+  Replay's `~/Library/Application Support/Lighthouse Replay`, pf anchors `250.Lighthouse` / `251.LighthouseDPI`, hosts markers,
+  signing identity "Lighthouse Local Code Signing" in `~/.lighthouse-signing` (new certificate, new leaf).
+- Consequence: a copy ≤ 1.6.8 cannot update to ≥ 1.6.9 (its updater refuses another bundle ID / leaf, "Bundle ID mismatch").
+  Users uninstall it (Settings › General › Uninstall, 1.6.8) and install fresh; every permission is granted again.
+- The old names live ONLY in `App/LegacyCleanup.swift` (never written, only removed): at a normal start (not demo / `--` runs)
+  it takes over `~/Library/Application Support/Watchtower` and the old defaults domain (not `onboardingDone`), then cleans the
+  user-side leftovers (old Replay agent, its folder, `~/Movies/Watchtower Replay` → `Lighthouse Replay` if absent, prefs,
+  caches, TCC, old app copies → Trash, Claude Desktop entry for `watchtower-mcp`). `LegacyCleanup.rootScript` (guarded, every
+  line `|| true`) stops the old helper/DPI and removes their pf anchors, pipes, hosts block, folders and TCC entries; it runs
+  inside the helper and DPI install scripts and the full uninstall (no extra password prompt). Lab base images made before
+  still hold the old recorder: `LabAnalysis` filters both names.
 - README media: `scripts/make-media.sh` → stills, `tour.mp4`/`hero.gif` (`scripts/compose-tour.py`: launch animation, one
   zoomed scene per feature with a caption, a closing card; zoom regions measured on a 1595×936 demo window) and the
   Replay censor scene + `replay-censor.gif` from `scripts/make-censor-clip.py` (drawn chat app + WhatsApp-style window, both
@@ -61,6 +56,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   to the newest release); a zip is downloaded from its own tag `v<version>`. Until 1.6.2 the app had the developer's
   local feed path baked into Info.plist (`WTUpdateFeed`, with the user name); 1.6.3 removed it. Remote installs need the SHA-256 and our leaf signature.
   The first GitHub release must be ≥ 1.5.11 (older builds have no GitHub fallback).
+- Self-update needs macOS "App Management" on copies downloaded from the internet (Gatekeeper-checked bundles are
+  protected; our self-signed cert has no Team ID, so not even our own updater may replace the bundle). Found 2026-12-19: a
+  friend's Mac logged `kTCCServiceSystemPolicyAppBundles`, the install script's `mv` failed and the old version silently
+  restarted for several releases. Locally built copies are not protected, so this Mac never sees it. `SelfUpdateCheck`
+  (AppCore) writes/removes a probe file in the bundle (EPERM = App Management; also detects App Translocation and no write
+  access); the first-run guide lists "App Management (updates)" as required, `install()` checks before downloading and
+  opens the Settings pane, and the install script writes `result` (ok / move / copy) that the next start reports.
 - README media live in `docs/media` and come ONLY from demo mode: `scripts/make-media.sh` (needs `dist/Lighthouse.app`,
   ffmpeg, screen recording permission) runs `Lighthouse --demo` next to the installed copy and renders the stills, the
   captioned tour (`tour.mp4`), `hero.gif` (launch animation via `--intro-video` + tour) and the feature GIFs. Never capture
@@ -71,8 +73,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Views that read the system directly need a demo guard (e.g. mixer `viewAppeared`, `bluetoothAuthorized`). Scripts drive
   it with `Lighthouse --demo-show "section/tab|caption"` and find the window with `--window-id <pid>`. A new screen or
   field shown in the README needs demo data here, never real data.
-- Signing identity: "Watchtower Local Code Signing" in `~/.watchtower-signing/watchtower-signing.keychain-db`
-  (password in `~/.watchtower-signing/keychain.pass`; created by `scripts/setup-signing.sh`). The stable leaf
+- Signing identity: "Lighthouse Local Code Signing" in `~/.lighthouse-signing/lighthouse-signing.keychain-db`
+  (password in `~/.lighthouse-signing/keychain.pass`; created by `scripts/setup-signing.sh`). The stable leaf
   certificate keeps TCC permissions across updates and lets the helper / agent socket authenticate clients.
 
 ## Privileged helper notes
@@ -83,13 +85,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   helper therefore must never offer arbitrary root code execution or arbitrary root writes/deletes: no password-free
   self-update (removed on purpose), root deletion only for leftover locations with a symlink-safe check
   (`DeletionCheck`), critical system processes are never signalled or slowed (`CriticalProcesses`), and clients must be
-  the app itself (identifier `io.watchtower.app` + leaf cert). Root scripts go to osascript inline (base64), never via
+  the app itself (identifier `io.lighthouse.app` + leaf cert). Root scripts go to osascript inline (base64), never via
   a file; the install script re-verifies the copied helper with `codesign -R` as root. Keep it that way.
 - `LighthouseHelper --selftest` (no root) checks the packet parsers, the kernel BPF program and pf rule syntax
   (`pfctl -n`); `--socket <path>` runs an unprivileged test server for protocol checks.
 - libpcap cannot compile filter expressions for the pktap link type, so the kernel filter is hand-assembled in
   `BPF.swift`. `pcap_set_pktap_hdr_v` is not exported on arm64 — do not call it.
-- Per-app block/limit = pf rules on each socket's local port, refreshed every second in anchor `com.apple/250.Watchtower`
+- Per-app block/limit = pf rules on each socket's local port, refreshed every second in anchor `com.apple/250.Lighthouse`
   (loopback untouched); limits use dummynet pipes 61001+. Domain blocks live in a marked /etc/hosts section.
 - Helper protocol 5: `watchPackets` takes `pids` (every process of an app; `pid` kept for old apps) and each packet event
   carries a 10th element, base64 of the IP packet (headers + up to 1 KB payload). The app decodes it
@@ -127,15 +129,15 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   behind it, so fs_usage ran on after the app turned it off. `--selftest` floods it with a stand-in command.
 
 ## DPI Bypass service notes
-- `Sources/LighthouseDPI` is a second, independent root launchd daemon `io.watchtower.dpi` (binary
-  `/Library/PrivilegedHelperTools/io.watchtower.dpi`, plist `/Library/LaunchDaemons/io.watchtower.dpi.plist`, settings
-  `/Library/Application Support/Watchtower DPI`, log `/Library/Logs/Watchtower/dpi.log`, socket
-  `/var/run/io.watchtower.dpi/control.sock`). It works without the app and starts at boot. The app (`Engine/DPIClient`,
+- `Sources/LighthouseDPI` is a second, independent root launchd daemon `io.lighthouse.dpi` (binary
+  `/Library/PrivilegedHelperTools/io.lighthouse.dpi`, plist `/Library/LaunchDaemons/io.lighthouse.dpi.plist`, settings
+  `/Library/Application Support/Lighthouse DPI`, log `/Library/Logs/Lighthouse/dpi.log`, socket
+  `/var/run/io.lighthouse.dpi/control.sock`). It works without the app and starts at boot. The app (`Engine/DPIClient`,
   `UI/DPI/DPIView`) only shows its status, changes settings, installs/updates it (admin prompt, same osascript + `codesign -R`
   route as the helper), disables it (marker file + `launchctl disable`) or removes it. Shared types: `LighthouseKit/DPIShared`.
 - Raise `DPI.serviceBuild` whenever the service code changes (the app then offers "Update"); raise `DPI.version` only for
   an incompatible control-protocol change (the app then calls the service outdated).
-- pf anchor `com.apple/251.WatchtowerDPI` (after the helper's 250) sends users' (uid > 0) TCP 80/443, and DNS when secure DNS
+- pf anchor `com.apple/251.LighthouseDPI` (after the helper's 250) sends users' (uid > 0) TCP 80/443, and DNS when secure DNS
   is on, through `route-to lo0` + `rdr` to the local relay (127.0.0.1:18443) / DNS forwarder (:18053). The service runs as
   root, so its own upstream sockets are never redirected (no loops). Original destination: DIOCNATLOOK, fallback the libproc
   socket table. pf cannot match apps: the per-app scope is decided in the relay (other apps are relayed untouched).
@@ -180,11 +182,11 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   site directly before a relayed try: the reset puts Türk Telekom into its strict phase (wait a minute or more).
 
 ## Replay Buffer notes
-- `Sources/LighthouseReplay` is a user-level launchd agent `io.watchtower.replay` (NOT root: ScreenCaptureKit needs the user
+- `Sources/LighthouseReplay` is a user-level launchd agent `io.lighthouse.replay` (NOT root: ScreenCaptureKit needs the user
   session). It is its own LSUIElement bundle `Lighthouse Replay.app` (built into `Contents/Helpers/`, entitlement
   `device.audio-input`), installed by the app (`Engine/ReplayClient`, no admin prompt) to
-  `~/Library/Application Support/Watchtower Replay/` (bundle, `settings.json`, `buffer/`, `control.sock`), plist
-  `~/Library/LaunchAgents/io.watchtower.replay.plist`, log `~/Library/Logs/Watchtower/replay.log`; recordings default to
+  `~/Library/Application Support/Lighthouse Replay/` (bundle, `settings.json`, `buffer/`, `control.sock`), plist
+  `~/Library/LaunchAgents/io.lighthouse.replay.plist`, log `~/Library/Logs/Lighthouse/replay.log`; recordings default to
   `~/Movies/Lighthouse Replay`. Uninstall removes all of that, the LaunchServices entry and the TCC grants (tccutil);
   recordings only on request (to the Trash). Raise `Replay.serviceBuild` whenever the service changes.
 - Shared code `Sources/LighthouseReplayKit`: `ReplayConfig` (merge-with-defaults loading), `ReplayPipeline` (joins buffer
@@ -266,7 +268,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `editor-save.json` in the support folder) and closes the window; its arrow offers "Save with settings just for this clip…"
   (asked once, not remembered). The clip is written by `ReplayBackgroundSaves` to a hidden `.<name>.saving-edit-….<ext>`;
   the editor process stays without a Dock icon until done (`quitWhenIdle`), posts progress (distributed
-  `io.watchtower.replay.saveProgress`) and Lighthouse shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
+  `io.lighthouse.replay.saveProgress`) and Lighthouse shows a "Kaydediliyor %" tile (`ReplayLibrary.saving`).
   "Split sounds" is part of the undo history. An open gap (removed, not closed, between kept parts) stays in the result
   black and silent (`ReplayEdit.isBlankIndex`), in the preview and the saved file; a closed gap and trimmed ends are
   left out.
@@ -344,7 +346,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   snapshot (`tmutil localsnapshot`: works as the user, near instant; pending dates in `installSnapshots`, deleted after use or
   at the next start). After the report, items that existed before and were deleted / replaced (`replaced`: there before, born
   during the recording) / changed are copied out of it: the helper mounts it read-only (mounting needs root,
-  `/var/run/io.watchtower.helper/snapshot`), the app copies home-folder items into `installs/<id>.backup/`, the helper keeps the
+  `/var/run/io.lighthouse.helper/snapshot`), the app copies home-folder items into `installs/<id>.backup/`, the helper keeps the
   others in `Lighthouse Helper/install-backups/<id>/` (root 0700, only places `DeletionCheck` allows, no links on the way,
   ≤ 2 GB an item / 4 GB a call). Restore never overwrites and only copies what the helper saved itself (ownership kept), so it
   is no arbitrary root write. "Remove Without Leftovers" puts them back (current version first to the Trash / helper delete);
@@ -382,7 +384,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   programs, signer, servers, later changes; Terminal lines only as counts) → `aiReview` with flagged items by id.
 
 ## Analysis Lab (1.7) notes
-- `Sources/LighthouseLab` = `Contents/Helpers/Lighthouse Lab.app` (`io.watchtower.lab`, entitlement `com.apple.security.virtualization`,
+- `Sources/LighthouseLab` = `Contents/Helpers/Lighthouse Lab.app` (`io.lighthouse.lab`, entitlement `com.apple.security.virtualization`,
   works with our self-signed leaf). A throwaway macOS VM (Virtualization.framework) per analysis; the app (`Lab/LabModel`,
   `UI/Lab`) only starts it (`--install`, `--setup`, `--run <id>`) and reads JSON files in `~/Library/Application Support/Lighthouse/Lab`
   (`state.json`, `runs/<id>/run.json|status.json|network.jsonl|agent.log|report.json`; shared types `LighthouseKit/LabShared`).
@@ -425,7 +427,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   - Shutdown: `requestStop` shows "shut down now?" in the guest; the session presses Return after 2.5 s.
   - Clean copies: Safari restored setup tabs as if the program opened them; the setup scripts turn off window restoring.
   - `WT_LAB_DEV=1` (e.g. `launchctl setenv`) makes the lab accept typed text via the distributed notification
-    `io.watchtower.lab.type` (Turkish Q key codes; for driving setup in tests only). Unset it afterwards.
+    `io.lighthouse.lab.type` (Turkish Q key codes; for driving setup in tests only). Unset it afterwards.
 
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
@@ -487,10 +489,10 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 ## Layout
 - `Sources/LighthouseKit` — shared by app + helper + bridge: JSONValue, LineSocket (newline JSON over unix
   sockets), Nettop parser/runner, HelperProtocol (commands/events, NetPolicy), CodeSign, ProcCounters, Fmt.
-- `Sources/LighthouseHelper` — root launchd daemon `io.watchtower.helper` (pf anchor `com.apple/250.Watchtower`,
+- `Sources/LighthouseHelper` — root launchd daemon `io.lighthouse.helper` (pf anchor `com.apple/250.Lighthouse`,
   dummynet pipes, /etc/hosts block markers, pktap capture with DNS/SNI/HTTP host sniffing, fs_usage, procStats).
-  Socket `/var/run/io.watchtower.helper/helper.sock`; clients must be signed with our leaf cert.
-- `Sources/LighthouseDPI` — `io.watchtower.dpi` DPI bypass daemon (relay, desync, DoH forwarder, pf), bundled at
+  Socket `/var/run/io.lighthouse.helper/helper.sock`; clients must be signed with our leaf cert.
+- `Sources/LighthouseDPI` — `io.lighthouse.dpi` DPI bypass daemon (relay, desync, DoH forwarder, pf), bundled at
   `Contents/Helpers/LighthouseDPI` and installed from the app's "DPI Bypass" tab.
 - `Sources/LighthouseReplay`, `Sources/LighthouseReplayKit` — Replay Buffer service and its shared code (see above).
 - `Sources/LighthouseMCP` — `lighthouse-mcp` stdio⇄unix-socket bridge to the app's agent socket
@@ -514,7 +516,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (names such as "DeepSeek" or "PID" may stay).
 - `AppLanguage` (Settings › General › Language): a new install starts in English; a copy set up before 1.6 (Turkish only
   back then, `onboardingDone` already true) keeps Turkish. The choice is stored as `appLanguage` and written to `AppleLanguages` for
-  the app domain and `io.watchtower.replay` in `LighthouseApp.init`, before any text loads (so it applies in that same
+  the app domain and `io.lighthouse.replay` in `LighthouseApp.init`, before any text loads (so it applies in that same
   launch). A change applies at once, no restart (1.6.3): `LighthouseReplayKit/LiveLanguage` gives `Bundle.main` a subclass
   that answers `String(localized:)` (private `_localizedStringForKey:value:table:localizations:`, called with nil) and
   `NSLocalizedString` from the chosen lproj; SwiftUI `Text` looks up with the environment locale, so every window root

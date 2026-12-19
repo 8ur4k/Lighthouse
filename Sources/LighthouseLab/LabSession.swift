@@ -59,7 +59,7 @@ final class LabSession: NSObject, VZVirtualMachineDelegate, NSWindowDelegate {
         window.contentView = root
         window.title = title
         if ProcessInfo.processInfo.environment["WT_LAB_DEV"] == "1" {
-            DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.watchtower.lab.type"), object: nil, queue: .main) { [weak self] n in
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.lighthouse.lab.type"), object: nil, queue: .main) { [weak self] n in
                 guard let self, let text = n.object as? String else { return }
                 LabKeyboard.type(text, into: self.view, window: self.window)
             }
@@ -157,7 +157,7 @@ final class ClosureButton: NSButton {
 }
 
 /// Typing into the lab Mac with real key codes for its Turkish Q keyboard (development aid: `WT_LAB_DEV=1` makes the lab
-/// listen for the distributed notification `io.watchtower.lab.type`, whose object is the text; never on otherwise).
+/// listen for the distributed notification `io.lighthouse.lab.type`, whose object is the text; never on otherwise).
 enum LabKeyboard {
     // (key code, shift, option) for the Turkish Q layout.
     static let map: [Character: (UInt16, Bool, Bool)] = {

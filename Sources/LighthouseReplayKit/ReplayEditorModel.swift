@@ -731,7 +731,7 @@ public enum ReplayBackgroundSaves {
     /// The editor process quits once no window is open and nothing is being written.
     public static var quitWhenIdle = false
     /// Distributed: userInfo "file" (the final file name) and "progress" (0…1).
-    public static let progressNotification = Notification.Name("io.watchtower.replay.saveProgress")
+    public static let progressNotification = Notification.Name("io.lighthouse.replay.saveProgress")
 
     /// Marker in the hidden file a clip is written to before it gets its name (the service uses the same).
     public static let savingMarker = ".saving-"

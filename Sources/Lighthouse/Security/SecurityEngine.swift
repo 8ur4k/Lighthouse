@@ -241,7 +241,7 @@ final class SecurityModel {
             case .invalid:
                 out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: String(localized: "Broken code signature: the program may have been changed after it was signed."), signing: sig, level: 2))
             case .adhoc:
-                if !path.contains("/Homebrew/") && !path.hasPrefix("/opt/homebrew") && !path.contains("/.cargo/") && !path.contains("Lighthouse") && !path.contains("Watchtower") {
+                if !path.contains("/Homebrew/") && !path.hasPrefix("/opt/homebrew") && !path.contains("/.cargo/") && !path.contains("Lighthouse") {
                     out.append(SuspiciousProcess(pid: p.pid, name: p.name, path: path, reason: String(localized: "Ad-hoc signed: usually developer tools or self-built programs."), signing: sig, level: 0))
                 }
             default: break
