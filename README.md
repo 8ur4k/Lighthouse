@@ -15,9 +15,9 @@ It shows what is going on and why, and lets you act on it in one click.
 
 <br>
 
-<img src="docs/media/hero.gif" width="880" alt="Lighthouse's launch animation, then one short scene per feature">
+<img src="docs/media/hero.gif?v=2" width="880" alt="Lighthouse's launch animation, then one short scene per feature">
 
-<sub>Every picture on this page shows made-up demo data (<code>Lighthouse --demo</code>), never a real Mac. <a href="docs/media/tour.mp4">Watch the tour in full quality</a>.</sub>
+<sub>Every picture on this page shows made-up demo data (<code>Lighthouse --demo</code>), never a real Mac. <a href="docs/media/tour.mp4?v=2">Watch the tour in full quality</a>.</sub>
 
 </div>
 
@@ -45,7 +45,7 @@ The interface is in **English** and **Turkish** (Settings › General › Langua
 
 ## Overview: your Mac's health on one screen
 
-<img src="docs/media/overview.png" alt="Overview screen with a health score, live gauges and smart findings">
+<img src="docs/media/overview.png?v=2" alt="Overview screen with a health score, live gauges and smart findings">
 
 A health score, live gauges and **what needs your attention right now**. When Lighthouse notices something (an app
 wearing out the CPU, the disk filling up, the microphone left on), it tells you itself.
@@ -56,8 +56,8 @@ wearing out the CPU, the disk filling up, the microphone left on), it tells you 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/network-live.gif" alt="Live per-app network usage"></td>
-<td width="50%"><img src="docs/media/network-connections.png" alt="Every connection with its destination and purpose"></td>
+<td width="50%"><img src="docs/media/network-live.gif?v=2" alt="Live per-app network usage"></td>
+<td width="50%"><img src="docs/media/network-connections.png?v=2" alt="Every connection with its destination and purpose"></td>
 </tr>
 <tr>
 <td><b>Which app downloads how much</b>, live, second by second. With a VPN on, the real destinations still show.</td>
@@ -68,13 +68,13 @@ wearing out the CPU, the disk filling up, the microphone left on), it tells you 
 **Live packet inspector.** Watch an app's packets: DNS, TLS server names, QUIC and plain HTTP are made readable. Save a
 30-second `.pcap` for Wireshark. Encrypted content stays encrypted; Lighthouse never claims otherwise.
 
-<img src="docs/media/network-history.png" alt="Daily network usage history per app">
+<img src="docs/media/network-history.png?v=2" alt="Daily network usage history per app">
 
 ---
 
 ## ⚡ Performance
 
-<img src="docs/media/performance.png" alt="Per-app CPU, memory, GPU, energy, disk and network">
+<img src="docs/media/performance.png?v=2" alt="Per-app CPU, memory, GPU, energy, disk and network">
 
 CPU, memory, **GPU**, disk and energy, app by app. Quit, pause, change priority or move an app to the efficiency cores
 from here. Critical system processes are never stopped.
@@ -85,8 +85,8 @@ from here. Critical system processes are never stopped.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/storage-map.png" alt="Ring map of the disk"></td>
-<td width="50%"><img src="docs/media/storage-cleanup.png" alt="Smart cleanup groups with risk levels"></td>
+<td width="50%"><img src="docs/media/storage-map.png?v=2" alt="Ring map of the disk"></td>
+<td width="50%"><img src="docs/media/storage-cleanup.png?v=2" alt="Smart cleanup groups with risk levels"></td>
 </tr>
 <tr>
 <td><b>Ring map.</b> The whole disk is scanned in seconds. Click a ring to step into a folder. Every file shows a preview, its dates, where it was downloaded from and which app made it.</td>
@@ -103,8 +103,8 @@ writing what right now).
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/devices-radar.png" alt="Bluetooth radar with nearby devices and a tracker warning"></td>
-<td width="50%"><img src="docs/media/devices-bluetooth.png" alt="Bluetooth devices with battery levels"></td>
+<td width="50%"><img src="docs/media/devices-radar.png?v=2" alt="Bluetooth radar with nearby devices and a tracker warning"></td>
+<td width="50%"><img src="docs/media/devices-bluetooth.png?v=2" alt="Bluetooth devices with battery levels"></td>
 </tr>
 </table>
 
@@ -118,8 +118,8 @@ disks, audio devices, who is using the camera and microphone right now, and disp
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/sound-live.gif" alt="Per-app volume sliders with live levels"></td>
-<td width="50%"><img src="docs/media/sound-mixer.png" alt="Sound Mixer with outputs and microphone priority"></td>
+<td width="50%"><img src="docs/media/sound-live.gif?v=2" alt="Per-app volume sliders with live levels"></td>
+<td width="50%"><img src="docs/media/sound-mixer.png?v=2" alt="Sound Mixer with outputs and microphone priority"></td>
 </tr>
 </table>
 
@@ -133,8 +133,8 @@ switches to the right one by itself.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/security.png" alt="Security score and macOS protections"></td>
-<td width="50%"><img src="docs/media/security-startup.png" alt="Startup items with risk notes"></td>
+<td width="50%"><img src="docs/media/security.png?v=2" alt="Security score and macOS protections"></td>
+<td width="50%"><img src="docs/media/security-startup.png?v=2" alt="Startup items with risk notes"></td>
 </tr>
 <tr>
 <td>A <b>security score</b> and the state of macOS protections: SIP, Gatekeeper, FileVault, firewall, XProtect…</td>
@@ -149,7 +149,7 @@ suspicious processes.
 
 ## 🕵️ Install Detective: what did an installation really do?
 
-<img src="docs/media/install-detective.png" alt="An Install Detective report with an AI review">
+<img src="docs/media/install-detective.png?v=2" alt="An Install Detective report with an AI review">
 
 When you open a `.dmg` or install a `.pkg`, Lighthouse starts recording by itself. Afterwards you get a report: **what was
 added, changed and deleted**, which program did each change (Endpoint Security), which servers it talked to, and what
@@ -161,7 +161,7 @@ For a week after, Lighthouse keeps following the app and adds what it changes la
 
 ## 🧪 Analysis Lab: try it somewhere else first
 
-<img src="docs/media/analysis-lab.png" alt="An Analysis Lab report: the file added a hidden login item and uploaded a document">
+<img src="docs/media/analysis-lab.png?v=2" alt="An Analysis Lab report: the file added a hidden login item and uploaded a document">
 
 Not sure about a download? Open it in a **throwaway virtual Mac** that lives on a network of its own. Lighthouse watches
 what it installs, which servers it contacts (HTTPS included) and what it does when the clock is moved forward, then
@@ -171,7 +171,7 @@ throws the virtual Mac away. Your own Mac never runs the file.
 
 ## 🌍 DPI Bypass: open internet without a VPN
 
-<img src="docs/media/dpi-bypass.png" alt="DPI Bypass status with relayed connections and secure DNS">
+<img src="docs/media/dpi-bypass.png?v=2" alt="DPI Bypass status with relayed connections and secure DNS">
 
 Some internet providers block sites by reading the first packet of a connection (the TLS ClientHello). DPI Bypass splits
 that packet so the provider can't read it, and sends a measured decoy first. Your traffic **goes to no server**: it is not
@@ -184,10 +184,14 @@ switches itself to safe mode if anything goes wrong.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/replay-buffer.png" alt="Replay Buffer clips and recording status"></td>
-<td width="50%"><img src="docs/media/replay-censor.png" alt="A saved clip: Notes is sharp, Messages and Mail are pixelated"></td>
+<td width="50%"><img src="docs/media/replay-buffer.png?v=2" alt="Replay Buffer clips and recording status"></td>
+<td width="50%"><img src="docs/media/replay-censor.png?v=2" alt="A saved clip played inside Lighthouse: the censored WhatsApp window is pixelated"></td>
 </tr>
 </table>
+
+<img src="docs/media/replay-censor.gif?v=2" alt="A made-up clip: WhatsApp opens over a chat app and is dragged around; it is pixelated from its first frame and wherever it moves">
+
+<sub>Made-up windows drawn for this page, not real apps or messages.</sub>
 
 The **last minutes** of your screen (and sound) are always kept ready. Press **⌥F10** (you can change it) and that moment
 is saved, like "save the last 15 minutes" on a game console.<br>
@@ -198,7 +202,7 @@ sharp), or are left out entirely, and their sound stays out too. Cut, split soun
 
 ## 🩺 Self Control: what does Lighthouse itself cost?
 
-<img src="docs/media/self-control.png" alt="Self Control: Lighthouse's own CPU, memory, GPU, disk and energy, split by feature">
+<img src="docs/media/self-control.png?v=2" alt="Self Control: Lighthouse's own CPU, memory, GPU, disk and energy, split by feature">
 
 A monitoring app shouldn't be what slows your Mac down. Self Control measures Lighthouse's own processes and splits the
 cost by feature. Switch everything (or one feature) to **LITE**, **ECO**, **NORMAL**, **ULTRA** or **MONSTER**.
@@ -207,7 +211,7 @@ cost by feature. Switch everything (or one feature) to **LITE**, **ECO**, **NORM
 
 ## 🤖 Assistant and Claude connection
 
-<img src="docs/media/assistant.png" alt="Assistant answering why the internet is slow">
+<img src="docs/media/assistant.png?v=2" alt="Assistant answering why the internet is slow">
 
 Ask **"What is slowing down my internet?"** or **"What are the biggest things I can safely delete?"**. The assistant
 looks at Lighthouse's data and answers; if it needs to act (quit an app, block, delete) it first shows an **approval card**.
@@ -285,8 +289,8 @@ flowchart LR
         CLAUDE["Claude / MCP client"]
     end
     subgraph Root["root (launchd daemons)"]
-        HELPER["io.watchtower.helper<br/>pf · dummynet · pktap · Endpoint Security"]
-        DPI["io.watchtower.dpi<br/>relay · desync · DoH"]
+        HELPER["Lighthouse Helper<br/>pf · dummynet · pktap · Endpoint Security"]
+        DPI["Lighthouse DPI<br/>relay · desync · DoH"]
     end
     CLAUDE --> MCP -- "agent.sock (approval card)" --> APP
     APP -- "helper.sock<br/>signature-checked" --> HELPER
@@ -318,7 +322,7 @@ flowchart LR
 <details>
 <summary><b>Security model</b></summary>
 
-- The helper only accepts commands from Lighthouse itself (`io.watchtower.app`) **signed with the same certificate**.
+- The helper only accepts commands from Lighthouse itself (its bundle identifier) **signed with the same certificate**.
 - The helper **never** runs arbitrary code as root or writes/deletes arbitrary places: deleting is limited to known
   leftover locations with a symlink-safe check, and critical system processes are never signalled.
 - Updating the helper always asks for the Mac password (password-free self-update was removed on purpose). The install
