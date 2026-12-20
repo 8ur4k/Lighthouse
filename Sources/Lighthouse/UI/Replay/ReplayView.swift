@@ -300,6 +300,12 @@ private struct ReplayAttentionCard: View {
                     Button("Open Settings…") { r.requestPermissions() }
                 }
             }
+            if r.config.directAudio && r.config.systemAudio && s.audioCapturePermission == "denied" {
+                RNotice(symbol: "speaker.slash.fill", color: .orange, title: String(localized: "System audio recording permission not given"),
+                        detail: String(localized: "Replay records the sound through screen recording for now, so the Sound Mixer pauses while Replay runs. Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only.")) {
+                    Button("Open Settings…") { r.requestPermissions() }
+                }
+            }
             if !s.hotkeyFailed.isEmpty {
                 RNotice(symbol: "keyboard.badge.exclamationmark", color: .orange, title: String(localized: "Shortcut unavailable"),
                         detail: String(localized: "macOS or another app uses the key combination you chose. Choose another one."))
@@ -627,6 +633,12 @@ private struct ReplayAudioCard: View {
                 if c.systemAudio {
                     RRow(title: String(localized: "System sound level")) {
                         DBSlider(value: c.systemGainDB) { v in r.update { $0.systemGainDB = v } }
+                    }
+                }
+                if c.systemAudio || c.micEnabled {
+                    RRow(title: String(localized: "Take sound directly"),
+                         detail: String(localized: "Records the sound without macOS screen recording, so the Sound Mixer keeps working while Replay runs and pauses only for other apps' screen shares. Asks for the system audio recording permission once. Clips get the apps' original sound, without the mixer's changes.")) {
+                        Toggle("", isOn: Binding(get: { c.directAudio }, set: { v in r.update { $0.directAudio = v } })).labelsHidden().toggleStyle(.switch)
                     }
                 }
                 Divider()

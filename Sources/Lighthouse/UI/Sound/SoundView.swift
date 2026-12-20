@@ -141,7 +141,7 @@ struct SoundView: View {
                         Button("Reset All") { m.resetAll() }.controlSize(.small)
                     }
                 }
-                if !m.pausedBy.isEmpty { MixerPausedNote() }
+                if m.paused { MixerPausedNote() }
                 if m.apps.isEmpty {
                     EmptyStateView(symbol: "speaker.zzz", title: String(localized: "No app playing sound"),
                                    message: String(localized: "An app shows up here when it starts playing sound; apps that played in the last 30 minutes and ones you adjusted stay in the list."))
@@ -153,7 +153,7 @@ struct SoundView: View {
                     }
                 }
                 Divider()
-                MixerPauseRuleView()
+                MixerPauseToggle()
             }
         }
     }

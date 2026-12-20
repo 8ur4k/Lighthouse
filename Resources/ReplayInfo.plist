@@ -37,6 +37,8 @@
 	<string>NSApplication</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Lighthouse Replay uses the microphone you choose to add your voice to Replay Buffer clips. Sound is only written to clips on this Mac.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Lighthouse Replay takes the apps' sound to add the computer's sound to Replay Buffer clips. Sound is only written to clips on this Mac.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Lighthouse Replay — the last minutes of your screen, always ready.</string>
 </dict>

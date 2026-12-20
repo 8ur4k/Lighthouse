@@ -78,6 +78,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     private var cachedMics: [JSONValue]?
     private var cachedFree: Int64 = 0
     private var cachedScreenPermission = false
+    private var cachedAudioCapture = "unknown"
     private var cachedMicAuth = "undetermined"
 
     private init(engine: CaptureEngine) {
@@ -211,6 +212,12 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 }
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { mic = MicManager.pick(config) }
             }
+            if config.directAudio && config.systemAudio && AudioCaptureAccess.current() == .unknown {
+                // Asked once; until it is granted the sound comes through ScreenCaptureKit.
+                _ = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in AudioCaptureAccess.request { c.resume(returning: $0) } }
+            }
+            var cfgForEngine = config
+            if cfgForEngine.systemAudio && AudioCaptureAccess.current() == .denied { cfgForEngine.directAudio = false }
             let format = SegmentBuffer.Format(codec: config.codec, width: size.width, height: size.height,
                                               bitrate: config.videoBitrate(width: size.width, height: size.height), fps: config.fps)
             let cfg = config
@@ -220,11 +227,12 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
                 buffer.mic = mic != nil
                 buffer.configure(format)
             }
-            try await engine.start(config: config, display: display, content: content, size: size, mic: mic)
+            try await engine.start(config: cfgForEngine, display: display, content: content, size: size, mic: mic)
             currentMic = mic
             state = .recording
             message = nil
-            log("recording started \(size.width)x\(size.height)@\(config.fps) mic=\(mic?.name ?? "-")")
+            let sound = engine.directActive ? "direct" : (config.directAudio ? "screencapturekit (\(engine.directError ?? "no permission"))" : "screencapturekit")
+            log("recording started \(size.width)x\(size.height)@\(config.fps) mic=\(mic?.name ?? "-") sound=\(sound)")
         } catch {
             state = .failed
             message = String(localized: "Recording could not be started: \(error.localizedDescription)")
@@ -331,6 +339,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
 
     private func refreshPermissions() {
         cachedScreenPermission = CGPreflightScreenCaptureAccess()
+        cachedAudioCapture = AudioCaptureAccess.current().rawValue
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: cachedMicAuth = "granted"
         case .denied, .restricted: cachedMicAuth = "denied"
@@ -419,6 +428,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         let restartNeeded = new.enabled != old.enabled || new.displayID != old.displayID || new.resolution != old.resolution
             || new.fps != old.fps || new.quality != old.quality || new.codec != old.codec || new.showCursor != old.showCursor
             || new.systemAudio != old.systemAudio || new.micEnabled != old.micEnabled || new.appMode != old.appMode
+            || new.directAudio != old.directAudio
             || (new.pauseWhenLocked != old.pauseWhenLocked && locked)
         if !new.pauseWhenLocked && locked { locked = false }
         if restartNeeded {
@@ -966,6 +976,16 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             } else if config.micEnabled && AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
                 if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(u) }
             }
+            if config.directAudio && config.systemAudio {
+                switch AudioCaptureAccess.current() {
+                case .unknown:
+                    AudioCaptureAccess.request { _ in DispatchQueue.main.async { MainActor.assumeIsolated { ReplayAgent.shared.scheduleRestart(after: 0) } } }
+                case .denied:
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") { NSWorkspace.shared.open(u) }
+                case .granted:
+                    break
+                }
+            }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             reply(.bool(true))
         case ReplayCmd.quit:
@@ -1006,6 +1026,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             "lastClip": .str(lastClip?.path), "micLevel": .num(Double(level)),
             "mics": .array(mics), "displays": .array(displays),
             "screenPermission": .bool(cachedScreenPermission), "micPermission": .string(cachedMicAuth),
+            "audioCapturePermission": .string(cachedAudioCapture), "directAudio": .bool(engine.directActive),
             "isolationAvailable": .bool(VoiceIsolation.isAvailable), "isolationActive": .bool(engine.denoiseActive),
             "hotkeyFailed": .array(hotkeyFailed.map { .num(Int($0)) }), "freeBytes": .num(Double(cachedFree)),
             "displayWidth": .num(displaySize.0), "displayHeight": .num(displaySize.1),

@@ -31,6 +31,10 @@ struct ReplayStatus: Equatable, Sendable {
     var displays: [ReplayDisplay] = []
     var screenPermission = true
     var micPermission = "undetermined"
+    /// "granted" / "denied" / "unknown" (the system sound tap's permission).
+    var audioCapturePermission = "unknown"
+    /// The sound is taken directly (Core Audio), not through ScreenCaptureKit.
+    var directAudio = false
     var isolationAvailable = true
     var isolationActive = false
     var hotkeyFailed: [Int] = []
@@ -66,6 +70,8 @@ struct ReplayStatus: Equatable, Sendable {
         }
         screenPermission = j["screenPermission"]?.boolValue ?? true
         micPermission = j["micPermission"]?.stringValue ?? "undetermined"
+        audioCapturePermission = j["audioCapturePermission"]?.stringValue ?? "unknown"
+        directAudio = j["directAudio"]?.boolValue ?? false
         isolationAvailable = j["isolationAvailable"]?.boolValue ?? true
         isolationActive = j["isolationActive"]?.boolValue ?? false
         hotkeyFailed = (j["hotkeyFailed"]?.arrayValue ?? []).compactMap(\.intValue)
