@@ -82,6 +82,8 @@ final class SegmentBuffer: @unchecked Sendable {
     private var rotateRequested = false
     private var lastVideoPTS: CMTime = .invalid
     var keepSeconds: Double = 300
+    /// Raised by `reset()`: writers finishing from before it are dropped.
+    private var generation = 0
     var droppedFrames = 0
     private(set) var lastError: String?
 
@@ -104,6 +106,8 @@ final class SegmentBuffer: @unchecked Sendable {
 
     /// Drops everything (files included).
     func reset() {
+        // A file whose writer is still finishing must not come back into the list after this (the folder is gone).
+        generation += 1
         current?.writer.cancelWriting()
         current = nil
         for w in closing { w.writer.cancelWriting() }
@@ -224,10 +228,14 @@ final class SegmentBuffer: @unchecked Sendable {
         w.system?.markAsFinished()
         w.mic?.markAsFinished()
         w.writer.endSession(atSourceTime: end)
+        let gen = generation
         w.writer.finishWriting { [weak self] in
             guard let self else { return }
             self.queue.async {
-                if w.writer.status == .completed {
+                // Found 2026-12-20: with the direct sound the capture stops faster, the buffer was deleted before the
+                // last file finished, and that file (deleted with the folder) still went into the list: every save in
+                // the next minutes failed on it.
+                if w.writer.status == .completed && gen == self.generation && FileManager.default.fileExists(atPath: w.url.path) {
                     let size = (try? w.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                     self.segments.append(Segment(url: w.url, start: w.start.seconds, duration: (end - w.start).seconds, bytes: size,
                                                  hasSystem: w.wroteSystem, hasMic: w.wroteMic))
@@ -266,6 +274,8 @@ final class SegmentBuffer: @unchecked Sendable {
             guard let self else { return }
             var picked: [Segment] = []
             var total = 0.0
+            // A piece whose file is gone (deleted by hand, or by anything else) would make the whole save fail.
+            self.segments.removeAll { !FileManager.default.fileExists(atPath: $0.url.path) }
             for s in self.segments.reversed() {
                 if total >= seconds - 0.05 { break }
                 picked.append(s)
