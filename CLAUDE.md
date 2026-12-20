@@ -498,6 +498,24 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   render error, folder watcher); `--module-template <folder> <name>`; demo `--demo-user-module <folder>` with
   `--demo-show user-module` / `module-install/<path>`.
 
+## Native module parts (2.0, phase 4)
+- `"permissions": {"native": true}` + `native/main.swift` (more `native/*.swift` allowed, Apple frameworks only). `ModuleBuilder`
+  builds them on this Mac with `xcrun swiftc -O -swift-version 5` (only when `xcode-select -p` works: a bare swiftc would
+  pop the install dialog) together with `WorkerSDK.source` into `<module>/.build/lighthouse-worker`; a SHA-256 of SDK +
+  sources (`.build/sources.sha256`) skips unchanged builds (~1.3 s a build). Build errors go to the console with
+  relative file:line; status `.building` meanwhile.
+- `ModuleWorkerProcess`: child process (cwd/`LIGHTHOUSE_DATA` = the module's data folder, minimal env), newline JSON on
+  stdin/stdout: `{id,method,params}` → `{id,result|error}`, `{event,data}`, `{log,level}`; the SDK moves stdout to
+  stderr so `print()` lands in the console; stdin EOF ends it (also when Lighthouse is killed). Crash → restart, at
+  most 3 a minute; calls time out after 30 s. JS: `lh.worker.call/on/running`. CPU/memory via `proc_pid_rusage` every
+  2 s (`ModuleCounters.worker*`); Self Control feature `.modules` (worker processes by path, `module.<id>` meter keys).
+- The SDK runs `RunLoop.main` (not `dispatchMain`): Timers in main.swift never fired with dispatchMain.
+- NOT confined: a child of Lighthouse, so it gets the app's own TCC grants. The review sheet says so (`NativeWarning`,
+  lists the app's granted permissions, not the helper's/Replay's) and whether it is built here from source. Install
+  rebuilds from source when a compiler exists; without one a shipped `.build/lighthouse-worker` is used and marked
+  "Prebuilt program". Export (`.lhmodule`) keeps only the binary + stamp of `.build`, drops .git/node_modules/.DS_Store.
+- Checks: `--module-selftest` (build, skip, call, event, print, usage, crash restart, stop, build error).
+
 ## Studio (2.0, phase 3): an AI builds a module over MCP
 - `ModuleStudio` (`userModules.studio`): ONE development module an agent may work on until the user stops it (not
   stored: a restart closes it; removing the module closes it). Opened by the user ("Connect an AI" → `StudioSheet`) or by

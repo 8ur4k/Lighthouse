@@ -44,7 +44,7 @@ enum ModuleTemplate {
             ("CLAUDE.md", guide),
             ("AGENTS.md", guide),
             ("README.md", readme(name)),
-            (".gitignore", ".DS_Store\n"),
+            (".gitignore", ".DS_Store\n.build/\n"),
         ]
         for (n, text) in files {
             try text.write(to: folder.appendingPathComponent(n), atomically: true, encoding: .utf8)
@@ -273,6 +273,15 @@ interface LH {
   /** Needs "network": ["host", …]. HTTPS only, only to the listed hosts and their subdomains (redirects too);
    *  20 s timeout, request body ≤ 1 MB, answer ≤ 5 MB. No cookies are kept. */
   fetch(url: string, options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'; headers?: Record<string, string>; body?: string }): Promise<LHResponse>;
+  /** Needs "native": true and native/main.swift. The module's own Swift program (see CLAUDE.md › Native part). */
+  readonly worker: {
+    /** Calls `Lighthouse.handle(method)` in the program; resolves with what it returned (30 s timeout). */
+    call<T = any>(method: string, params?: Record<string, any>): Promise<T>;
+    /** Receives `Lighthouse.emit(event, data)` from the program; the screen is redrawn after the handler. */
+    on(event: string, fn: (data: any) => void): void;
+    /** The program is running now. */
+    readonly running: boolean;
+  };
 }
 
 declare const lh: LH;
@@ -308,7 +317,8 @@ declare const console: { log(...a: any[]): void; info(...a: any[]): void; warn(.
         "processes": { "type": "boolean", "description": "lh.processes(): running apps with CPU/memory." },
         "notifications": { "type": "boolean", "description": "lh.notify()." },
         "storage": { "type": "boolean", "description": "lh.storage: 5 MB kept between launches." },
-        "network": { "type": "array", "items": { "type": "string", "pattern": "^([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$" }, "description": "Hosts lh.fetch may reach (HTTPS). Every other address is blocked." }
+        "network": { "type": "array", "items": { "type": "string", "pattern": "^([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}$" }, "description": "Hosts lh.fetch may reach (HTTPS). Every other address is blocked." },
+        "native": { "type": "boolean", "description": "The module has a native part: native/*.swift (entry native/main.swift), built by Lighthouse and reached with lh.worker. It runs unconfined, users see a warning." }
       }
     }
   }
@@ -366,6 +376,35 @@ Only what is declared exists. Calling something undeclared throws an error namin
 Ask for as little as possible: users see every permission as a tag before they add a module, and **sending data to
 the internet is what they look at most**. Never send personal data anywhere the module's description does not say.
 Do not download code or instructions and act on them (no `eval`, no `new Function`): such a module is treated as unsafe.
+
+## Native part (only when JavaScript cannot do it)
+Some things need macOS itself: screen or audio capture, Core Audio, Bluetooth, files outside the module, other system
+frameworks. For those a module can have its own **Swift program**:
+- Add `"native": true` to `permissions` and write `native/main.swift` (more `native/*.swift` files are fine; no
+  packages, only Apple's frameworks). Lighthouse builds them on this Mac with Apple's Command Line Tools
+  (`xcode-select --install` once) into `.build/` and rebuilds whenever a `.swift` file changes. Build errors appear in
+  the Console with their file and line.
+- Lighthouse adds its worker SDK when building (do not write it yourself):
+  ```swift
+  // native/main.swift
+  import Foundation
+  Lighthouse.handle("battery") { params in            // answers lh.worker.call('battery', {...}) in main.js
+      return ["percent": 80, "charging": true]        // String, numbers, Bool, arrays, dictionaries, nil
+  }
+  Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+      Lighthouse.emit("tick", ["at": Date()])         // → lh.worker.on('tick', fn) in main.js
+  }
+  Lighthouse.log("ready")                             // a Console line; print() works too
+  Lighthouse.run()                                    // LAST line: never returns
+  ```
+  `Lighthouse.dataFolder` is the module's private folder (also the current directory). Handlers may be `async` and may
+  `throw` (the JavaScript promise is rejected with the error).
+- In main.js: `const r = await lh.worker.call('battery')`, `lh.worker.on('tick', d => lh.setState({ t: d.at }))`.
+- The program starts with the module and stops with it (Lighthouse closes its input; then it exits). If it crashes it is
+  started again (at most 3 times a minute). Its memory and CPU are shown on the module and in Self Control.
+- It is **not confined** like the JavaScript: it can do what any app can, with Lighthouse's permissions. Users get a
+  clear warning before installing such a module, so use a native part only when it is really needed, and keep the
+  user's data on the Mac unless the module's description says otherwise.
 
 ## Development loop
 - Lighthouse watches this folder: **saving any file reloads the module at once**. Errors and `console.log` output

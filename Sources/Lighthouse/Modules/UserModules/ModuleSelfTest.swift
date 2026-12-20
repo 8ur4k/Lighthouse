@@ -108,6 +108,76 @@ enum ModuleSelfTest {
         check(seen.contains(where: { $0.hasSuffix("/main.js") }), "saving main.js is seen by the folder watcher")
         _ = watcher
 
+        // 4. Native part: build, call, event, print, crash and restart, build error.
+        if !ModuleBuilder.compilerAvailable {
+            print("skip  native part (no Command Line Tools)")
+        } else {
+            let f = root.appendingPathComponent("native")
+            try? FileManager.default.createDirectory(at: f.appendingPathComponent("native"), withIntermediateDirectories: true)
+            try? #"{"id":"local.test.native","name":"Native","version":"1.0","lighthouse":1,"permissions":{"native":true}}"#
+                .write(to: f.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
+            try? """
+            lh.define({
+              start() {
+                lh.state.r = [];
+                lh.worker.on('tick', (d) => lh.setState({ tick: d.n }));
+                lh.worker.call('add', { a: 2, b: 40 }).then(v => lh.setState({ sum: v.sum, pid: v.pid }), e => lh.setState({ sum: 'err ' + e.message }));
+              },
+              render() { return lh.ui.text(`sum=${lh.state.sum} tick=${lh.state.tick}`); }
+            });
+            """.write(to: f.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+            let swift = """
+            import Foundation
+            Lighthouse.handle("add") { p in
+                let a = p["a"] as? Int ?? 0, b = p["b"] as? Int ?? 0
+                print("adding", a, b)
+                return ["sum": a + b, "pid": Int(getpid())]
+            }
+            Lighthouse.handle("crash") { _ in exit(3) }
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
+                struct C { static var n = 0 }
+                C.n += 1
+                Lighthouse.emit("tick", ["n": C.n])
+            }
+            Lighthouse.run()
+            """
+            try? swift.write(to: f.appendingPathComponent("native/main.swift"), atomically: true, encoding: .utf8)
+            let t0 = Date()
+            let outcome = ModuleBuilder.ensure(f)
+            var bin: URL?
+            switch outcome {
+            case .built(let u, let s): bin = u; check(true, "native part built in \(String(format: "%.1f", s)) s")
+            case .failed(let m, let lines): check(false, "native build: \(m) \(lines.prefix(5))")
+            default: check(false, "native build: unexpected outcome")
+            }
+            if case .upToDate = ModuleBuilder.ensure(f) { check(true, "second build skipped (sources unchanged)") } else { check(false, "second build skipped") }
+            _ = t0
+            if let bin, case .success(let man) = ModuleManifest.load(folder: f) {
+                let h = Harness(manifest: man, folder: f, data: root.appendingPathComponent("data-native"), worker: bin)
+                h.wait(6) { (h.node?.string("text") ?? "").contains("sum=42") && !(h.node?.string("text") ?? "").contains("tick=undefined") }
+                let t = h.node?.string("text") ?? ""
+                check(t.contains("sum=42"), "lh.worker.call answered: \(t)")
+                check(!t.contains("tick=undefined"), "worker events reach lh.worker.on")
+                check(h.logs.contains { $0.contains("adding 2 40") }, "print() in the worker lands in the console")
+                h.wait(3) { h.counters.workerPID != nil }
+                check(h.counters.workerPID != nil && h.counters.workerMemory > 0, "worker CPU/memory measured (\(h.counters.workerMemory / 1024) KB)")
+                // crash → restarted
+                let oldPID = h.counters.workerPID
+                h.rt.invokeWorkerForTest("crash")
+                h.wait(5) { h.counters.workerPID != nil && h.counters.workerPID != oldPID }
+                check(h.counters.workerPID != nil && h.counters.workerPID != oldPID, "crashed worker started again (pid \(oldPID.map(String.init) ?? "-") → \(h.counters.workerPID.map(String.init) ?? "-"))")
+                let pid = h.counters.workerPID
+                h.rt.stop()
+                h.wait(5) { pid.map { kill($0, 0) != 0 } ?? true }
+                check(pid.map { kill($0, 0) != 0 } ?? false, "worker ends when the module stops")
+            }
+            // A compile error is reported with its line.
+            try? (swift + "\nlet broken: Int = \"text\"\n").write(to: f.appendingPathComponent("native/main.swift"), atomically: true, encoding: .utf8)
+            if case .failed(let m, let lines) = ModuleBuilder.ensure(f) {
+                check(m.contains("main.swift") && lines.contains { $0.contains("error:") }, "build error shown: \(m.prefix(140))")
+            } else { check(false, "build error reported") }
+        }
+
         // 3. Manifest checks.
         let bad = root.appendingPathComponent("badmanifest")
         try? FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
@@ -130,11 +200,12 @@ enum ModuleSelfTest {
         var errors: [String] = []
         var counters = ModuleCounters()
 
-        init(manifest: ModuleManifest, folder: URL, data: URL) {
-            rt = ModuleRuntime(manifest: manifest, folder: folder, dataDir: data)
+        var logs: [String] = []
+        init(manifest: ModuleManifest, folder: URL, data: URL, worker: URL? = nil) {
+            rt = ModuleRuntime(manifest: manifest, folder: folder, dataDir: data, workerURL: worker)
             rt.onStatus = { [weak self] in self?.status = $0 }
             rt.onRender = { [weak self] n, o in self?.node = n; self?.overview = o }
-            rt.onLog = { [weak self] l in if l.level == "error" { self?.errors.append(l.text) }; print("     [\(l.level)] \(l.text.prefix(200))") }
+            rt.onLog = { [weak self] l in self?.logs.append(l.text); if l.level == "error" { self?.errors.append(l.text) }; print("     [\(l.level)] \(l.text.prefix(200))") }
             rt.onCounters = { [weak self] in self?.counters = $0 }
             rt.start()
         }

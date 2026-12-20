@@ -82,6 +82,7 @@ struct UserModuleCard: View {
     @ViewBuilder private var statusPill: some View {
         switch module.status {
         case .running: Pill(text: String(localized: "Running"), color: .green)
+        case .building: Pill(text: String(localized: "Building"), color: .secondary, symbol: "hammer")
         case .starting: Pill(text: String(localized: "Starting"), color: .secondary)
         case .failed: Pill(text: String(localized: "Error"), color: .orange, symbol: "exclamationmark.triangle.fill")
         case .stopped: Pill(text: String(localized: "Stopped"), color: .secondary)
@@ -253,6 +254,7 @@ struct InstallReviewSheet: View {
                 }
                 Text("Lighthouse enforces these: anything not listed does not exist for the module.").font(.caption).foregroundStyle(.secondary)
             }
+            if m.perms.native == true { NativeWarning(candidate: candidate) }
             if !candidate.codeHosts.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Addresses in its code").font(.headline)
@@ -285,6 +287,43 @@ struct InstallReviewSheet: View {
         }
         .padding(24)
         .frame(width: 560)
+    }
+}
+
+/// The review's box for a module with its own program: what that means, what Lighthouse currently holds (the program
+/// gets it too), and whether it is built here from its source.
+private struct NativeWarning: View {
+    private var app: AppModel { AppModel.shared }
+    let candidate: UserModuleStore.Candidate
+
+    var body: some View {
+        let held = ModuleCapability.allCases.filter { $0.kind == .permission && !$0.belongsToService && app.capabilityState($0) == .granted }
+        VStack(alignment: .leading, spacing: 8) {
+            Label("This module runs its own program", systemImage: "cpu").font(.headline).foregroundStyle(.orange)
+            Text("Its native part is a real program on your Mac. Lighthouse does not confine it the way it confines the JavaScript: it can read and change your files, reach any address and use what Lighthouse is allowed to use. Install it only if you trust its author or have read its code.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            if !held.isEmpty {
+                Text(String(localized: "Lighthouse holds now: \(held.map(\.title).formatted(.list(type: .and))). The program can use these too."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if candidate.canBuild {
+                Label("It is built on this Mac from the Swift code in its native folder, so what runs is exactly that code.", systemImage: "hammer")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if candidate.hasBinary {
+                Label("This Mac has no Command Line Tools, so the program that came with the module is used as it is; it cannot be checked against its code.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            } else {
+                Label("It needs Apple's Command Line Tools to be built (Terminal: xcode-select --install); until then the module does not start.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if !candidate.nativeHosts.isEmpty {
+                Text(String(localized: "Addresses in its native code (not limited): \(candidate.nativeHosts.prefix(8).joined(separator: ", "))"))
+                    .font(.caption.monospaced()).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.35)))
     }
 }
 

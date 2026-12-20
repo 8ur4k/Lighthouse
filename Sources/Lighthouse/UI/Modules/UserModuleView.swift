@@ -41,6 +41,8 @@ struct UserModuleView: View {
                 }
                 .controlSize(.small)
             }
+        case .building:
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Building the native part…").foregroundStyle(.secondary) }
         case .starting where module.node == nil:
             HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Starting…").foregroundStyle(.secondary) }
         case .stopped where module.node == nil:
@@ -73,6 +75,12 @@ private struct UserModuleHeader: View {
                     HStack(spacing: 6) {
                         if module.isDev { Pill(text: String(localized: "Development"), color: .orange, symbol: "hammer.fill") }
                         else { Pill(text: String(localized: "Community"), color: .purple, symbol: "person.2.fill") }
+                        if man?.perms.native == true {
+                            Pill(text: module.prebuilt ? String(localized: "Prebuilt program") : String(localized: "Own program"),
+                                 color: .orange, symbol: "cpu")
+                                .help(module.prebuilt ? String(localized: "Its program came built with the module; this Mac has no Command Line Tools to build it from its code.")
+                                      : String(localized: "Its native part runs as its own program, built on this Mac from its Swift code."))
+                        }
                         if let a = man?.author, !a.isEmpty { Text(a).font(.caption).foregroundStyle(.secondary) }
                         if let d = man?.description { Text("· \(d)").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }
@@ -192,6 +200,10 @@ struct ModuleConsole: View {
                 Text(module.isDev ? String(localized: "Saving a file in the folder reloads the module.") : "")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                if module.counters.workerPID != nil {
+                    Text(String(localized: "Program: \(Fmt.bytes(Int64(module.counters.workerMemory))) · \(String(format: "%.1f", Double(module.counters.workerCPUNanos) / 1e9)) s CPU"))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 if module.counters.requests > 0 || module.counters.blocked > 0 {
                     Text(String(localized: "\(module.counters.requests) requests · \(module.counters.blocked) blocked"))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)

@@ -140,7 +140,9 @@ enum StudioTools {
                       description: "Returns the Lighthouse module SDK: the rules (CLAUDE.md of every module folder) and the complete API with types (lighthouse.d.ts). Read it before writing or changing a Lighthouse module. A module is JavaScript run inside Lighthouse, not a web page or Node.js.",
                       schema: J.schema(), kind: .read) { _, _ in
                 ["guide": .string(ModuleTemplate.guide), "lighthouse_d_ts": .string(ModuleTemplate.dts), "module_schema": .string(ModuleTemplate.schema),
-                 "example_main_js": .string(ModuleTemplate.mainJS)]
+                 "example_main_js": .string(ModuleTemplate.mainJS),
+                 "worker_sdk_swift": .string(WorkerSDK.source),
+                 "native_note": "Only for modules with \"native\": true: write native/main.swift; Lighthouse compiles it together with worker_sdk_swift (never write that file yourself). Building can take a while the first time; module_write_file waits for it."]
             },
             AgentTool(name: "list_user_modules", title: String(localized: "Listing the user's modules"),
                       description: "Lists the user's own script modules (not the official ones): id, name, version, state, permissions, whether it is a development folder, and which one the Studio is open on.",
@@ -297,6 +299,7 @@ enum StudioTools {
 
     static func stateText(_ m: UserModule) -> String {
         switch m.status {
+        case .building: return "building the native part"
         case .starting: return "starting"
         case .running: return "running"
         case .stopped: return "stopped"
@@ -313,10 +316,13 @@ enum StudioTools {
     private static func reloadAndWait(_ m: UserModule, _ app: AppModel) async -> JSONValue {
         let before = m.logs.count
         app.userModules.reload(m)
-        for _ in 0..<30 {
+        var waited = 0.0
+        while waited < 300 {
             try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 0.1
             if case .running = m.status, m.node != nil { break }
             if case .failed = m.status { break }
+            if waited > 3, m.status != .building { break }   // building the native part may take minutes the first time
         }
         try? await Task.sleep(nanoseconds: 150_000_000)
         var s = status(m, logLines: 0)
@@ -334,6 +340,9 @@ enum StudioTools {
             "counters": ["requests": J.n(m.counters.requests), "blocked": J.n(m.counters.blocked), "bytes_out": J.n(m.counters.bytesOut),
                          "bytes_in": J.n(m.counters.bytesIn), "hosts": J.arr(m.counters.hosts.sorted()) { .string($0) },
                          "cpu_ms": J.n(Double(m.counters.cpuNanos) / 1e6)],
+            "native": m.manifest?.perms.native == true
+                ? ["running": J.b(m.counters.workerPID != nil), "memory": J.bytes(m.counters.workerMemory),
+                   "cpu_ms": J.n(Double(m.counters.workerCPUNanos) / 1e6), "prebuilt": J.b(m.prebuilt)] : .null,
             "screen": m.node.map(tree) ?? .null,
             "overview_card": m.overview.map(tree) ?? .null,
         ]
