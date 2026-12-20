@@ -94,7 +94,7 @@ enum AgentTools {
 
     static func groupJSON(_ g: AppGroup) -> JSONValue {
         ["id": .string(g.id), "name": .string(g.name), "bundle_id": J.s(g.bundleID), "path": J.s(g.path.map(AIPrivacy.path)),
-         "processes": J.n(g.processCount), "cpu_percent": J.n(g.cpu), "gpu_percent": J.n(g.gpu), "memory": J.bytes(g.memory),
+         "processes": J.n(g.processCount), "cpu_percent": J.n(CPUScale.share(g.cpu)), "gpu_percent": J.n(g.gpu), "memory": J.bytes(g.memory),
          "energy_mw": J.n(g.power), "wakeups_per_s": J.n(g.wakeups), "disk_read": J.rate(g.diskReadRate), "disk_write": J.rate(g.diskWriteRate),
          "net_down": J.rate(g.netInRate), "net_up": J.rate(g.netOutRate), "apple": J.b(g.isApple), "rosetta": J.b(g.isTranslated)]
     }
@@ -128,7 +128,7 @@ enum AgentTools {
     static func readTools(_ app: AppModel) -> [AgentTool] {
         [
             AgentTool(name: "get_system_overview", title: String(localized: "Reading the system overview"),
-                      description: "Overall Mac health: health score, CPU/GPU/memory/disk/battery/thermal state, current network speed, top resource consumers and Lighthouse's current insights. Start here.",
+                      description: "Overall Mac health: health score, CPU/GPU/memory/disk/battery/thermal state, current network speed, top resource consumers and Lighthouse's current insights. Every CPU percent (total, apps, processes) is a share of the whole Mac: 100 = every core busy. Start here.",
                       schema: J.schema(), kind: .read) { _, ctx in
                 let a = ctx.app, s = a.system.snapshot, m = s.memory
                 let groups = a.processes.groups
@@ -183,7 +183,7 @@ enum AgentTools {
                 if let g {
                     o["resources"] = groupJSON(g)
                     o["processes"] = .array(a.processes.processes(in: g.id).sorted { $0.cpu > $1.cpu }.prefix(40).map { p in
-                        ["pid": J.n(Int(p.pid)), "name": .string(p.name), "role": J.s(p.identity.role), "cpu": J.n(p.cpu), "memory": J.bytes(p.memory), "threads": J.n(p.threads), "user": .string(p.user)]
+                        ["pid": J.n(Int(p.pid)), "name": .string(p.name), "role": J.s(p.identity.role), "cpu_percent": J.n(CPUScale.share(p.cpu)), "memory": J.bytes(p.memory), "threads": J.n(p.threads), "user": .string(p.user)]
                     })
                     if let path = g.path ?? a.processes.processes(in: g.id).first?.identity.path {
                         let sig = SignatureCache.shared.lookupSync(path)
@@ -211,7 +211,7 @@ enum AgentTools {
                 }
                 return ["processes": .array(ps.prefix(args.int("limit") ?? 25).map { p in
                     ["pid": J.n(Int(p.pid)), "name": .string(p.name), "app": .string(p.identity.groupName), "role": J.s(p.identity.role), "user": .string(p.user),
-                     "cpu": J.n(p.cpu), "memory": J.bytes(p.memory), "energy_mw": J.n(p.power), "disk_write": J.rate(p.diskWriteRate), "net_down": J.rate(p.netInRate), "net_up": J.rate(p.netOutRate)]
+                     "cpu_percent": J.n(CPUScale.share(p.cpu)), "memory": J.bytes(p.memory), "energy_mw": J.n(p.power), "disk_write": J.rate(p.diskWriteRate), "net_down": J.rate(p.netInRate), "net_up": J.rate(p.netOutRate)]
                 })]
             },
             AgentTool(name: "get_process", title: String(localized: "Looking at the process"),
@@ -223,7 +223,7 @@ enum AgentTools {
                 return ["pid": J.n(Int(pid)), "name": .string(p.name), "executable": J.s(p.identity.path.map(AIPrivacy.path)),
                         "arguments": .array(p.identity.args.prefix(12).map { .string(AIPrivacy.text($0)) }), "parent_pid": J.n(Int(p.ppid)),
                         "parent": .string(IdentityCache.shared.identity(pid: p.ppid).displayName), "user": .string(p.user),
-                        "started": J.date(p.startTime), "cpu": J.n(p.cpu), "memory": J.bytes(p.memory), "threads": J.n(p.threads),
+                        "started": J.date(p.startTime), "cpu_percent": J.n(CPUScale.share(p.cpu)), "memory": J.bytes(p.memory), "threads": J.n(p.threads),
                         "signature": J.s(sig?.label), "team_id": J.s(sig?.teamID),
                         "known": k.map { ["friendly_name": .string($0.friendly), "summary": .string($0.summary), "busy_reason": J.s($0.busyReason)] } ?? .null]
             },
@@ -466,7 +466,7 @@ enum AgentTools {
                 guard let g = group(ctx.app, args.str("app")) else { throw ToolError(message: String(localized: "App not found.")) }
                 let force = args.flag("force") ?? false
                 let r = await ctx.approve(String(localized: "Quit \(g.name)\(force ? String(localized: " by force") : "")?"),
-                                          (args.str("reason").map { String(localized: "Reason: \($0)\n") } ?? "") + String(localized: "\(g.processCount) processes · \(Int(g.cpu))% CPU · \(Fmt.memory(g.memory)) memory.") + (force ? String(localized: "\nUnsaved work will be lost.") : ""),
+                                          (args.str("reason").map { String(localized: "Reason: \($0)\n") } ?? "") + String(localized: "\(g.processCount) processes · \(TR.cpu(g.cpu)) CPU · \(Fmt.memory(g.memory)) memory.") + (force ? String(localized: "\nUnsaved work will be lost.") : ""),
                                           risk: force ? 2 : 1, symbol: "xmark.app")
                 guard r.isApproved else { return denied(r) }
                 if let e = await ctx.app.quit(group: g, force: force, actor: ctx.agentName) { throw ToolError(message: e) }
@@ -622,11 +622,11 @@ enum AgentTools {
                 return done(String(localized: "\(d.name) disconnected."), note: r.note)
             },
             AgentTool(name: "add_alert_rule", title: String(localized: "Request to add an alert rule"),
-                      description: "Adds a notification rule, e.g. notify when an app uses more than X MB per day or more than Y% CPU.",
+                      description: "Adds a notification rule, e.g. notify when an app uses more than X MB per day or more than Y% of the whole Mac's CPU (100 = every core busy).",
                       schema: J.schema(["kind": J.oneOf(["appDataPerDay", "appCPU", "appMemory", "diskFree"], "Rule type"), "app": J.str("Optional app"), "threshold": J.num("MB, %, or GB depending on kind")], required: ["kind", "threshold"]), kind: .action) { args, ctx in
                 guard let k = AlertRule.Kind(rawValue: args.str("kind") ?? "") else { throw ToolError(message: String(localized: "Invalid rule type.")) }
                 let g = group(ctx.app, args.str("app")), a = netApp(ctx.app, args.str("app"))
-                let rule = AlertRule(kind: k, appKey: k == .appDataPerDay ? a?.id : g?.id, appName: a?.name ?? g?.name, threshold: args.dbl("threshold") ?? 0)
+                let rule = AlertRule(kind: k, appKey: k == .appDataPerDay ? a?.id : g?.id, appName: a?.name ?? g?.name, threshold: args.dbl("threshold") ?? 0, cpuWholeMac: k == .appCPU ? true : nil)
                 let r = await ctx.approve(String(localized: "Add the alert rule?"), rule.summary, risk: 0, symbol: "bell.badge")
                 guard r.isApproved else { return denied(r) }
                 ctx.app.rules.upsertAlert(rule)

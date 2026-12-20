@@ -159,10 +159,8 @@ enum ImpactScale {
         }
         switch m {
         case .cpu:
-            return ranges(cpuShare) { v in
-                let core = v * Double(p.cores)
-                return String(localized: "\(TR.percent(v)) of all (\(TR.percent(core)) of one core)")
-            }
+            // Same scale as every CPU figure on screen (100 % = all cores busy).
+            return ranges(cpuShare) { TR.percent($0) }
         case .memory: return ranges(memShare) { Fmt.memory(UInt64($0 / 100 * Double(p.memory)), decimals: 0) }
         case .gpu: return ranges(gpuShare) { TR.percent($0) }
         case .network: return ranges(netShare) { Fmt.rate($0 / 100 * p.netDown) }

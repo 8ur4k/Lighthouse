@@ -813,6 +813,19 @@ enum TR {
         d.formatted(Date.FormatStyle(date: .omitted, time: .standard).locale(LiveLanguage.locale))
     }
     static func percent(_ v: Double) -> String { String(localized: "\((v < 10 ? (v * 10).rounded() / 10 : v.rounded()).formatted(.number.precision(.fractionLength(0...1))))%") }
+    /// A process / app / feature CPU figure as shown everywhere: share of the whole Mac (see `CPUScale`).
+    static func cpu(_ percentOfCore: Double) -> String { percent(CPUScale.share(percentOfCore)) }
+}
+
+/// One CPU scale on every screen: 100 % = every core of this Mac busy, the same scale as the Performance total.
+/// Samplers measure "% of one core" (Activity Monitor's scale: 130 % = 1.3 cores), which let a single app show more
+/// than the whole Mac's total and Self Control show more than Performance. Convert with `share` before showing,
+/// comparing with the total or handing a figure to the user or the AI.
+enum CPUScale {
+    static let cores = Double(max(1, ProcessInfo.processInfo.activeProcessorCount))
+    static func share(_ percentOfCore: Double) -> Double { percentOfCore / cores }
+    /// Back to the sampler's scale (for thresholds the user gives in whole-Mac percent).
+    static func perCore(_ share: Double) -> Double { share * cores }
 }
 
 /// The macOS 27 SDK declares `@State` as a macro whose plugin ships only with Xcode. This alias selects the

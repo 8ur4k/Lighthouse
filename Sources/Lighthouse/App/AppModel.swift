@@ -575,7 +575,7 @@ final class AppModel {
             let why = k?.busyReason.map { String(localized: " Possible cause: \($0)") } ?? ""
             list.append(Insight(id: "cpu-\(g.id)", area: .performance, severity: avg > 200 ? .warning : .notice,
                                 title: String(localized: "\(g.name) keeps using a lot of CPU"),
-                                detail: String(localized: "Averaged \(Int(avg))% CPU over the last minute (about \(String(format: "%.1f", avg / 100)) cores).") + why,
+                                detail: String(localized: "Averaged \(TR.cpu(avg)) of this Mac's CPU over the last minute (about \(String(format: "%.1f", avg / 100)) cores busy).") + why,
                                 symbol: "cpu", action: .processGroup(g.id), actionTitle: String(localized: "Inspect")))
             perf -= avg > 200 ? 15 : 8
         }
@@ -777,8 +777,9 @@ final class AppModel {
                 }
             case .appCPU:
                 let gs = r.appKey.map { k in processes.groups.filter { $0.id == k } } ?? processes.groups
-                for g in gs where cpuTracker.count(g.id) >= 12 && cpuTracker.average(g.id) > r.threshold {
-                    notify("rule-\(r.id)-\(g.id)", String(localized: "\(g.name) is using a lot of CPU"), String(localized: "Averaged \(Int(cpuTracker.average(g.id)))% over the last minute."))
+                // The threshold is in whole-Mac percent, like every CPU figure on screen.
+                for g in gs where cpuTracker.count(g.id) >= 12 && CPUScale.share(cpuTracker.average(g.id)) > r.threshold {
+                    notify("rule-\(r.id)-\(g.id)", String(localized: "\(g.name) is using a lot of CPU"), String(localized: "Averaged \(TR.cpu(cpuTracker.average(g.id))) of this Mac's CPU over the last minute."))
                 }
             case .appMemory:
                 let gs = r.appKey.map { k in processes.groups.filter { $0.id == k } } ?? processes.groups
