@@ -25,7 +25,6 @@ struct InstallsView: View {
                         } else {
                             StartCard()
                         }
-                        if d.helperFullDiskAccess == false { FullDiskAccessCard() }
                         if let m = d.lastMessage, !d.isRecording {
                             Label(m, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                         }
@@ -38,29 +37,6 @@ struct InstallsView: View {
         .task { await d.checkFullDiskAccess() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await d.checkFullDiskAccess() }
-        }
-    }
-}
-
-/// Undo copies need the helper to open an APFS snapshot, which macOS allows only with Full Disk Access.
-private struct FullDiskAccessCard: View {
-    private var app: AppModel { AppModel.shared }
-    var body: some View {
-        Card {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "externaldrive.badge.exclamationmark").font(.title2).foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Undo copies need Full Disk Access").font(.headline)
-                    Text("To put back what an installation deleted or replaced, the helper service opens a snapshot of your disk taken before the installation. macOS allows that only to programs with Full Disk Access. Turn it on for \"io.lighthouse.helper\": in the list that opens, press +, then drag in the file Finder shows (or choose it).")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Button { app.installs.openFullDiskAccessSettings() } label: { Label("Open Full Disk Access Settings", systemImage: "gearshape") }
-                            .buttonStyle(.borderedProminent).tint(.orange)
-                        Button("Check Again") { Task { await app.installs.checkFullDiskAccess() } }
-                    }
-                    .controlSize(.small)
-                }
-            }
         }
     }
 }
@@ -95,6 +71,7 @@ private struct StartCard: View {
                         Label("Start Recording", systemImage: "record.circle.fill")
                     }
                     .buttonStyle(.borderedProminent).tint(.red)
+                    .disabled(d.recordingBlocked)
                     Button {
                         let p = NSOpenPanel()
                         p.message = String(localized: "Choose the file you'll install (disk image, package, app or archive). Lighthouse opens it and records what it does.")
@@ -107,6 +84,7 @@ private struct StartCard: View {
                     } label: {
                         Label("Choose a File and Open While Watching…", systemImage: "doc.viewfinder")
                     }
+                    .disabled(d.recordingBlocked)
                     Spacer()
                     let failed: Bool = { if case .failed = app.helper.status { return true }; return false }()
                     if app.helper.status == .outdated || app.helper.status == .installing || (failed && app.helper.isInstalled) {

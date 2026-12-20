@@ -12,7 +12,7 @@ public enum Replay {
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 16
+    public static let serviceBuild = 17
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, buffer and control socket: one folder, removed as a whole on uninstall.

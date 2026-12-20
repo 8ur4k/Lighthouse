@@ -122,7 +122,7 @@ final class ReplayClient {
     var isRunning: Bool { state == .running }
     var isRecording: Bool { isRunning && status.state == "recording" }
     var needsAttention: Bool {
-        state == .outdated || (isRunning && ["noPermission", "failed", "lowDisk"].contains(status.state))
+        state == .outdated || (isRunning && ["noPermission", "noMicPermission", "failed", "lowDisk"].contains(status.state))
     }
     var isInstalled: Bool { FileManager.default.fileExists(atPath: Replay.plistURL.path) || FileManager.default.fileExists(atPath: Replay.bundleURL.path) }
     var isDisabled: Bool { FileManager.default.fileExists(atPath: Replay.disabledMarker.path) }

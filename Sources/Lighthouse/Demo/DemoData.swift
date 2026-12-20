@@ -94,6 +94,12 @@ enum DemoData {
             app.dpi.updateAvailable = true
             app.replay.updateAvailable = true
         }
+        // `--demo-attention`: missing permissions, to look at the sidebar "!" marks and the strips at the top of sections.
+        if CommandLine.arguments.contains("--demo-attention") {
+            app.installs.helperFullDiskAccess = false
+            app.mixer.permission = .denied
+            app.permissions.bluetooth = .denied
+        }
         // Remote control for recording scripts: `section[/tab]`, e.g. "network/connections".
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.lighthouse.demo.show"), object: nil, queue: .main) { n in
             let full = n.object as? String ?? ""
