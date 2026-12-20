@@ -116,7 +116,10 @@ final class InstallDetective {
             Task { [weak self] in
                 while let self {
                     await self.checkFullDiskAccess()
-                    try? await Task.sleep(nanoseconds: (self.helperFullDiskAccess == false ? 10 : 60) * 1_000_000_000)
+                    // Unknown (the helper is still connecting at launch): ask again soon, not in a minute — the
+                    // sidebar mark appeared only once the screen itself was opened (1.6.13 (109)).
+                    let wait: UInt64 = self.helperFullDiskAccess == nil ? 2 : (self.helperFullDiskAccess == false ? 10 : 60)
+                    try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 }
             }
         }
