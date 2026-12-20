@@ -151,6 +151,15 @@ struct SoundView: View {
                         if a.id != m.apps.last?.id { Divider().opacity(0.5) }
                     }
                 }
+                Divider()
+                Toggle(isOn: Binding(get: { m.leavesRecordingAppsAlone }, set: { m.leavesRecordingAppsAlone = $0 })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Don't touch apps that record sound")
+                        Text("On: while an app records sound (a call, a screen share), it plays with its own sound, so it can keep its own voices out of what it sends; your setting comes back 10 seconds after it stops. Off: your setting always applies; when you share your screen, the other side may hear the call's voices.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
             }
         }
     }
