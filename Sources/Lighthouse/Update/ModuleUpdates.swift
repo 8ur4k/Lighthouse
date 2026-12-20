@@ -51,7 +51,7 @@ final class ModuleUpdates {
             case .dpi:
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:
-                return String(localized: "Replay Buffer runs under Lighthouse's own name; your clips stay in Movies › Lighthouse Replay.")
+                return String(localized: "Replay Buffer takes the sound directly, so the Sound Mixer keeps working while it records (asks for the system audio recording permission once).")
             }
         }
     }

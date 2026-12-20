@@ -1,0 +1,3 @@
+/* Lighthouse Replay's permission prompts, Turkish (the English ones are in ReplayInfo.plist). */
+"NSMicrophoneUsageDescription" = "Lighthouse Replay, Replay Buffer kayıtlarına sesinizi eklemek için seçtiğiniz mikrofonu kullanır. Ses yalnızca bu Mac'teki kayıtlara yazılır.";
+"NSAudioCaptureUsageDescription" = "Lighthouse Replay, Replay Buffer kayıtlarına bilgisayarın sesini eklemek için uygulamaların sesini alır. Ses yalnızca bu Mac'teki kayıtlara yazılır.";

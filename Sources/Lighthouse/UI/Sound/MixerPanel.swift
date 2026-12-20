@@ -253,7 +253,7 @@ struct MixerPanel: View {
                 if m.permission == .denied {
                     PermissionNote(compact: true)
                 }
-                if !m.pausedBy.isEmpty { MixerPausedNote(compact: true) }
+                if m.paused { MixerPausedNote(compact: true) }
                 if m.apps.isEmpty {
                     Text("No app is playing sound right now. An app shows up here when it plays sound.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

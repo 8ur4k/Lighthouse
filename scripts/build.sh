@@ -42,6 +42,8 @@ printf "APPL????" > "$APP/Contents/PkgInfo"
 for B in "$APP" "$RAPP" "$LAPP"; do
   cp -R Resources/Localization/en.lproj Resources/Localization/tr.lproj "$B/Contents/Resources/"
 done
+# Replay asks for its own permissions: its prompts must not show the app's (Sound Mixer) text.
+cp Resources/Localization/replay/InfoPlist.tr.strings "$RAPP/Contents/Resources/tr.lproj/InfoPlist.strings"
 
 KC="$HOME/.lighthouse-signing/lighthouse-signing.keychain-db"
 ID="Lighthouse Local Code Signing"

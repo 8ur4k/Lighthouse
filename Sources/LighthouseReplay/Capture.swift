@@ -3,6 +3,7 @@ import ScreenCaptureKit
 import AVFoundation
 import CoreMedia
 import AppKit
+import LighthouseKit
 import LighthouseReplayKit
 
 /// ScreenCaptureKit streams: the picture (hidden and censored apps left out), the censored apps alone on a clear
@@ -23,6 +24,13 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     /// censored window changed (the main picture, which leaves it out, then sends nothing).
     private var lastRaw: CVPixelBuffer?
     private var micProcessor: MicProcessor?
+    /// Sound taken directly (`directAudio`): system sound tap and microphone device (nil: ScreenCaptureKit's sound).
+    private var tap: SystemAudioTap?
+    private var micInput: MicDeviceInput?
+    /// The direct sound is running (false: ScreenCaptureKit's sound, or no sound).
+    private(set) var directActive = false
+    /// Why the direct sound could not start (ScreenCaptureKit's sound took over).
+    private(set) var directError: String?
     private var lastFrame: CVPixelBuffer?
     private var lastFrameHost = 0.0
     private var repeater: DispatchSourceTimer?
@@ -138,11 +146,87 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         if let o = f.overlay { try await startOverlay(filter: o) }
 
         if cfg.systemAudio || mic != nil {
-            try await startAudio(filter: f.audio, mic: mic)
+            try await startSound(config: cfg, filter: f.audio, mic: mic)
         }
         micUID = mic?.uid
         running = true
         startRepeater()
+    }
+
+    /// Direct sound when the setting asks for it and it starts, else ScreenCaptureKit's.
+    private func startSound(config cfg: ReplayConfig, filter: SCContentFilter, mic: ReplayMic?) async throws {
+        directError = nil
+        if cfg.directAudio {
+            do {
+                try startDirect(config: cfg, mic: mic)
+                return
+            } catch {
+                stopDirect()
+                directError = error.localizedDescription
+                NSLog("Lighthouse Replay: direct sound failed, using ScreenCaptureKit: \(error)")
+            }
+        }
+        try await startAudio(filter: filter, mic: mic)
+    }
+
+    /// Bundle folders and running processes of Lighthouse itself: the Sound Mixer plays its copies of apps' sound from
+    /// there, and the tap already gets the originals.
+    private static func lighthouseExclusions() -> (folders: [String], pids: Set<pid_t>) {
+        var folders = Set(NSWorkspace.shared.urlsForApplications(withBundleIdentifier: WT.appBundleID).map { $0.resolvingSymlinksInPath().path + "/" })
+        var pids: Set<pid_t> = [getpid()]
+        for a in NSRunningApplication.runningApplications(withBundleIdentifier: WT.appBundleID) {
+            pids.insert(a.processIdentifier)
+            if let u = a.bundleURL { folders.insert(u.resolvingSymlinksInPath().path + "/") }
+        }
+        return (Array(folders), pids)
+    }
+
+    static func tapScope(_ cfg: ReplayConfig) -> SystemAudioTap.Scope {
+        switch cfg.appMode {
+        case .all:
+            let l = lighthouseExclusions()
+            let left = bundleFolders(cfg.rules.filter { $0.action == .hide || $0.action == .censor }.map(\.app))
+            return .allBut(folders: left + l.folders + [Bundle.main.bundleURL.resolvingSymlinksInPath().path + "/"], pids: l.pids)
+        case .include:
+            return .only(folders: bundleFolders(cfg.included))
+        }
+    }
+
+    private func startDirect(config cfg: ReplayConfig, mic: ReplayMic?) throws {
+        if cfg.systemAudio {
+            let t = SystemAudioTap(scope: Self.tapScope(cfg)) { [weak self] sb in
+                guard let self else { return }
+                self.queue.async { self.buffer.appendSystem(sb) }
+            }
+            try t.start()
+            tap = t
+        }
+        if let mic { try startMicDevice(mic) }
+        directActive = true
+    }
+
+    private func startMicDevice(_ mic: ReplayMic) throws {
+        let m = MicDeviceInput()
+        try m.start(uid: mic.uid) { [weak self] sb in
+            guard let self else { return }
+            self.queue.async { self.micSample(sb) }
+        }
+        micInput = m
+    }
+
+    private func stopDirect() {
+        tap?.stop()
+        tap = nil
+        micInput?.stop()
+        micInput = nil
+        directActive = false
+    }
+
+    private func micSample(_ sb: CMSampleBuffer) {
+        if let p = micProcessor, let out = p.process(sb) {
+            buffer.appendMic(out)
+            micLevel = max(p.level, micLevel * 0.85)
+        }
     }
 
     private func startAudio(filter: SCContentFilter, mic: ReplayMic?) async throws {
@@ -197,6 +281,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         try? await v?.stopCapture()
         try? await a?.stopCapture()
         try? await o?.stopCapture()
+        stopDirect()
         queue.sync {
             buffer.closeCurrent()
             lastFrame = nil
@@ -233,6 +318,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         }
         try? await videoStream?.updateContentFilter(f.video)
         try? await audioStream?.updateContentFilter(f.audio)
+        tap?.update(scope: Self.tapScope(config))
         // The filter change reaches the frames a moment later.
         try? await Task.sleep(nanoseconds: 150_000_000)
         queue.sync {
@@ -250,6 +336,14 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     func switchMic(_ mic: ReplayMic?, settings: MicProcessor.Settings) async throws {
         guard running, let display else { return }
         if mic?.uid == micUID { return }
+        if directActive {
+            micInput?.stop()
+            micInput = nil
+            queue.sync { micProcessor = mic != nil ? MicProcessor(settings: settings) : nil }
+            micUID = mic?.uid
+            if let mic { try startMicDevice(mic) }
+            return
+        }
         if let a = audioStream {
             audioStream = nil
             try? await a.stopCapture()
@@ -291,10 +385,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         case .audio:
             buffer.appendSystem(sb)
         case .microphone:
-            if let p = micProcessor, let out = p.process(sb) {
-                buffer.appendMic(out)
-                micLevel = max(p.level, micLevel * 0.85)
-            }
+            micSample(sb)
         @unknown default:
             break
         }

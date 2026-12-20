@@ -12,7 +12,7 @@ public enum Replay {
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 14
+    public static let serviceBuild = 15
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, buffer and control socket: one folder, removed as a whole on uninstall.
@@ -280,6 +280,10 @@ public struct ReplayConfig: Codable, Equatable, Sendable {
 
     public var systemAudio = true
     public var micEnabled = false
+    /// Takes the system sound with a Core Audio tap and the microphone straight from its device instead of through
+    /// ScreenCaptureKit. ScreenCaptureKit's sound makes macOS's replayd record, which the Sound Mixer reads as "the
+    /// screen's sound is being shared" and pauses for; this way it pauses only for other apps' screen captures.
+    public var directAudio = true
     /// Highest priority first. The first one that is connected is used, switching on connect / disconnect.
     public var micPriority: [ReplayMic] = []
     /// No listed microphone connected (or the list is empty): use the system's default input.

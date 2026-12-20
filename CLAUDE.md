@@ -191,6 +191,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   recordings only on request (to the Trash). Raise `Replay.serviceBuild` whenever the service changes.
 - Shared code `Sources/LighthouseReplayKit`: `ReplayConfig` (merge-with-defaults loading), `ReplayPipeline` (joins buffer
   segments / exports edits), the editor (`ReplayEditorWindows.open(url)`, used by the app and the service) and the library.
+- Sound without ScreenCaptureKit (`directAudio`, default on, service build 15, `DirectAudio.swift`): a Core Audio global tap
+  (all but hidden/censored apps, Lighthouse itself (the mixer's copies) and Replay; "only these apps" = mixdown of their
+  processes, helpers matched by responsible pid; the list follows the process list via `kAudioTapPropertyDescription`) and
+  an IOProc on the mic device (AVCaptureDevice uniqueID = Core Audio UID). SCK sound makes replayd record, which pauses
+  the Sound Mixer; this way it does not. Needs the "system audio recording" permission (own prompt text in
+  `Resources/Localization/replay/InfoPlist.tr.strings`); denied or failing → SCK sound (status `directAudio` false).
+  Measured 2026-12-20: picture-only SCStream does not make replayd record; the tap and mic IOProc show only LighthouseReplay.
 - Capture: three SCStreams — picture (hidden AND censored apps excluded), overlay (only the censored apps, ~640 px wide,
   BGRA on a clear background) and sound (system audio without hidden+censored apps, plus the microphone via
   `captureMicrophone`). `Censor` lays the overlay, blurred/pixelated/black, over the picture where its alpha is; windows
@@ -323,15 +330,16 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
   not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
-- Recording apps (1.6.10–1.6.11): our copy plays from Lighthouse, and captures get an app's sound BEFORE our mute
+- Screen shares (1.6.10–1.6.12): our copy plays from Lighthouse, and captures get an app's sound BEFORE our mute
   (measured 2026-12-20: mixer at 0 % → a whole-screen capture still got the original at full level; at 50 % it got the
-  original plus our delayed copy). So the mixer can never change what a share/stream hears, and its copies would be sent
-  twice (a Discord stream echoed the callers). 1.6.11: while an app records sound (Core Audio `IsRunningInput`, macOS's own
-  daemons (`isSystem`) never count) the WHOLE mixer pauses (every route dropped, mute too) until 10 s after
-  (`pausedBy`). Mandatory, no off switch (owner's wish): rule `mixer-pause.json` = any app (default) / only these /
-  all but these (app bundle paths = mixer app keys). An app cannot keep its sound out of other apps' captures (no
-  audio equivalent of `NSWindow.sharingType`).
-  The rule only sees mic users: an app capturing system audio with ScreenCaptureKit shows `replayd` as the recorder.
+  original plus our delayed copy; a Core Audio tap also hears a process muted by another tap). So the mixer can never
+  change what a share/stream hears, and its copies would be sent twice (a Discord stream echoed the callers). An app
+  cannot keep its sound out of other apps' captures (no audio equivalent of `NSWindow.sharingType`).
+  1.6.12: switch "Pause the mixer while the screen's sound is shared" (`mixerPauseWhileShared`, default on): while
+  `/usr/libexec/replayd` runs input (a ScreenCaptureKit capture with sound) the WHOLE mixer pauses (every route dropped,
+  mute too) until 5 s after (`paused`). Measured with Discord: a voice call shows only Discord (mic) as recording; a
+  screen share with sound adds replayd. The capturing app is never visible, so there are no per-app lists (1.6.11's
+  any / only / except rule on mic users was dropped: the owner found it paused during plain calls).
 - Screen Share window (tried 2026-12-20 as test builds 1.6.11 (101–102), removed at the owner's wish: "not good"): a
   window outside every display, shared instead of the screen, with the censored picture and a mix muted to the speakers
   by a `.muted` tap. It worked in measurements (listed as on screen, ~28 fps, sound reached a window capture at full
