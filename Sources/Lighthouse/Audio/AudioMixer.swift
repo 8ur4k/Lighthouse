@@ -58,6 +58,25 @@ struct MicPrioritySettings: Codable, Equatable, Sendable {
     var list: [MicPriorityEntry] = []
 }
 
+/// Which apps that record sound pause the whole mixer (Sound screen). There is no "off": a mixed copy always goes into
+/// whole-screen shares on top of the app's original sound (captures get it before the mute), so the mixer steps aside.
+enum MixerPauseMode: String, Codable, Sendable { case any, only, except }
+
+struct MixerPauseApp: Codable, Hashable, Identifiable, Sendable {
+    var id: String { key }
+    /// App bundle path (the mixer's app key).
+    var key: String
+    var name: String
+}
+
+struct MixerPauseRule: Codable, Equatable, Sendable {
+    var mode: MixerPauseMode = .any
+    var only: [MixerPauseApp] = []
+    var except: [MixerPauseApp] = []
+
+    var activeList: [MixerPauseApp] { mode == .only ? only : mode == .except ? except : [] }
+}
+
 /// An app that plays (or recently played) sound; all of its processes (helpers, WebKit/Chromium audio services) fold in.
 struct MixerApp: Identifiable, Equatable, Sendable {
     var id: String { key }
@@ -91,9 +110,10 @@ final class AudioMixer {
     var routeErrors: [String: String] = [:]
     /// Keys of apps whose sound currently goes through Lighthouse.
     var routedKeys: Set<String> = []
-    /// Apps with a volume/output setting that the mixer leaves alone right now because they record sound (see
-    /// `MixerEngine.reconcile`); they play by themselves until 10 s after the recording ends.
-    var pausedForRecording: Set<String> = []
+    /// Names of the apps whose recording pauses the whole mixer right now (empty = not paused); every app plays by
+    /// itself until 10 s after the last of them stops.
+    var pausedBy: [String] = []
+    var pauseRule = MixerPauseRule()
     var started = false
     /// Automatic system microphone by priority (Sound tab only).
     var micPriority = MicPrioritySettings()
@@ -107,20 +127,13 @@ final class AudioMixer {
     @ObservationIgnored private var meterTimer: Timer?
     @ObservationIgnored private var settingsFile: URL { WT.userDataDir.appendingPathComponent("mixer.json") }
     @ObservationIgnored private var micFile: URL { WT.userDataDir.appendingPathComponent("mic-priority.json") }
+    @ObservationIgnored private var pauseFile: URL { WT.userDataDir.appendingPathComponent("mixer-pause.json") }
     /// Connected inputs at the last scan (nil before the first): a change opens the enforcement window.
     @ObservationIgnored private var knownInputUIDs: Set<String>?
     /// The priority is applied only for a short while after a microphone comes or goes (macOS itself switches to a newly
     /// connected Bluetooth mic a moment after it appears, so the window outlasts that); outside it a hand-picked
     /// microphone is left alone until the next connect/disconnect.
     @ObservationIgnored private var micEnforceUntil = Date.distantPast
-
-    /// An app that records sound (a call, a screen share) plays by itself while it records (switch on the Sound screen).
-    var leavesRecordingAppsAlone: Bool = UserDefaults.standard.object(forKey: "mixerLeaveRecordingApps") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(leavesRecordingAppsAlone, forKey: "mixerLeaveRecordingApps")
-            engine.setLeavesRecordingAppsAlone(leavesRecordingAppsAlone)
-        }
-    }
 
     var showsMenuBarItem: Bool = UserDefaults.standard.object(forKey: "mixerMenuBar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsMenuBarItem, forKey: "mixerMenuBar") }
@@ -139,7 +152,10 @@ final class AudioMixer {
         engine.onScan = { [weak self] scan in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.apply(scan) } }
         }
-        engine.setLeavesRecordingAppsAlone(leavesRecordingAppsAlone)
+        if let d = try? Data(contentsOf: pauseFile), let r = try? JSONDecoder().decode(MixerPauseRule.self, from: d) {
+            pauseRule = r
+        }
+        engine.setPauseRule(pauseRule)
         engine.start(settings: settings, allowed: permission != .denied)
         // Asks once at start only when the user already set something up (an earlier install had it granted).
         if permission == .unknown && settings.values.contains(where: { !$0.isDefault }) { requestPermission() }
@@ -186,7 +202,7 @@ final class AudioMixer {
         if defaultInputUID != scan.defaultInputUID { defaultInputUID = scan.defaultInputUID }
         if routeErrors != scan.errors { routeErrors = scan.errors }
         if routedKeys != scan.routed { routedKeys = scan.routed }
-        if pausedForRecording != scan.pausedForRecording { pausedForRecording = scan.pausedForRecording }
+        if pausedBy != scan.pausedBy { pausedBy = scan.pausedBy }
         readMaster()
         let uids = Set(scan.inputs.map(\.uid))
         if knownInputUIDs != uids {
@@ -248,6 +264,43 @@ final class AudioMixer {
         guard micPriority.list.indices.contains(i), micPriority.list.indices.contains(j) else { return }
         micPriority.list.swapAt(i, j)
         micChanged()
+    }
+
+    // MARK: Pause while an app records
+
+    func setPauseRule(_ r: MixerPauseRule) {
+        guard r != pauseRule else { return }
+        pauseRule = r
+        try? FileManager.default.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(r) { try? d.write(to: pauseFile, options: .atomic) }
+        engine.setPauseRule(r)
+    }
+
+    func setPauseMode(_ m: MixerPauseMode) {
+        var r = pauseRule
+        r.mode = m
+        setPauseRule(r)
+    }
+
+    /// Adds an app to the list of the current mode (only / except).
+    func addPauseApp(_ a: MixerPauseApp) {
+        var r = pauseRule
+        switch r.mode {
+        case .only: if !r.only.contains(where: { $0.key == a.key }) { r.only.append(a) }
+        case .except: if !r.except.contains(where: { $0.key == a.key }) { r.except.append(a) }
+        case .any: return
+        }
+        setPauseRule(r)
+    }
+
+    func removePauseApp(_ key: String) {
+        var r = pauseRule
+        switch r.mode {
+        case .only: r.only.removeAll { $0.key == key }
+        case .except: r.except.removeAll { $0.key == key }
+        case .any: return
+        }
+        setPauseRule(r)
     }
 
     // MARK: User actions
@@ -419,7 +472,7 @@ final class MixerEngine: @unchecked Sendable {
         var defaultInputUID: String
         var errors: [String: String]
         var routed: Set<String>
-        var pausedForRecording: Set<String>
+        var pausedBy: [String]
     }
 
     var onScan: (@Sendable (Scan) -> Void)?
@@ -437,21 +490,37 @@ final class MixerEngine: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var stopped = false
     private var idleSince: [String: Date] = [:]
-    /// Last moment each app was seen recording; the route stays off for `recordingHold` after it (a call app may
-    /// stop and restart its input, e.g. on mute, and the volume should not jump back and forth).
+    /// Last moment each pausing app was seen recording; the mixer stays paused for `recordingHold` after it (a call
+    /// app may stop and restart its input, e.g. on mute, and the sound should not jump back and forth).
     private var recordingSeen: [String: Date] = [:]
+    private var recordingNames: [String: String] = [:]
     private let recordingHold: TimeInterval = 10
-    private var pausedForRecording: Set<String> = []
+    private var pausedBy: [String] = []
+    private var pauseMode: MixerPauseMode = .any
+    private var pauseKeys: Set<String> = []
     private let ownPid = getpid()
 
     private var scanInterval: Double = 2
-    private var leavesRecordingAppsAlone = true
 
-    func setLeavesRecordingAppsAlone(_ on: Bool) {
+    func setPauseRule(_ r: MixerPauseRule) {
+        let mode = r.mode, keys = Set(r.activeList.map(\.key))
         queue.async {
-            guard on != self.leavesRecordingAppsAlone else { return }
-            self.leavesRecordingAppsAlone = on
+            guard mode != self.pauseMode || keys != self.pauseKeys else { return }
+            self.pauseMode = mode
+            self.pauseKeys = keys
+            // Only apps that match the new rule keep the mixer paused.
+            self.recordingSeen.removeAll()
             self.schedule(delay: 0.03)
+        }
+    }
+
+    private func pauses(_ a: MixerApp) -> Bool {
+        // macOS's own background processes (Siri listening, the screen-capture daemon…) never count.
+        guard a.recording, !a.isSystem else { return false }
+        switch pauseMode {
+        case .any: return true
+        case .only: return pauseKeys.contains(a.key)
+        case .except: return !pauseKeys.contains(a.key)
         }
     }
 
@@ -617,30 +686,29 @@ final class MixerEngine: @unchecked Sendable {
         reconcile(apps: apps, outputs: outputs, defaultUID: defOutUID)
         onScan?(Scan(apps: apps, outputs: outputs, inputs: inputs, defaultOutputUID: defOutUID, defaultInputUID: defInUID,
                      errors: errors, routed: Set(routes.filter { $0.value.running || $0.value.muteOnly }.keys),
-                     pausedForRecording: pausedForRecording))
+                     pausedBy: pausedBy))
     }
 
     private func reconcile(apps: [MixerApp], outputs: [MixerDevice], defaultUID: String) {
         let byKey = Dictionary(uniqueKeysWithValues: apps.map { ($0.key, $0) })
         var wanted: Set<String> = []
-        var paused: Set<String> = []
         let now = Date()
-        for a in apps where a.recording { recordingSeen[a.key] = now }
+        for a in apps where pauses(a) {
+            recordingSeen[a.key] = now
+            recordingNames[a.key] = a.name
+        }
         recordingSeen = recordingSeen.filter { now.timeIntervalSince($0.value) < recordingHold }
-        if allowed && !defaultUID.isEmpty {
+        // An app records sound (a call, a screen share): every copy we play would go into a whole-screen share on top of
+        // the apps' original sound (and a call app could not keep its own voices out), so the whole mixer steps aside.
+        let paused = !recordingSeen.isEmpty
+        pausedBy = recordingSeen.keys.compactMap { recordingNames[$0] }.sorted()
+        if allowed && !paused && !defaultUID.isEmpty {
             for (key, s) in settings where !s.isDefault {
                 guard let app = byKey[key], !app.processObjects.isEmpty else { continue }
                 let routedUID = s.outputUID.flatMap { u in outputs.contains { $0.uid == u } ? u : nil }
                 let device = routedUID ?? defaultUID
                 // Full volume on the system output needs nothing.
                 if !s.muted && abs(s.volume - 1) < 0.005 && device == defaultUID { continue }
-                // An app that records sound (a call, a screen share with audio) plays by itself: our copy would come from
-                // Lighthouse, so the app could not leave its own sound out of what it sends (the other side heard
-                // themselves in a Discord stream). Mute needs no copy and stays.
-                if leavesRecordingAppsAlone && !s.muted && recordingSeen[key] != nil {
-                    paused.insert(key)
-                    continue
-                }
                 wanted.insert(key)
                 let signature = "\(app.processObjects)|\(device)|\(s.muted)"
                 if let r = routes[key], "\(r.processObjects)|\(r.deviceUID)|\(r.muteOnly)" == signature {
@@ -676,6 +744,5 @@ final class MixerEngine: @unchecked Sendable {
             idleSince.removeValue(forKey: key)
         }
         for key in errors.keys where !wanted.contains(key) { errors.removeValue(forKey: key) }
-        pausedForRecording = paused
     }
 }
