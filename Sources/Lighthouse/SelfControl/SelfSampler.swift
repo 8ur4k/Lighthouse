@@ -70,7 +70,8 @@ struct SelfSampleInput: Sendable {
 
 /// Finds and measures Lighthouse's own processes and splits the app's CPU between its features. Use from one serial queue.
 final class SelfSampler: @unchecked Sendable {
-    private struct Known { var start: TimeInterval; var feature: SelfFeature?; var name: String; var kind: SelfProcess.Kind }
+    /// `owner`: the process macOS holds responsible for it, when another one (e.g. the lab's virtual machine service).
+    private struct Known { var start: TimeInterval; var feature: SelfFeature?; var name: String; var kind: SelfProcess.Kind; var owner: Int32? = nil }
     private var known: [Int32: Known] = [:]
     private var prev: [Int32: (ProcCounters, TimeInterval)] = [:]
     private var prevPS: [Int32: (Double, TimeInterval)] = [:]
@@ -129,21 +130,27 @@ final class SelfSampler: @unchecked Sendable {
                 else if path == DPI.installPath { feature = .dpi; name = "io.lighthouse.dpi" }
                 else if path.contains("/Lighthouse Replay.app/") { feature = .replay; name = "Lighthouse Replay" }
                 else if path.hasSuffix("/lighthouse-mcp") { feature = .ai; name = "lighthouse-mcp" }
+                else if path.contains("/Lighthouse Lab.app/") { feature = .lab; name = "Lighthouse Lab" }
+                else { name = (path as NSString).lastPathComponent }   // comm is cut at 16 letters
             }
-            known[e.pid] = Known(start: start, feature: feature, name: name, kind: kind)
+            // Fixed when the process starts, so asked once per process.
+            let owner = feature == nil ? Self.responsible(e.pid).flatMap { $0 != e.pid && $0 > 1 ? $0 : nil } : nil
+            known[e.pid] = Known(start: start, feature: feature, name: name, kind: kind, owner: owner)
             if let feature { mine[e.pid] = (feature, name, kind) }
         }
-        // Tools started by any of ours (and what those start), two levels deep.
+        // Tools started by any of ours (and what those start), two levels deep; also processes macOS starts on behalf
+        // of ours (the lab's virtual machine runs in Apple's Virtualization service, a child of launchd).
         let byPid = Dictionary(entries.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         for _ in 0..<2 {
             for e in entries where mine[e.pid] == nil {
-                guard let parent = mine[e.ppid] else { continue }
+                guard let parent = mine[e.ppid] ?? known[e.pid]?.owner.flatMap({ mine[$0] }) else { continue }
                 let f: SelfFeature
                 if e.comm == "fs_usage" { f = fsUsageOwner }
                 else if let t = Self.toolFeature[e.comm] { f = t }
                 else { f = parent.2 == .app ? .other : parent.0 }
-                mine[e.pid] = (f, e.comm, .tool)
-                known[e.pid] = Known(start: e.startTime.timeIntervalSince1970, feature: f, name: e.comm, kind: .tool)
+                let name = e.comm.hasPrefix("com.apple.Virtua") ? String(localized: "Virtual machine") : (known[e.pid]?.name ?? e.comm)
+                mine[e.pid] = (f, name, .tool)
+                known[e.pid] = Known(start: e.startTime.timeIntervalSince1970, feature: f, name: name, kind: .tool, owner: known[e.pid]?.owner)
             }
         }
         known = known.filter { alive.contains($0.key) }
@@ -161,6 +168,16 @@ final class SelfSampler: @unchecked Sendable {
         let threads = OwnThreads.sample()
         let meter = SelfMeter.snapshot()
         return Raw(procs: procs, direct: direct, restricted: restricted, time: time, threads: threads, meter: meter)
+    }
+
+    private typealias RespFn = @convention(c) (Int32) -> Int32
+    private static let respFn: RespFn? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
+        .map { unsafeBitCast($0, to: RespFn.self) }
+
+    private static func responsible(_ pid: Int32) -> Int32? {
+        guard let f = respFn else { return nil }
+        let r = f(pid)
+        return r > 0 ? r : nil
     }
 
     private static func path(_ pid: Int32) -> String? {
@@ -209,7 +226,9 @@ final class SelfSampler: @unchecked Sendable {
                 if let (o, t) = prevGPU[e.pid], g >= o { p.gpu = min(100, Double(g - o) / 1e9 / max(0.05, now - t) * 100) }
                 prevGPU[e.pid] = (g, now)
             }
-            if let n = input.netByPid[e.pid] { p.netIn = n.0; p.netOut = n.1 }
+            // The DPI relay carries other apps' connections: that traffic is theirs, not Lighthouse's, and its own few
+            // bytes (DoH, checks) cannot be told apart from it, so nothing of it is shown here.
+            if feature != .dpi, let n = input.netByPid[e.pid] { p.netIn = n.0; p.netOut = n.1 }
             if kind == .app { appProc = p } else { out.append(p) }
         }
         prev = prev.filter { alive.contains($0.key) }

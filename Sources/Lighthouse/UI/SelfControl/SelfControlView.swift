@@ -413,8 +413,8 @@ struct SelfFeatureCard: View {
                 }
             }
         }
-        if f == .dpi && r.netIn + r.netOut > 0 {
-            Label(String(localized: "Network: \(Fmt.rate(r.netIn + r.netOut)) of other apps' traffic passes through the relay. It is not extra traffic, so it is not rated."), systemImage: "info.circle")
+        if f == .dpi {
+            Label("Network: the relay carries other apps' connections. That traffic is theirs, so it is not shown here.", systemImage: "info.circle")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         if r.memory == nil && f != .other {
@@ -618,7 +618,7 @@ struct ScaleInfoView: View {
                      : String(localized: "Not measured yet: a modest line is assumed, which rates traffic strictly. A large download teaches the real speed."))
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Text("The same use is rated higher on a smaller Mac or a slower line. One step is added while the Mac is already busy (CPU above 85 %, memory pressure, a nearly full line, running on battery). A feature that keeps a whole core busy is rated at least \"\(ImpactLevel.high.title)\".")
+            Text("Only Lighthouse's own use is measured and rated; what other apps do never changes a rating. The same use is rated higher on a smaller Mac or a slower line. A feature that keeps a whole core busy is rated at least \"\(ImpactLevel.high.title)\".")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             SegPicker($metric, SelfMetric.allCases.map { ($0, $0.title) })
             VStack(alignment: .leading, spacing: 4) {

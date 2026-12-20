@@ -40,8 +40,6 @@ enum SelfControlSelfTest {
         check(ImpactScale.cpu(95, big).level >= .high, "a whole busy core is at least \"A lot\"")
         check(ImpactScale.memory(600 << 20, big).level < ImpactScale.memory(600 << 20, small).level, "memory is relative to RAM")
         check(ImpactScale.network(down: 500_000, up: 0, big).level < ImpactScale.network(down: 500_000, up: 0, small).level, "traffic is relative to the line")
-        var pressed = small; pressed.memoryPressure = 4
-        check(ImpactScale.memory(600 << 20, pressed).level > ImpactScale.memory(600 << 20, small).level, "memory pressure adds steps")
         check(ImpactScale.cpu(0, small).level == .none, "nothing is no impact")
         // A job every 2 s sampled every 1 s: raw values swing, the shown (averaged) ones must not.
         var smoother = SelfSmoother()

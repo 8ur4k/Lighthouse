@@ -37,7 +37,7 @@ enum LoadMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// One feature of Lighthouse as Self Control shows it: what it costs, whether it can be turned off, which modes it has.
 enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
-    case interface, system, processes, network, security, devices, mixer, installs, storage, helper, dpi, replay, ai, updates, selfControl, other
+    case interface, system, processes, network, security, devices, mixer, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, other
     var id: String { rawValue }
 
     var title: String {
@@ -54,6 +54,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Helper service (root)")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
+        case .lab: return String(localized: "Analysis Lab")
         case .ai: return String(localized: "AI & MCP")
         case .updates: return String(localized: "Update checks")
         case .selfControl: return String(localized: "Self Control")
@@ -75,6 +76,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return "gearshape.2.fill"
         case .dpi: return "globe.europe.africa.fill"
         case .replay: return "record.circle"
+        case .lab: return "testtube.2"
         case .ai: return "sparkles"
         case .updates: return "arrow.down.circle"
         case .selfControl: return "waveform.path.ecg"
@@ -96,6 +98,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return .gray
         case .dpi: return .mint
         case .replay: return Color(red: 1, green: 0.35, blue: 0.35)
+        case .lab: return .orange
         case .ai: return .indigo
         case .updates: return .green
         case .selfControl: return .wtAccent
@@ -109,6 +112,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Own process, runs as root")
         case .dpi: return String(localized: "Own process, runs as root")
         case .replay: return String(localized: "Own process (Lighthouse Replay)")
+        case .lab: return String(localized: "Own process (Lighthouse Lab) and its virtual machine")
         case .interface: return String(localized: "Main thread of the app")
         default: return String(localized: "Inside the Lighthouse app")
         }
@@ -126,8 +130,9 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .installs: return String(localized: "Notices installs and records what they put on the Mac; heavy only while a recording runs. After a report it follows the app's files for a few days (light file notices).")
         case .storage: return String(localized: "Disk scans, cleanup and duplicate search. Runs only when you start it.")
         case .helper: return String(localized: "Firewall rules, speed limits, packet capture and file activity (fs_usage). Needed by Network, Rules and Install Detective.")
-        case .dpi: return String(localized: "Relays web traffic to get around DPI blocks. Its network traffic is other apps' traffic passing through, not extra.")
+        case .dpi: return String(localized: "Relays web traffic to get around DPI blocks. The traffic it carries belongs to other apps and is not counted here.")
         case .replay: return String(localized: "Records the screen and sound into a rolling buffer so you can save the last minutes.")
+        case .lab: return String(localized: "Runs a throwaway virtual Mac for an analysis. Heavy while a lab window is open, nothing otherwise.")
         case .ai: return String(localized: "The assistant's requests to DeepSeek and the MCP connection for AI apps.")
         case .updates: return String(localized: "Reads the update feed on GitHub every 10 minutes, on wake and when the app comes to the front.")
         case .selfControl: return String(localized: "This screen's own measurements.")
@@ -163,6 +168,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return .storage
         case .dpi: return .dpi
         case .replay: return .replay
+        case .lab: return .lab
         case .ai: return .assistant
         default: return nil
         }
@@ -176,6 +182,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Does only what other features ask of it; their modes decide its load.")
         case .dpi: return String(localized: "Works only while apps connect; it has no refresh rate to tune.")
         case .installs: return String(localized: "Waits for system notifications at no cost; a recording needs full detail to be complete.")
+        case .lab: return String(localized: "Runs only while you use the lab; close its window to stop it.")
         case .ai: return String(localized: "Works only when you or an AI app ask something.")
         case .updates: return String(localized: "One small file every 10 minutes; there is nothing to save.")
         default: return String(localized: "Has no settings that change its load.")

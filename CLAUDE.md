@@ -490,11 +490,15 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   the app split by feature: main thread → Interface, Core Audio IO threads → Sound Mixer, `SelfMeter.measure("<feature>")`
   blocks → that feature (thread CPU clock; keep blocks short), the rest → Other. Memory/disk of in-app features cannot be
   split (shown as the app's); their energy is estimated by CPU share. Root processes: helper `procStats`, else `ps` every 5 s.
+- The screen shows ONLY Lighthouse's own use (owner's wish, 2026-12-20): nothing on it may come from whole-Mac usage.
+  The Mac's fixed capacity (cores, RAM, battery present, line speed) is only the yardstick. Processes macOS starts on
+  behalf of ours (responsible pid, e.g. the lab's `com.apple.Virtualization.VirtualMachine`, Replay's audio helpers)
+  count for that feature; the Analysis Lab (`Lighthouse Lab.app`) is the feature `lab`.
 - Ratings (`ImpactScale`, 7 steps None…Critical): CPU as share of all cores (a whole busy core ≥ "A lot"), memory as share
   of RAM, network as share of the line (`NetCapacity`: highest speed held 3 s, half-life 30 days, modest fallback until
-  ≥ 4 Mbit/s was seen), GPU %, disk and energy absolute (energy steps ×2 without a battery). +1 step while the Mac is busy
-  (CPU ≥ 85 %, memory pressure (+2 critical), line ≥ 70 % full, on battery). The DPI relay's traffic is other apps' and
-  never rated. `Lighthouse --self-selftest` checks the split and the scale.
+  ≥ 4 Mbit/s was seen), GPU %, disk and energy absolute (energy steps ×2 without a battery). Until 1.6.13 (110) a step was
+  added while the Mac was busy (CPU, memory pressure, full line, battery): removed, other apps must not change a rating.
+  The DPI relay's traffic is other apps' (pass-through): never shown or rated, its process row shows no network. `Lighthouse --self-selftest` checks the split and the scale.
 - Switches and modes (LITE/ECO/NORMAL/ULTRA/MONSTER, NORMAL = old behaviour) live in `SelfControlActions`: on/off of the
   app's own monitors is stored in `selfControl.settings` (UserDefaults `selfControl.settings`) and honoured in
   `AppModel.start`; DPI, Replay, MCP, update checks and Install Detective keep their own setting. Modes tune intervals

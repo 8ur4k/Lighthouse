@@ -11,14 +11,7 @@ struct MachineProfile: Sendable, Equatable {
     var netDown: Double = NetCapacity.fallbackDown
     var netUp: Double = NetCapacity.fallbackUp
     var netMeasured = false
-    /// Whole-Mac load right now (0–100 % of all cores), nil while the system monitor is off.
-    var cpuBusy: Double?
-    /// 1 normal, 2 warning, 4 critical.
-    var memoryPressure = 1
     var hasBattery = false
-    var onBattery = false
-    /// Share of the internet line already in use by everything on the Mac (0–1).
-    var lineUse: Double = 0
 }
 
 /// Remembers how fast this Mac's internet line has proven to be: the highest speed held for a few seconds, which slowly
@@ -58,8 +51,8 @@ enum NetCapacity {
 }
 
 /// Places a measurement on the seven steps. Thresholds are shares of this Mac's capacity (CPU, memory, GPU, internet)
-/// or, for disk and energy, absolute rates that wear or drain any Mac alike. When the Mac is already under pressure
-/// (busy CPU, memory pressure, a full line) the same use counts one step more.
+/// or, for disk and energy, absolute rates that wear or drain any Mac alike. Only Lighthouse's own figures are rated:
+/// what other apps do (a busy CPU, memory pressure, a full line, running on battery) never changes a rating.
 enum ImpactScale {
     /// Upper bounds of none … veryHigh; above the last one is critical.
     static let cpuShare = [0.05, 0.3, 1, 3, 8, 20]          // % of all cores
@@ -100,19 +93,14 @@ enum ImpactScale {
         // One feature keeping a core (or more) busy hurts responsiveness and heat whatever the core count.
         if percentOfCore >= 150 && l < .veryHigh { l = .veryHigh; why.add(String(localized: "It keeps more than one core busy.")) }
         else if percentOfCore >= 80 && l < .high { l = .high; why.add(String(localized: "It keeps a whole core busy.")) }
-        if let busy = p.cpuBusy, busy >= 85, l >= .low {
-            l = l.raised(1); why.add(String(localized: "One step more: the Mac is already busy (\(TR.percent(busy)))."))
-        }
         return Rating(level: l, reason: why.text)
     }
 
     static func memory(_ bytes: UInt64, _ p: MachineProfile, explain: Bool = true) -> Rating {
         let share = Double(bytes) / Double(max(1, p.memory)) * 100
-        var l = step(share, memShare)
+        let l = step(share, memShare)
         var why = Why(on: explain)
         why.add(String(localized: "\(TR.percent(share)) of this Mac's \(Fmt.memory(p.memory, decimals: 0)) memory."))
-        if p.memoryPressure >= 4, l >= .low { l = l.raised(2); why.add(String(localized: "Two steps more: memory pressure is critical.")) }
-        else if p.memoryPressure >= 2, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: memory is under pressure.")) }
         return Rating(level: l, reason: why.text)
     }
 
@@ -130,14 +118,13 @@ enum ImpactScale {
         }
         let ds = down / max(1, p.netDown) * 100, us = up / max(1, p.netUp) * 100
         let share = max(ds, us)
-        var l = step(share, netShare)
+        let l = step(share, netShare)
         if explain {
             let line = p.netMeasured ? String(localized: "the fastest speed measured on this line") : String(localized: "an assumed modest line (not measured yet)")
             why.add(us > ds
                 ? String(localized: "\(TR.percent(us)) of the upload capacity (\(Fmt.rate(p.netUp)), \(line)).")
                 : String(localized: "\(TR.percent(ds)) of the download capacity (\(Fmt.rate(p.netDown)), \(line))."))
         }
-        if p.lineUse >= 0.7, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: the line is nearly full.")) }
         return Rating(level: l, reason: why.text)
     }
 
@@ -150,10 +137,9 @@ enum ImpactScale {
     static func energy(_ mw: Double, _ p: MachineProfile, explain: Bool = true) -> Rating {
         // Without a battery energy costs only power and warmth: the steps are twice as wide.
         let v = p.hasBattery ? mw : mw / 2
-        var l = step(v, energy)
+        let l = step(v, energy)
         var why = Why(on: explain)
         why.add(String(localized: "About \(Self.watts(mw)) of power."))
-        if p.onBattery, l >= .low { l = l.raised(1); why.add(String(localized: "One step more: the Mac runs on battery.")) }
         return Rating(level: l, reason: why.text)
     }
 

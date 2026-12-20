@@ -235,6 +235,7 @@ final class SelfMonitor {
     /// Demo: a switch changed, show it at once.
     func demoRefresh() { history = history }
 
+    /// Only the Mac's fixed yardstick (RAM, battery present, line speed): never what other apps are doing right now.
     private func refreshProfile() {
         guard !WT.isDemo else { return }
         let app = AppModel.shared
@@ -242,16 +243,9 @@ final class SelfMonitor {
         NetCapacity.apply(peak, to: &p)
         if app.system.isRunning {
             let s = app.system.snapshot
-            p.cpuBusy = s.cpuTotal
-            p.memoryPressure = s.memory.pressureLevel
             p.hasBattery = s.battery.present
-            p.onBattery = s.battery.present && !s.battery.externalConnected
             if s.memory.total > 0 { p.memory = s.memory.total }
-        } else {
-            p.cpuBusy = nil
         }
-        p.lineUse = app.network.isRunning
-            ? max(app.network.wireInRate / max(1, p.netDown), app.network.wireOutRate / max(1, p.netUp)) : 0
         if p != profile { profile = p }
     }
 
@@ -262,7 +256,7 @@ final class SelfMonitor {
         out.ratings[.cpu] = ImpactScale.cpu(r.cpu, p, explain: explain)
         if let m = r.memory { out.ratings[.memory] = ImpactScale.memory(m, p, explain: explain) }
         if let g = r.gpu { out.ratings[.gpu] = ImpactScale.gpu(g, explain: explain) }
-        // The relay's traffic is other apps' traffic passing through: shown, not counted against it.
+        // The relay's traffic is other apps' traffic passing through: never measured as its own.
         if feature != .dpi, r.netIn + r.netOut > 0 || feature == nil || r.memory != nil {
             out.ratings[.network] = ImpactScale.network(down: r.netIn, up: r.netOut, p, explain: explain)
         }
@@ -276,9 +270,7 @@ final class SelfMonitor {
         let snap = smoother.add(fresh, window: smoothingWindow)
         snapshot = snap
         lastSample = snap.time
-        var total = snap.total
-        // The relay's traffic belongs to other apps.
-        if let d = snap.features[.dpi] { total.netIn = max(0, total.netIn - d.netIn); total.netOut = max(0, total.netOut - d.netOut) }
+        let total = snap.total
         var r: [SelfFeature: SelfRated] = [:]
         for f in SelfFeature.allCases {
             let reading = snap.features[f] ?? SelfReading()
@@ -325,12 +317,7 @@ final class SelfMonitor {
     /// Rated over one measurement, a job every 2 s fell into every other window and the app swung 15 % ↔ 45 %.
     private var smoothingWindow: TimeInterval { max(6, 3 * (interval ?? 2)) }
 
-    /// The total without the relay's pass-through traffic.
-    var total: SelfReading {
-        var t = snapshot.total
-        if let d = snapshot.features[.dpi] { t.netIn = max(0, t.netIn - d.netIn); t.netOut = max(0, t.netOut - d.netOut) }
-        return t
-    }
+    var total: SelfReading { snapshot.total }
 
     func reading(_ f: SelfFeature) -> SelfReading { snapshot.features[f] ?? SelfReading() }
 }
