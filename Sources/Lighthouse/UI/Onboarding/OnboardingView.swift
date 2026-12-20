@@ -1,12 +1,13 @@
 import SwiftUI
 import AppKit
 
-/// First-run guide: explains what Lighthouse can do and walks through every permission it needs. On the first run every
-/// permission is required: the guide cannot be closed or skipped until all of them are granted. Opened again later
-/// (Settings, menu) it can be closed.
+/// First-run guide: explains Lighthouse and asks for the permissions of the app itself (notifications, updates). On
+/// the first run they are required: the guide cannot be closed or skipped until both are granted. Everything else is
+/// asked by the module that needs it, when it is added. Opened again later (Settings, menu) it can be closed.
 struct OnboardingView: View {
     private var app: AppModel { AppModel.shared }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @ViewState private var page = 0
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
@@ -44,7 +45,7 @@ struct OnboardingView: View {
 
     private var grants: [Bool] {
         let p = app.permissions
-        return [p.fullDiskAccess == .granted, app.helper.isConnected, p.notifications == .granted, p.bluetooth == .granted, p.appManagement == .granted]
+        return [p.notifications == .granted, p.appManagement == .granted]
     }
     private var requiredCount: Int { grants.count }
     private var missingCount: Int { grants.filter { !$0 }.count }
@@ -52,8 +53,11 @@ struct OnboardingView: View {
 
     func finish() {
         guard allGranted else { return }
+        let first = !app.prefs.onboardingDone
         app.prefs.onboardingDone = true
         dismiss()
+        // A new install has no module yet: the Modules window is the next step.
+        if first && app.registry.installed.isEmpty { openWindow(id: "modules") }
     }
 
     private var appManagementText: String {
@@ -70,13 +74,13 @@ struct OnboardingView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92, height: 92)
             }
             Text("Welcome to Lighthouse").font(.largeTitle.weight(.bold))
-            Text("Your Mac's control tower. It watches your internet, CPU, disk, devices and security in one place, explains in plain words what is happening and why, and lets you manage it.")
+            Text("Your Mac's control tower. Lighthouse itself is small: an overview, a check of its own cost and an assistant. Everything else is a module you add only if you want it.")
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 560)
             HStack(spacing: 14) {
-                FeatureTile(symbol: "network", color: .blue, title: String(localized: "Network"), text: String(localized: "Which app sends how much data where; even behind a VPN"))
-                FeatureTile(symbol: "gauge.with.dots.needle.67percent", color: .orange, title: String(localized: "Performance"), text: String(localized: "Everything that slows the Mac down, with the reason"))
-                FeatureTile(symbol: "internaldrive.fill", color: .purple, title: String(localized: "Storage"), text: String(localized: "Ring map, previews and safe cleanup"))
-                FeatureTile(symbol: "shield.lefthalf.filled", color: .red, title: String(localized: "Security"), text: String(localized: "Suspicious startup items, extensions, permissions"))
+                FeatureTile(symbol: "binoculars.fill", color: .teal, title: String(localized: "Overview"), text: String(localized: "The state of the Mac at a glance, with smart findings"))
+                FeatureTile(symbol: "waveform.path.ecg", color: .cyan, title: String(localized: "Self Control"), text: String(localized: "What Lighthouse itself costs, feature by feature"))
+                FeatureTile(symbol: "sparkles", color: .pink, title: String(localized: "Assistant"), text: String(localized: "Ask in plain words; turns on with an API key"))
+                FeatureTile(symbol: "puzzlepiece.extension.fill", color: .wtAccent, title: String(localized: "Modules"), text: String(localized: "Network, storage, security, sound, replay… add only what you need"))
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 24)
@@ -90,25 +94,13 @@ struct OnboardingView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Permissions Lighthouse needs").font(.title2.weight(.bold))
-                Text("Lighthouse needs all of these to work. Grant each one to continue. Lighthouse never sends your data anywhere.")
+                Text("Lighthouse itself needs only these two. Each module asks for what it needs when you add it, and a permission given once is shared by every module. Lighthouse never sends your data anywhere.")
                     .font(.callout).foregroundStyle(.secondary)
-                PermissionRow(symbol: "externaldrive.fill.badge.checkmark", color: .purple, title: String(localized: "Full Disk Access"),
-                              text: String(localized: "To map the whole disk and read privacy permissions and security settings. In Settings, add Lighthouse to the list and turn it on."),
-                              granted: p.fullDiskAccess == .granted, action: String(localized: "Open Settings")) { PermissionCenter.openSettings("fda") }
-                PermissionRow(symbol: "lock.shield.fill", color: .green, title: String(localized: "Helper Service (administrator)"),
-                              text: String(localized: "For internet blocking/speed limits, traffic analysis behind a VPN and managing system processes. macOS asks for your password."),
-                              granted: app.helper.isConnected, action: app.helper.status == .installing ? String(localized: "Installing…") : String(localized: "Install")) { Task { _ = await app.helper.install() } }
                 PermissionRow(symbol: "bell.badge.fill", color: .red, title: String(localized: "Notifications"),
                               text: String(localized: "To tell you when the disk fills up, a new app connects to the internet or something suspicious happens."),
                               granted: p.notifications == .granted,
                               action: p.notifications == .denied ? String(localized: "Open Settings") : String(localized: "Allow")) {
                     if p.notifications == .denied { PermissionCenter.openSettings("notifications") } else { p.requestNotifications() }
-                }
-                PermissionRow(symbol: "dot.radiowaves.left.and.right", color: .teal, title: "Bluetooth",
-                              text: String(localized: "For your Bluetooth devices and their batteries, the nearby device radar and the tracker (AirTag etc.) warning."),
-                              granted: p.bluetooth == .granted,
-                              action: p.bluetooth == .notDetermined ? String(localized: "Allow") : String(localized: "Open Settings")) {
-                    if p.bluetooth == .notDetermined { app.devices.requestBluetoothAccess() } else { PermissionCenter.openSettings("bluetooth") }
                 }
                 PermissionRow(symbol: "arrow.down.app.fill", color: .blue, title: String(localized: "App Management (updates)"),
                               text: appManagementText,
@@ -197,6 +189,7 @@ struct MenuBarView: View {
     var body: some View {
         let s = app.system.snapshot
         let n = app.network.snapshot
+        let net = app.isInstalled(.network)
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 let h = app.health
@@ -207,11 +200,13 @@ struct MenuBarView: View {
                     Text(h.ready ? h.summary : String(localized: "Taking the first measurements…")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
-                if app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
+                if net && app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
             }
             HStack(spacing: 10) {
-                MiniStat(title: String(localized: "Download"), value: Fmt.rate(n.appsInRate), color: .wtDown)
-                MiniStat(title: String(localized: "Upload"), value: Fmt.rate(n.appsOutRate), color: .wtUp)
+                if net {
+                    MiniStat(title: String(localized: "Download"), value: Fmt.rate(n.appsInRate), color: .wtDown)
+                    MiniStat(title: String(localized: "Upload"), value: Fmt.rate(n.appsOutRate), color: .wtUp)
+                }
                 MiniStat(title: String(localized: "CPU"), value: TR.percent(s.cpuTotal), color: .orange)
                 MiniStat(title: String(localized: "Memory"), value: Fmt.memory(s.memory.used), color: .green)
             }
@@ -224,7 +219,7 @@ struct MenuBarView: View {
                     }
                 }
             }
-            if app.dpi.isRunning && app.dpi.configLoaded {
+            if app.isInstalled(.dpi) && app.dpi.isRunning && app.dpi.configLoaded {
                 let dpi = app.dpi
                 HStack(spacing: 8) {
                     Image(systemName: "globe.europe.africa.fill").foregroundStyle(dpi.isActive ? Color.mint : Color.secondary)
@@ -240,11 +235,13 @@ struct MenuBarView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Top internet users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-                ForEach(app.network.apps.filter { !$0.isVPNCarrier && $0.totalRate > 0 }.sorted { $0.totalRate > $1.totalRate }.prefix(3)) { a in
-                    HStack { AppIconView(path: a.path, size: 16); Text(a.name).font(.caption).lineLimit(1); Spacer(); Text(Fmt.rate(a.totalRate)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                if net {
+                    Text("Top internet users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    ForEach(app.network.apps.filter { !$0.isVPNCarrier && $0.totalRate > 0 }.sorted { $0.totalRate > $1.totalRate }.prefix(3)) { a in
+                        HStack { AppIconView(path: a.path, size: 16); Text(a.name).font(.caption).lineLimit(1); Spacer(); Text(Fmt.rate(a.totalRate)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                    }
                 }
-                Text("Top CPU users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
+                Text("Top CPU users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, net ? 4 : 0)
                 ForEach(app.processes.groups.sorted { $0.cpu > $1.cpu }.prefix(3)) { g in
                     HStack { AppIconView(path: g.path, size: 16); Text(g.name).font(.caption).lineLimit(1); Spacer(); Text(TR.cpu(g.cpu)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 }

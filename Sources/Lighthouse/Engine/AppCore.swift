@@ -347,6 +347,8 @@ final class PermissionCenter: NSObject {
     var fullDiskAccess: State = .unknown
     var notifications: State = .unknown
     var bluetooth: State = .unknown
+    /// "System audio recording" (Sound Mixer); read silently, never asked here.
+    var systemAudio: State = .unknown
     /// "App Management": whether this copy may replace itself when updating (see `SelfUpdateCheck`).
     var appManagement: State = .unknown
     var selfUpdateBlock: SelfUpdateCheck.Block = .none
@@ -366,6 +368,13 @@ final class PermissionCenter: NSObject {
         @unknown default: bt = .unknown
         }
         if bluetooth != bt { bluetooth = bt }
+        let sa: State
+        switch AudioCapturePermission.current() {
+        case .granted: sa = .granted
+        case .denied: sa = .denied
+        case .unknown: sa = .notDetermined
+        }
+        if systemAudio != sa { systemAudio = sa }
         Task {
             let s = await UNUserNotificationCenter.current().notificationSettings()
             await MainActor.run {

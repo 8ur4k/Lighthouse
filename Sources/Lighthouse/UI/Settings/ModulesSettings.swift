@@ -14,7 +14,7 @@ struct ModulesSettings: View {
         SettingsUpdateCards(showsAppUpdate: false)
         Form {
             Section {
-                Text("Modules are small services Lighthouse installs next to itself. Each one is optional: a section that needs a module offers to install it.")
+                Text("Services are small programs some modules install next to Lighthouse. A service is removed together with the last module that uses it; modules are added and removed in the Modules window.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(ModuleUpdates.Module.allCases) { m in

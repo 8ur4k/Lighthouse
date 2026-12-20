@@ -148,6 +148,7 @@ final class ReplayClient {
     // MARK: Connection
 
     func start() {
+        guard retryTimer == nil else { return }
         // Settings written by the service, so the lists show something even before it answers.
         if FileManager.default.fileExists(atPath: Replay.configURL.path) { config = ReplayConfig.load(from: Replay.configURL) }
         connect()
@@ -182,6 +183,17 @@ final class ReplayClient {
                 NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
             }
         })
+    }
+
+    /// The Replay Buffer module was removed: stop watching the service (it is uninstalled separately).
+    func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+        for o in observers { DistributedNotificationCenter.default().removeObserver(o) }
+        observers.removeAll()
+        conn?.close()
+        conn = nil
+        state = .notInstalled
     }
 
     func connect() {

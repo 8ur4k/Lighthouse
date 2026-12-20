@@ -153,7 +153,8 @@ extension InstallDetective {
     /// Re-reads which reports are being followed (after a report, a delete, an uninstall, a setting change).
     func refreshFollowUp() {
         guard !WT.isDemo else { return }
-        let following = reports.filter { $0.isFollowing && $0.id != live?.id }
+        // A removed Install Detective module follows nothing.
+        let following = active ? reports.filter { $0.isFollowing && $0.id != live?.id } : []
         followedIDs = Set(following.map(\.id))
         followUp.onHits = { [weak self] hits in MainActor.assumeIsolated { SelfMeter.measure("installs") { self?.applyLater(hits) } } }
         followUp.update(following.map { InstallFollowUp.target(for: $0) })
@@ -173,7 +174,8 @@ extension InstallDetective {
 
     func followTick() {
         // Terminal start-up files: lines added that name the app or its files.
-        let following = reports.filter { $0.isFollowing && $0.id != live?.id }
+        // A removed Install Detective module follows nothing.
+        let following = active ? reports.filter { $0.isFollowing && $0.id != live?.id } : []
         for f in InstallPaths.shellFiles {
             let now = Self.readShell(f)
             let old = shellSeen[f] ?? nil

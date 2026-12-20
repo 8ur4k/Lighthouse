@@ -8,9 +8,14 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HeroCard()
+                if app.registry.installed.isEmpty { FirstModuleCard() }
                 LiveTiles()
                 HStack(alignment: .top, spacing: 18) {
-                    InsightsCard().frame(maxWidth: .infinity)
+                    VStack(spacing: 18) {
+                        InsightsCard()
+                        RecentEventsCard()
+                    }
+                    .frame(maxWidth: .infinity)
                     StatusColumn().frame(width: 330)
                 }
                 TopConsumers()
@@ -47,9 +52,9 @@ private struct HeroCard: View {
                     Text(h.ready ? h.summary : String(localized: "Lighthouse is taking its first measurements…")).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 14) {
                         SubScore(title: String(localized: "Performance"), value: h.performance, symbol: "gauge.with.dots.needle.67percent")
-                        SubScore(title: String(localized: "Network"), value: h.network, symbol: "network")
+                        if app.isInstalled(.network) { SubScore(title: String(localized: "Network"), value: h.network, symbol: "network") }
                         SubScore(title: String(localized: "Storage"), value: h.storage, symbol: "internaldrive")
-                        SubScore(title: String(localized: "Security"), value: h.security, symbol: "lock.shield")
+                        if app.isInstalled(.security) { SubScore(title: String(localized: "Security"), value: h.security, symbol: "lock.shield") }
                     }
                     .redacted(reason: h.ready ? [] : .placeholder)
                     HStack(spacing: 16) {
@@ -95,7 +100,8 @@ private struct LiveTiles: View {
         let m = s.memory
         let net = app.network
         let root = app.storage.rootVolume
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 14) {
+        let withNet = app.isInstalled(.network)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: withNet ? 5 : 4), spacing: 14) {
             Button { app.section = .performance; app.performanceTab = .cpu } label: {
                 StatTile(title: String(localized: "CPU"), value: TR.percent(s.cpuTotal), subtitle: "P: \(TR.percent(s.pCoreLoad)) · E: \(TR.percent(s.eCoreLoad))",
                          symbol: "cpu", tint: .orange, history: app.system.cpuHistory.suffix(90).map { $0.a + $0.b }, historyMax: 100)
@@ -108,11 +114,13 @@ private struct LiveTiles: View {
                 StatTile(title: String(localized: "GPU"), value: TR.percent(s.gpu.utilization), subtitle: s.gpu.model,
                          symbol: "cube.transparent", tint: .purple, history: app.system.gpuHistory.suffix(90).map(\.a), historyMax: 100)
             }.buttonStyle(.plain)
+            if withNet {
             Button { app.section = .network } label: {
                 StatTile(title: String(localized: "Internet"), value: Fmt.rate(net.snapshot.appsInRate + net.snapshot.appsOutRate),
                          subtitle: "↓ \(Fmt.rate(net.snapshot.appsInRate)) · ↑ \(Fmt.rate(net.snapshot.appsOutRate))",
                          symbol: "network", tint: .wtDown, history: net.history.suffix(90).map(\.down), secondary: net.history.suffix(90).map(\.up))
             }.buttonStyle(.plain)
+            }
             Button { app.section = .storage } label: {
                 StatTile(title: String(localized: "Disk"), value: root.map { Fmt.bytes($0.available) + String(localized: " free") } ?? "—",
                          subtitle: root.map { String(localized: "\(Fmt.bytes($0.total)) · read \(Fmt.rate(s.diskReadRate))") } ?? "",
@@ -141,7 +149,7 @@ private struct InsightsCard: View {
                         Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.green)
                         VStack(alignment: .leading) {
                             Text("Nothing needs attention").font(.headline)
-                            Text("Performance, network, storage and security are watched all the time.").font(.callout).foregroundStyle(.secondary)
+                            Text("Everything your modules watch is checked all the time.").font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 18)
@@ -190,6 +198,7 @@ private struct StatusColumn: View {
     private var app: AppModel { AppModel.shared }
     var body: some View {
         VStack(spacing: 14) {
+            if app.isInstalled(.network) {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Connections"), symbol: "antenna.radiowaves.left.and.right", tint: .blue)
@@ -203,6 +212,8 @@ private struct StatusColumn: View {
                               detail: "↓ \(Fmt.bytes(app.network.snapshot.todayIn)) · ↑ \(Fmt.bytes(app.network.snapshot.todayOut))")
                 }
             }
+            }
+            if app.isInstalled(.devices) {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Devices"), symbol: "cable.connector", tint: .cyan)
@@ -223,14 +234,22 @@ private struct StatusColumn: View {
                     }
                 }
             }
+            }
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Protection"), symbol: "lock.shield.fill", tint: .red)
-                    statusRow(symbol: "shield.lefthalf.filled", color: HealthScore.color(app.security.score), title: String(localized: "Security score \(app.security.score)"),
-                              detail: String(localized: "\(app.security.launchItems.count) startup items · \(app.security.browserExtensions.count) browser extensions"))
+                    if app.isInstalled(.security) {
+                        statusRow(symbol: "shield.lefthalf.filled", color: HealthScore.color(app.security.score), title: String(localized: "Security score \(app.security.score)"),
+                                  detail: String(localized: "\(app.security.launchItems.count) startup items · \(app.security.browserExtensions.count) browser extensions"))
+                    }
+                    statusRow(symbol: "puzzlepiece.extension.fill", color: .wtAccent,
+                              title: app.registry.installed.isEmpty ? String(localized: "No module yet") : String(localized: "\(app.registry.installed.count) modules installed"),
+                              detail: app.registry.installedOrdered.map(\.title).joined(separator: ", ").ifEmpty(String(localized: "Add modules from the button next to Settings")))
+                    if !app.modulesUsing(.helper).isEmpty {
                     statusRow(symbol: app.helper.isConnected ? "key.fill" : "key", color: app.helper.isConnected ? .green : .orange,
                               title: app.helper.isConnected ? String(localized: "Full control active") : String(localized: "Limited mode"),
                               detail: app.helper.isConnected ? String(localized: "Blocking, speed limits and packet watching are ready") : String(localized: "Helper service not installed"))
+                    }
                     if app.ai.isAvailable {
                         statusRow(symbol: "sparkles", color: .pink, title: String(localized: "AI ready"), detail: String(localized: "DeepSeek connected · MCP \(app.agentServer != nil ? String(localized: "on") : String(localized: "off"))"))
                     }
@@ -270,10 +289,12 @@ private struct TopConsumers: View {
                          rows: groups.sorted { $0.cpu > $1.cpu }.prefix(6).map { ($0.id, $0.path, $0.name, TR.cpu($0.cpu), min(1, CPUScale.share($0.cpu) / 100)) }) { app.perform(.processGroup($0)) }
             ConsumerList(title: String(localized: "Memory"), symbol: "memorychip", tint: .green,
                          rows: groups.sorted { $0.memory > $1.memory }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.memory($0.memory), Double($0.memory) / Double(max(1, app.system.snapshot.memory.total))) }) { app.perform(.processGroup($0)) }
-            let apps = app.network.apps.filter { !$0.isVPNCarrier && $0.todayTotal > 0 }
-            let maxToday = Double(apps.map(\.todayTotal).max() ?? 1)
-            ConsumerList(title: String(localized: "Internet (today)"), symbol: "network", tint: .blue,
-                         rows: apps.sorted { $0.todayTotal > $1.todayTotal }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.bytes($0.todayTotal), Double($0.todayTotal) / max(1, maxToday)) }) { app.perform(.networkApp($0)) }
+            if app.isInstalled(.network) {
+                let apps = app.network.apps.filter { !$0.isVPNCarrier && $0.todayTotal > 0 }
+                let maxToday = Double(apps.map(\.todayTotal).max() ?? 1)
+                ConsumerList(title: String(localized: "Internet (today)"), symbol: "network", tint: .blue,
+                             rows: apps.sorted { $0.todayTotal > $1.todayTotal }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.bytes($0.todayTotal), Double($0.todayTotal) / max(1, maxToday)) }) { app.perform(.networkApp($0)) }
+            }
             let byPower = groups.sorted { $0.power > $1.power }.prefix(6)
             let maxPower = max(1, byPower.first?.power ?? 1)
             ConsumerList(title: String(localized: "Energy"), symbol: "bolt.fill", tint: .yellow,
@@ -307,6 +328,62 @@ private struct ConsumerList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+
+/// Shown on Overview while no module is installed: Lighthouse does only what the user adds.
+private struct FirstModuleCard: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Card(padding: 20) {
+            HStack(spacing: 18) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.wtAccent.gradient).frame(width: 54, height: 54)
+                    Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Choose what Lighthouse does").font(.title3.weight(.bold))
+                    Text("Network, storage, security, a per-app sound mixer, a screen replay buffer… Each is a module: add only the ones you want, remove them any time. Each asks only for the permissions it needs.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 10)
+                Button { openWindow(id: "modules") } label: {
+                    Label("Browse Modules", systemImage: "plus").padding(.horizontal, 6)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+            }
+        }
+    }
+}
+
+/// The last events of the activity log (the Activity section is opened from here).
+private struct RecentEventsCard: View {
+    private var app: AppModel { AppModel.shared }
+    var body: some View {
+        let events = Array(app.activity.events.prefix(6))
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                CardHeader(title: String(localized: "Recent Events"), symbol: "clock.arrow.circlepath", tint: .gray,
+                           subtitle: String(localized: "What happened and who did it")) {
+                    Button("See All") { app.section = .activity }.buttonStyle(.link).font(.callout)
+                }
+                if events.isEmpty {
+                    Text("Nothing has happened yet.").font(.callout).foregroundStyle(.secondary)
+                }
+                ForEach(events) { e in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: e.kind.symbol).foregroundStyle(e.kind.color).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(e.title).font(.callout).lineLimit(1)
+                            if let d = e.detail { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        Spacer(minLength: 6)
+                        Text(e.time, style: .relative).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+                    }
                 }
             }
         }

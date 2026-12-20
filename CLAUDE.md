@@ -457,6 +457,25 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   - `WT_LAB_DEV=1` (e.g. `launchctl setenv`) makes the lab accept typed text via the distributed notification
     `io.lighthouse.lab.type` (Turkish Q key codes; for driving setup in tests only). Unset it afterwards.
 
+## Modules (2.0, phase 1)
+- Approved plan (2026-12-21): the app itself is Overview, Self Control and the Assistant (top untitled sidebar group); every
+  other section is a module (`Modules/ModuleCatalog.swift`: `LHModule`, `ModuleCapability`, `ModuleRegistry` = UserDefaults
+  `installedModules`). A new install has none; a copy set up before (`onboardingDone`) keeps every module, DPI/Replay/Lab only
+  if set up. Later phases: JS module runtime with enforced capabilities, Studio MCP tools, native workers, community library,
+  AI code review (only the module's own code, asked each time), trust card.
+- `Modules/ModuleActions.swift`: `startModule`/`stopModule` (AppModel.start starts only installed modules), `addModule` (adds
+  `requires` too: Rules needs Network), `removalPlan` (dependents go too; `released` = needs no remaining module has) and
+  `removeModules` (services uninstalled; the helper only when ticked: password; FDA / Bluetooth / system audio reset with
+  `tccutil reset <service> io.lighthouse.app`; what macOS refuses stays in the wallet's "held but not used" row).
+  Settings and data of a removed module are kept. Rules reach the helper only while Network is installed (`effectivePolicy`).
+- Gated by module: sidebar, Go menu, DetailRouter (`ModuleMissingView`), attention items, insights by area, health score parts,
+  Overview cards, sidebar status pills, menu bar panel, mixer menu bar item, AI tools (`AgentTools.module`), `show_in_app`,
+  Self Control features (`featureShown`). A new section must be added to `LHModule` with its needs.
+- UI: `UI/Modules/ModulesWindowView.swift` (window id `modules`, ⇧⌘M, puzzle-with-plus button next to the gear; the gear no
+  longer shows the version). Tags: green granted (never asked again), grey asked when added (click on an installed one
+  grants), blue information. Onboarding asks only notifications + App Management. Settings' old Modules tab is "Services".
+- Demo: `--demo-modules a,b|none`, `--demo-show modules-window`, `modules/add/<id>`, `modules/remove/<id>`.
+
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
   DPI → DPI Bypass, Replay → Replay Buffer. `pending` = outdated or a newer bundled build (`helperImprovementAvailable`,

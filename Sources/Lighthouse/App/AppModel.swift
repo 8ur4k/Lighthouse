@@ -159,6 +159,8 @@ final class AppModel {
     let installs = InstallDetective()
     let lab = LabModel()
     let selfControl = SelfMonitor()
+    /// Installed modules (Lighthouse 2.0): every section but Overview, Self Control and the Assistant.
+    let registry = ModuleRegistry()
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps
@@ -199,6 +201,7 @@ final class AppModel {
         try? fm.createDirectory(at: WT.userDataDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: AppPaths.quarantineDir, withIntermediateDirectories: true)
 
+        registry.load(existingUser: prefs.onboardingDone)
         if WT.isDemo { DemoData.start(self); return }
 
         Notifier.shared.setUp()
@@ -213,25 +216,21 @@ final class AppModel {
 
         network.onNewApp = { [weak self] key, name in self?.newNetworkApp(key: key, name: name) }
         network.onSnapshot = { [weak self] snap in self?.networkSample(snap) }
-        if !selfControl.storedOff(.network) { network.start() }
 
         helper.onConnected = { [weak self] in
             guard let self else { return }
             Task {
-                try? await self.helper.setPolicy(self.rules.policy)
+                try? await self.helper.setPolicy(self.effectivePolicy)
                 if self.helper.fsWatching || self.installs.isRecording { await self.helper.syncFS() }
             }
             self.log(.system, String(localized: "Helper service connected"), detail: String(localized: "Advanced monitoring and control features are on."), dedupe: "helper-up")
         }
         helper.start()
         dpi.onEvent = { [weak self] title, detail in self?.log(.network, title, detail: detail, severity: 1) }
-        dpi.start()
         replay.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
-        replay.start()
-        if !selfControl.storedOff(.mixer) { mixer.start() }
-        installs.start()
-        rules.onPolicyChange = { [weak self] p in
+        rules.onPolicyChange = { [weak self] _ in
             guard let self else { return }
+            let p = self.effectivePolicy
             Task {
                 do { try await self.helper.setPolicy(p) }
                 catch { if self.helper.isConnected { self.flash(String(localized: "The rule could not be applied: \(error.localizedDescription)"), ok: false) } }
@@ -247,11 +246,9 @@ final class AppModel {
             self.log(.security, String(localized: "New startup item added: \(item.displayName)"), detail: item.executable, severity: item.riskLevel >= 1 ? 2 : 1)
             Notifier.shared.send(id: "launch-\(item.id)", title: String(localized: "New startup item"), body: String(localized: "\(item.displayName) added itself to run at startup. (\(item.riskTitle))"), cooldown: 0)
         }
-        security.start()
-        if selfControl.storedOff(.security) { security.pauseWatching() }
-
         devices.onEvent = { [weak self] k, t, d, s in self?.log(k, t, detail: d, severity: s) }
-        if !selfControl.storedOff(.devices) { devices.start() }
+        // Only installed modules run.
+        for m in registry.installedOrdered { startModule(m) }
 
         permissions.refresh()
         ai.start()
@@ -272,12 +269,11 @@ final class AppModel {
                 self.permissions.refresh()
             }
         })
-        scheduleSecurityAudit()
         selfControl.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.security.auditProcesses(self.processes.processes)
+                if self.isInstalled(.security) { self.security.auditProcesses(self.processes.processes) }
                 self.evaluate()
             }
         }
@@ -737,7 +733,7 @@ final class AppModel {
         default:
             break
         }
-        if permissions.fullDiskAccess == .denied {
+        if permissions.fullDiskAccess == .denied && !modulesUsing(.fullDiskAccess).isEmpty {
             list.append(Insight(id: "fda", area: .system, severity: .notice, title: String(localized: "Full Disk Access not granted"),
                                 detail: String(localized: "Storage analysis, privacy permissions and some security checks stay incomplete."), symbol: "lock.open", action: .permissions, actionTitle: String(localized: "Grant Access")))
         }
@@ -746,6 +742,15 @@ final class AppModel {
         evaluateAlertRules()
 
         list.removeAll { dismissedInsights.contains($0.id) }
+        // Findings of a module that is not installed are not shown (disk and performance are the app's own).
+        list.removeAll { i in
+            switch i.area {
+            case .network: return !isInstalled(.network)
+            case .security: return !isInstalled(.security)
+            case .devices: return !isInstalled(.devices)
+            default: return false
+            }
+        }
         list.sort { ($0.severity, $0.time) > ($1.severity, $1.time) }
         // Keep the original first-seen time of insights that persist.
         let old = Dictionary(uniqueKeysWithValues: insights.map { ($0.id, $0.time) })
@@ -760,7 +765,11 @@ final class AppModel {
         h.network = max(0, min(100, net))
         h.storage = max(0, min(100, stor))
         h.security = security.posture.isEmpty ? 100 : security.score
-        h.overall = Int((Double(h.performance) * 0.3 + Double(h.network) * 0.2 + Double(h.storage) * 0.2 + Double(h.security) * 0.3).rounded())
+        // Only the parts that are measured count: network and security need their modules.
+        var parts: [(Double, Double)] = [(Double(h.performance), 0.3), (Double(h.storage), 0.2)]
+        if isInstalled(.network) { parts.append((Double(h.network), 0.2)) }
+        if isInstalled(.security) { parts.append((Double(h.security), 0.3)) }
+        h.overall = Int((parts.reduce(0) { $0 + $1.0 * $1.1 } / parts.reduce(0) { $0 + $1.1 }).rounded())
         let worst = list.first { $0.severity >= .warning }
         h.summary = worst.map { String(localized: "Attention — \($0.title)") } ?? (list.isEmpty ? String(localized: "All good; your Mac is running healthy.") : String(localized: "Overall in good shape; a few suggestions."))
         h.ready = (storage.rootVolume != nil && !security.posture.isEmpty) || Date().timeIntervalSince(launchedAt) > 20

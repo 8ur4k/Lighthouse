@@ -33,6 +33,16 @@ struct LighthouseApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { LighthouseCommands(app: app) }
 
+        // Add and remove modules (Lighthouse 2.0).
+        Window("Modules", id: "modules") {
+            ModulesWindowView()
+                .preferredColorScheme(.dark)
+                .tint(.wtAccent)
+                .liveLanguage()
+        }
+        .defaultSize(width: 1040, height: 760)
+        .windowToolbarStyle(.unified(showsTitle: false))
+
         Settings {
             SettingsView()
                 .preferredColorScheme(.dark)
@@ -50,7 +60,7 @@ struct LighthouseApp: App {
         .menuBarExtraStyle(.window)
 
         // Per-app sound mixer, drawn like a Control Center module.
-        MenuBarExtra(isInserted: Binding(get: { app.mixer.showsMenuBarItem }, set: { app.mixer.showsMenuBarItem = $0 })) {
+        MenuBarExtra(isInserted: Binding(get: { app.mixer.showsMenuBarItem && app.isInstalled(.sound) }, set: { app.mixer.showsMenuBarItem = $0 })) {
             MixerPanel()
                 .preferredColorScheme(.dark)
                 .liveLanguage()
@@ -205,16 +215,20 @@ struct LighthouseCommands: Commands {
             Button("Check for Updates…") { app.updater.check() }
         }
         CommandMenu("Go") {
-            ForEach(Array(AppSection.allCases.enumerated()), id: \.element) { i, s in
-                if s != .assistant || app.ai.isAvailable {
-                    // ⌘1…⌘9: a tenth section gets no shortcut ("10" is not one key).
-                    if i < 9 {
-                        Button(s.title) { app.section = s }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
-                    } else {
-                        Button(s.title) { app.section = s }
-                    }
+            // The app's own sections, then the installed modules in sidebar order.
+            let core: [AppSection] = app.ai.isAvailable ? [.overview, .selfControl, .assistant] : [.overview, .selfControl]
+            let shown = core + app.registry.installedOrdered.map(\.section)
+            ForEach(Array(shown.enumerated()), id: \.element) { i, s in
+                // ⌘1…⌘9: a tenth section gets no shortcut ("10" is not one key).
+                if i < 9 {
+                    Button(s.title) { app.section = s }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
+                } else {
+                    Button(s.title) { app.section = s }
                 }
             }
+        }
+        CommandGroup(after: .appSettings) {
+            Button("Modules…") { openWindow(id: "modules") }.keyboardShortcut("m", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .help) {
             Button("Show Lighthouse Data Folder") {
