@@ -197,7 +197,8 @@ final class ProcessSampler: @unchecked Sendable {
             var g = groups[key] ?? AppGroup(id: key, name: p.identity.groupName, path: p.identity.groupPath, bundleID: p.identity.bundleID)
             g.pids.append(p.pid)
             g.cpu += p.cpu
-            g.gpu += p.gpu
+            // Each process's GPU time is a share of the one GPU: an app's processes together cannot pass 100 %.
+            g.gpu = min(100, g.gpu + p.gpu)
             g.power += p.power
             g.wakeups += p.wakeups
             g.memory += p.memory

@@ -267,7 +267,7 @@ private struct TopConsumers: View {
         let groups = app.processes.groups
         HStack(alignment: .top, spacing: 14) {
             ConsumerList(title: String(localized: "CPU"), symbol: "cpu", tint: .orange,
-                         rows: groups.sorted { $0.cpu > $1.cpu }.prefix(6).map { ($0.id, $0.path, $0.name, TR.percent($0.cpu), min(1, $0.cpu / 400)) }) { app.perform(.processGroup($0)) }
+                         rows: groups.sorted { $0.cpu > $1.cpu }.prefix(6).map { ($0.id, $0.path, $0.name, TR.cpu($0.cpu), min(1, CPUScale.share($0.cpu) / 100)) }) { app.perform(.processGroup($0)) }
             ConsumerList(title: String(localized: "Memory"), symbol: "memorychip", tint: .green,
                          rows: groups.sorted { $0.memory > $1.memory }.prefix(6).map { ($0.id, $0.path, $0.name, Fmt.memory($0.memory), Double($0.memory) / Double(max(1, app.system.snapshot.memory.total))) }) { app.perform(.processGroup($0)) }
             let apps = app.network.apps.filter { !$0.isVPNCarrier && $0.todayTotal > 0 }

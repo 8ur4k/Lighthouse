@@ -72,8 +72,8 @@ struct PerfAppsTab: View {
                     TableColumn(String(localized: "App"), value: \.item.name) { r in let g = r.item; GroupNameCell(group: g) }.width(min: 220, ideal: 280)
                     TableColumn(String(localized: "CPU"), value: \.item.cpu) { r in let g = r.item;
                         HStack(spacing: 6) {
-                            Text(TR.percent(g.cpu)).monospacedDigit().foregroundStyle(g.cpu > 80 ? .orange : .primary).frame(width: 44, alignment: .trailing)
-                            UsageBar(fraction: min(1, g.cpu / 100), tint: .orange, height: 4).frame(width: 40)
+                            Text(TR.cpu(g.cpu)).monospacedDigit().foregroundStyle(g.cpu > 80 ? .orange : .primary).frame(width: 44, alignment: .trailing)
+                            UsageBar(fraction: min(1, CPUScale.share(g.cpu) / 100), tint: .orange, height: 4).frame(width: 40)
                         }
                     }.width(100)
                     TableColumn(String(localized: "Memory"), value: \.item.memory) { r in let g = r.item; Text(Fmt.memory(g.memory)).monospacedDigit() }.width(76)
@@ -185,7 +185,7 @@ struct GroupDetail: View {
                 Card(padding: 12) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            KVSmall(String(localized: "CPU"), TR.percent(g.cpu))
+                            KVSmall(String(localized: "CPU"), TR.cpu(g.cpu))
                             KVSmall(String(localized: "Memory"), Fmt.memory(g.memory))
                             KVSmall(String(localized: "GPU"), TR.percent(g.gpu))
                             KVSmall(String(localized: "Energy"), Fmt.power(milliwatts: g.power))
@@ -236,7 +236,7 @@ struct GroupDetail: View {
                     }
                 }
                 AIExplainButton(kind: String(localized: "app / process group"), subject: g.name, facts: {
-                    var f: [String: String] = ["ad": g.name, String(localized: "CPU"): TR.percent(g.cpu), String(localized: "memory"): Fmt.memory(g.memory), String(localized: "process count"): "\(g.processCount)",
+                    var f: [String: String] = ["ad": g.name, String(localized: "CPU"): TR.cpu(g.cpu), String(localized: "memory"): Fmt.memory(g.memory), String(localized: "process count"): "\(g.processCount)",
                                                String(localized: "processes"): procs.prefix(12).map { $0.identity.execName }.joined(separator: ", ")]
                     if let p = g.path { f[String(localized: "location")] = AIPrivacy.path(p) }
                     if let b = g.bundleID { f[String(localized: "bundle ID")] = b }
@@ -251,7 +251,7 @@ struct GroupDetail: View {
                                 Text(p.identity.execName).font(.callout).lineLimit(1).truncationMode(.middle)
                                 if p.isStopped { Pill(text: String(localized: "Paused"), color: .yellow) }
                                 Spacer()
-                                Text(TR.percent(p.cpu)).font(.caption.monospacedDigit()).frame(width: 46, alignment: .trailing)
+                                Text(TR.cpu(p.cpu)).font(.caption.monospacedDigit()).frame(width: 46, alignment: .trailing)
                                 Text(Fmt.memory(p.memory)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                             }
                             .contextMenu { ProcessContextMenu(proc: p) }
@@ -320,7 +320,7 @@ struct ProcessesTab: View {
                 TableColumn(String(localized: "App")) { r in let p = r.item; Text(p.identity.groupName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 100, ideal: 140)
                 TableColumn("PID", value: \.item.pid) { r in let p = r.item; Text(String(p.pid)).monospacedDigit().foregroundStyle(.secondary) }.width(56)
                 TableColumn(String(localized: "User"), value: \.item.user) { r in let p = r.item; Text(p.user).foregroundStyle(.secondary).lineLimit(1) }.width(80)
-                TableColumn(String(localized: "CPU"), value: \.item.cpu) { r in let p = r.item; Text(p.isRestricted ? "🔒" : TR.percent(p.cpu)).monospacedDigit() }.width(60)
+                TableColumn(String(localized: "CPU"), value: \.item.cpu) { r in let p = r.item; Text(p.isRestricted ? "🔒" : TR.cpu(p.cpu)).monospacedDigit() }.width(60)
                 TableColumn(String(localized: "Memory"), value: \.item.memory) { r in let p = r.item; Text(p.isRestricted ? "—" : Fmt.memory(p.memory)).monospacedDigit() }.width(72)
                 TableColumn(String(localized: "Threads"), value: \.item.threads) { r in let p = r.item; Text(p.isRestricted ? "—" : "\(p.threads)").monospacedDigit().foregroundStyle(.secondary) }.width(56)
                 TableColumn(String(localized: "Disk")) { r in let p = r.item; let d = p.diskReadRate + p.diskWriteRate; Text(d > 1024 ? Fmt.rate(d) : "—").monospacedDigit().foregroundStyle(.secondary) }.width(70)
@@ -401,7 +401,7 @@ struct CPUTab: View {
                     }
                 }
                 TopList(title: String(localized: "Top CPU users"), symbol: "flame.fill", tint: .orange,
-                        groups: app.processes.groups.sorted { $0.cpu > $1.cpu }, value: { TR.percent($0.cpu) }, fraction: { min(1, $0.cpu / Double(max(1, s.cores.count) * 100)) })
+                        groups: app.processes.groups.sorted { $0.cpu > $1.cpu }, value: { TR.cpu($0.cpu) }, fraction: { min(1, CPUScale.share($0.cpu) / 100) })
             }
         }
     }

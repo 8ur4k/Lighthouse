@@ -160,12 +160,14 @@ struct AlertRule: Identifiable, Codable, Hashable, Sendable {
     var threshold: Double = 0
     var enabled = true
     var lastFired: Date?
+    /// CPU rules: true = threshold in whole-Mac percent (1.6.13+). Older rules were "% of one core" and are converted once.
+    var cpuWholeMac: Bool?
 
     var summary: String {
         let who = appName ?? String(localized: "Any app")
         switch kind {
         case .appDataPerDay: return String(localized: "Notify when \(who) uses more than \(Int(threshold)) MB of data today")
-        case .appCPU: return String(localized: "Notify when \(who) stays above \(Int(threshold))% CPU for more than a minute")
+        case .appCPU: return String(localized: "Notify when \(who) stays above \(TR.percent(threshold)) of this Mac's CPU for more than a minute")
         case .appMemory: return String(localized: "Notify when \(who) uses more than \(Int(threshold)) MB of memory")
         case .newNetworkApp: return String(localized: "Notify about every app that connects to the internet for the first time")
         case .vpnBypass: return String(localized: "Notify about connections that bypass the VPN while it is on")
@@ -246,6 +248,13 @@ final class RulesStore {
         netRules = s.netRules
         blockedDomains = s.blockedDomains
         alertRules = s.alertRules
+        var converted = false
+        for i in alertRules.indices where alertRules[i].kind == .appCPU && alertRules[i].cpuWholeMac != true {
+            alertRules[i].threshold = max(1, (CPUScale.share(alertRules[i].threshold) * 10).rounded() / 10)
+            alertRules[i].cpuWholeMac = true
+            converted = true
+        }
+        if converted { save() }
     }
 }
 

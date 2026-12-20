@@ -3868,3 +3868,12 @@
 "Share of this folder" = "Bu klasördeki payı";
 "Play over the whole window" = "Uygulama içinde tam ekran oynat";
 "Last opened in an app" = "Son açılış";
+
+/* One CPU scale everywhere (100 % = every core of this Mac busy) */
+"%lld processes · %@ CPU · %@ memory." = "%1$lld süreç · %2$@ işlemci · %3$@ bellek.";
+"Averaged %@ of this Mac's CPU over the last minute (about %@ cores busy)." = "Son bir dakikadır bu Mac'in işlemci gücünün ortalama %1$@ kadarını kullandı (yaklaşık %2$@ çekirdek dolu).";
+"Averaged %@ of this Mac's CPU over the last minute." = "Son bir dakikadır bu Mac'in işlemci gücünün ortalama %@ kadarını kullandı.";
+"Notify when %@ stays above %@ of this Mac's CPU for more than a minute" = "%1$@ 1 dakikadan uzun süre bu Mac'in işlemci gücünün %2$@ kadarını aşarsa bildir";
+"100 % = every core of this Mac busy, the same scale as the CPU figures in Performance." = "%100 = bu Mac'in bütün çekirdekleri dolu; Performans'taki işlemci rakamlarıyla aynı ölçek.";
+"Last %@ measurements · 100 %% = every core of this Mac busy" = "Son %@ ölçüm · %%100 = bu Mac'in bütün çekirdekleri dolu";
+"100 %% = all %@ cores busy, the same scale as Performance. One whole core is %@ on this Mac." = "%%100 = %1$@ çekirdeğin hepsi dolu; Performans'la aynı ölçek. Bu Mac'te tek bir çekirdeğin tamamı %2$@ eder.";

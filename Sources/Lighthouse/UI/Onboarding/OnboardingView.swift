@@ -246,7 +246,7 @@ struct MenuBarView: View {
                 }
                 Text("Top CPU users").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
                 ForEach(app.processes.groups.sorted { $0.cpu > $1.cpu }.prefix(3)) { g in
-                    HStack { AppIconView(path: g.path, size: 16); Text(g.name).font(.caption).lineLimit(1); Spacer(); Text(TR.percent(g.cpu)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                    HStack { AppIconView(path: g.path, size: 16); Text(g.name).font(.caption).lineLimit(1); Spacer(); Text(TR.cpu(g.cpu)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 }
             }
             if let rel = app.updater.available {

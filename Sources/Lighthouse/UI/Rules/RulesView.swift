@@ -217,13 +217,17 @@ struct AddAlertSheet: View {
                     TextField("", value: $threshold, format: .number).textFieldStyle(.roundedBorder).frame(width: 110)
                     Text(kind.unit)
                 }
+                if kind == .appCPU {
+                    Text("100 % = every core of this Mac busy, the same scale as the CPU figures in Performance.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add") {
                     let name = kind == .appDataPerDay ? app.network.app(appKey)?.name : app.processes.group(appKey)?.name
-                    app.rules.upsertAlert(AlertRule(kind: kind, appKey: appKey.isEmpty ? nil : appKey, appName: appKey.isEmpty ? nil : name, threshold: threshold))
+                    app.rules.upsertAlert(AlertRule(kind: kind, appKey: appKey.isEmpty ? nil : appKey, appName: appKey.isEmpty ? nil : name, threshold: threshold, cpuWholeMac: kind == .appCPU ? true : nil))
                     app.log(.rule, String(localized: "Alert added"), detail: kind.title, actor: "You")
                     dismiss()
                 }
@@ -235,7 +239,7 @@ struct AddAlertSheet: View {
         .onChange(of: kind) { _, k in
             switch k {
             case .appDataPerDay: threshold = 1000
-            case .appCPU: threshold = 80
+            case .appCPU: threshold = 25
             case .appMemory: threshold = 2000
             case .diskFree: threshold = 15
             default: break

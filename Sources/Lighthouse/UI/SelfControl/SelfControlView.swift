@@ -90,7 +90,7 @@ struct ImpactBadge: View {
 enum SelfFormat {
     static func value(_ m: SelfMetric, _ r: SelfReading) -> String {
         switch m {
-        case .cpu: return TR.percent(r.cpu)
+        case .cpu: return TR.cpu(r.cpu)
         case .memory: return r.memory.map { Fmt.memory($0) } ?? "—"
         case .gpu: return r.gpu.map { TR.percent($0) } ?? "—"
         case .network: return Fmt.rate(r.netIn + r.netOut)
@@ -181,12 +181,12 @@ struct SelfStackCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 CardHeader(title: String(localized: "CPU by feature"), symbol: "chart.bar.xaxis", tint: .cyan,
-                           subtitle: String(localized: "Last \(String(SelfHistory.length)) measurements · 100 % = one core"))
+                           subtitle: String(localized: "Last \(String(SelfHistory.length)) measurements · 100 % = every core of this Mac busy"))
                 StackedArea(series: series.map(\.2), colors: series.map(\.1))
                     .frame(height: 120)
                     .overlay(alignment: .topTrailing) {
                         let peak = stack.map { $0.values.reduce(0, +) }.max() ?? 0
-                        Text(String(localized: "peak \(TR.percent(peak))")).font(.caption2).foregroundStyle(.secondary).padding(4)
+                        Text(String(localized: "peak \(TR.cpu(peak))")).font(.caption2).foregroundStyle(.secondary).padding(4)
                     }
                 FlowLegend(items: series.filter { $0.2.contains { $0 > 0 } }.map { ($0.0, $0.1) })
             }
@@ -390,7 +390,7 @@ struct SelfFeatureCard: View {
     }
 
     private func compactLine(_ r: SelfReading, _ rated: SelfRated) -> String {
-        var parts = [String(localized: "CPU \(TR.percent(r.cpu))")]
+        var parts = [String(localized: "CPU \(TR.cpu(r.cpu))")]
         if let m = r.memory { parts.append(Fmt.memory(m)) }
         if let g = r.gpu, g >= 0.1 { parts.append(String(localized: "GPU \(TR.percent(g))")) }
         if r.netIn + r.netOut > 0 { parts.append("↓\(Fmt.rate(r.netIn)) ↑\(Fmt.rate(r.netOut))") }
@@ -546,10 +546,10 @@ struct SelfProcessList: View {
                 ForEach(procs) { p in
                     let rated = sc.rate(SelfReading(process: p), feature: p.feature, explain: false)
                     row(header: false, name: p.name, feature: p.kind == .app ? String(localized: "All in-app features") : p.feature.title, pid: String(p.pid),
-                        cells: p.measured ? [TR.percent(p.cpu), Fmt.memory(p.memory), p.gpu >= 0.1 ? TR.percent(p.gpu) : "—",
+                        cells: p.measured ? [TR.cpu(p.cpu), Fmt.memory(p.memory), p.gpu >= 0.1 ? TR.percent(p.gpu) : "—",
                                              p.netIn + p.netOut > 0 ? Fmt.rate(p.netIn + p.netOut) : "—", p.disk > 0 ? Fmt.rate(p.disk) : "—",
                                              p.power >= 1 ? ImpactScale.watts(p.power) : "—"]
-                                         : [TR.percent(p.cpu), "—", "—", "—", "—", "—"],
+                                         : [TR.cpu(p.cpu), "—", "—", "—", "—", "—"],
                         level: rated.level, symbol: p.kind == .app ? "app.fill" : (p.kind == .service ? p.feature.symbol : "terminal"),
                         tint: p.feature.tint, root: p.isRoot)
                     Divider().opacity(0.25)
@@ -629,6 +629,10 @@ struct ScaleInfoView: View {
                         Spacer()
                     }
                 }
+            }
+            if metric == .cpu {
+                Text(String(localized: "100 % = all \(String(p.cores)) cores busy, the same scale as Performance. One whole core is \(TR.percent(100 / Double(p.cores))) on this Mac."))
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if metric == .disk || metric == .energy {
                 Text(metric == .disk ? String(localized: "Disk rates are the same for every Mac: constant writing wears the SSD and keeps it awake.")

@@ -41,7 +41,7 @@ struct SelfReading: Sendable, Equatable {
     mutating func add(_ p: SelfProcess) {
         cpu += p.cpu
         memory = (memory ?? 0) + p.memory
-        gpu = (gpu ?? 0) + p.gpu
+        gpu = min(100, (gpu ?? 0) + p.gpu)
         netIn += p.netIn
         netOut += p.netOut
         disk = (disk ?? 0) + p.disk
