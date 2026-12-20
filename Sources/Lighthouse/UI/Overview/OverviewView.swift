@@ -8,8 +8,9 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HeroCard()
-                if app.registry.installed.isEmpty { FirstModuleCard() }
+                if app.registry.installed.isEmpty && app.userModules.modules.isEmpty { FirstModuleCard() }
                 LiveTiles()
+                UserModuleOverviewCards()
                 HStack(alignment: .top, spacing: 18) {
                     VStack(spacing: 18) {
                         InsightsCard()
@@ -383,6 +384,26 @@ private struct RecentEventsCard: View {
                         }
                         Spacer(minLength: 6)
                         Text(e.time, style: .relative).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The `overview()` cards of script modules (click opens the module).
+private struct UserModuleOverviewCards: View {
+    private var app: AppModel { AppModel.shared }
+    var body: some View {
+        let cards = app.userModules.modules.filter { $0.overview != nil }
+        if !cards.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 18, alignment: .top)], spacing: 18) {
+                ForEach(cards) { m in
+                    if let n = m.overview {
+                        ModuleNodeView(node: n, runtime: m.runtime)
+                            .contentShape(Rectangle())
+                            .onTapGesture { app.userModuleID = m.id; app.section = .custom }
+                            .help(m.name)
                     }
                 }
             }

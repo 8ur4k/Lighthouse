@@ -108,11 +108,15 @@ enum DemoData {
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
                 if parts.first == "modules-window" { DemoCaption.shared.modulesRequest += 1; return }
+                // module-install/<absolute path>: the review sheet for a module file or folder.
+                if parts.first == "module-install", parts.count > 1 { DemoCaption.shared.moduleInstall = "/" + parts.dropFirst().joined(separator: "/"); return }
                 // modules/add/<id> and modules/remove/<id>: add or remove a module (demo; never stored).
                 if parts.first == "modules", parts.count > 2, let m = LHModule(rawValue: parts[2]) {
                     if parts[1] == "add" { app.addModule(m) } else { Task { await app.removeModules(app.removalPlan(m), removeHelper: false, trashClips: false) } }
                     return
                 }
+                // user-module: the module given with --demo-user-module.
+                if parts.first == "user-module" { app.userModuleID = app.userModules.modules.first?.id; app.section = .custom; return }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
                 // window/1120x720: main window size (narrow layouts); play/<path>: a file over the window.
                 if parts.first == "window", parts.count > 1 {
@@ -508,6 +512,7 @@ final class DemoCaption {
     var settingsRequest = 0
     /// Bumped by the `modules-window` route: the Modules window opens.
     var modulesRequest = 0
+    var moduleInstall: String?
 }
 
 struct DemoCaptionView: View {

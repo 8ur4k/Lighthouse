@@ -4,6 +4,8 @@ import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
+    /// A script module (`AppModel.userModuleID` says which).
+    case custom
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -22,6 +24,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .replay: return "Replay Buffer"
         case .selfControl: return String(localized: "Self Control")
         case .assistant: return String(localized: "Assistant")
+        case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.name } ?? String(localized: "Module")
         }
     }
     var symbol: String {
@@ -41,6 +44,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .replay: return "record.circle"
         case .selfControl: return "waveform.path.ecg"
         case .assistant: return "sparkles"
+        case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.symbol } ?? "puzzlepiece.fill"
         }
     }
     var tint: Color {
@@ -60,6 +64,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .replay: return .red
         case .selfControl: return .cyan
         case .assistant: return .pink
+        case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.manifest?.tint } ?? .wtAccent
         }
     }
 }
@@ -161,6 +166,9 @@ final class AppModel {
     let selfControl = SelfMonitor()
     /// Installed modules (Lighthouse 2.0): every section but Overview, Self Control and the Assistant.
     let registry = ModuleRegistry()
+    /// Script modules (written by the user or someone else) and the one shown when `section == .custom`.
+    let userModules = UserModuleStore()
+    var userModuleID: String?
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps
@@ -202,7 +210,7 @@ final class AppModel {
         try? fm.createDirectory(at: AppPaths.quarantineDir, withIntermediateDirectories: true)
 
         registry.load(existingUser: prefs.onboardingDone)
-        if WT.isDemo { DemoData.start(self); return }
+        if WT.isDemo { DemoData.start(self); userModules.start(); return }
 
         Notifier.shared.setUp()
         Notifier.shared.onOpen = { [weak self] key in self?.openFromNotification(key) }
@@ -277,6 +285,7 @@ final class AppModel {
                 self.evaluate()
             }
         }
+        userModules.start()
         if !prefs.onboardingDone { showOnboarding = true }
         log(.system, String(localized: "Lighthouse started"), detail: String(localized: "Version \(UpdateManager.currentVersion) (\(UpdateManager.currentBuild))"), dedupe: "launch", seconds: 30)
     }
@@ -294,6 +303,7 @@ final class AppModel {
         network.stop()
         mixer.stop()
         installs.prepareForExit()
+        userModules.stopAll()
         agentServer?.stop()
     }
     @ObservationIgnored private var exitPrepared = false

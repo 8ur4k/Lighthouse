@@ -1,19 +1,34 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 /// The Modules window: create / install area, the permission wallet (what Lighthouse holds and which modules use it),
 /// installed modules, official modules and the community library.
 struct ModulesWindowView: View {
     private var app: AppModel { AppModel.shared }
     @ViewState private var removal: ModuleRemovalPlan?
+    @ViewState private var creating = false
+    @ViewState private var candidate: UserModuleStore.Candidate?
+    @ViewState private var installError: String?
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
-                CreateModuleStrip()
+                CreateModuleStrip(create: { creating = true }, install: pickInstall)
+                if let installError {
+                    Label(installError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+                }
                 PermissionWallet()
+                if !app.userModules.modules.isEmpty {
+                    section(String(localized: "Your Modules"), symbol: "person.crop.square.fill", tint: .orange,
+                            subtitle: String(localized: "Made by you or installed from a file.")) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+                            ForEach(app.userModules.modules) { m in UserModuleCard(module: m) }
+                        }
+                    }
+                }
                 if !app.registry.installed.isEmpty {
                     section(String(localized: "Installed"), symbol: "checkmark.seal.fill", tint: .green,
                             subtitle: String(localized: "Running now. Removing one gives back what only it used.")) {
@@ -43,9 +58,29 @@ struct ModulesWindowView: View {
         .background(ModulesBackdrop())
         .frame(minWidth: 760, minHeight: 560)
         .sheet(item: $removal) { plan in RemoveModuleSheet(plan: plan) }
+        .sheet(isPresented: $creating) { CreateModuleSheet() }
+        .sheet(item: $candidate) { c in InstallReviewSheet(candidate: c) }
+        .onChange(of: DemoCaption.shared.moduleInstall) { _, p in if let p { review(URL(fileURLWithPath: p)) } }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            _ = providers.first?.loadObject(ofClass: URL.self) { url, _ in
+                if let url { DispatchQueue.main.async { review(url) } }
+            }
+            return true
+        }
         .onAppear { app.permissions.refresh() }
         .onReceive(timer) { _ in if !WT.isDemo { app.permissions.refresh() } }
         .environment(\.removeModule) { m in removal = app.removalPlan(m) }
+    }
+
+    private func pickInstall() {
+        if let url = ModuleInstallPicker.pick() { review(url) }
+    }
+
+    private func review(_ url: URL) {
+        switch app.userModules.inspect(url) {
+        case .success(let c): installError = nil; candidate = c
+        case .failure(let p): installError = p.message
+        }
     }
 
     private var header: some View {
@@ -107,12 +142,14 @@ extension EnvironmentValues {
 // MARK: - Create / install
 
 private struct CreateModuleStrip: View {
+    var create: () -> Void
+    var install: () -> Void
     var body: some View {
         HStack(spacing: 14) {
             CreateTile(symbol: "hammer.fill", tint: .orange, title: String(localized: "Create a Module"),
-                       text: String(localized: "From a ready template with its guide, by hand or with an AI agent."))
-            CreateTile(symbol: "square.and.arrow.down.fill", tint: .blue, title: String(localized: "Install from a File or Link"),
-                       text: String(localized: "A module someone shared; checked before it is added."))
+                       text: String(localized: "From a ready template with its guide, by hand or with an AI agent."), action: create)
+            CreateTile(symbol: "square.and.arrow.down.fill", tint: .blue, title: String(localized: "Install from a File"),
+                       text: String(localized: "A .lhmodule file or a module folder; you see what it may use before it is added. You can also drop it here."), action: install)
             CreateTile(symbol: "sparkles", tint: .pink, title: String(localized: "Connect an AI"),
                        text: String(localized: "Claude writes, tests and looks at your module through Lighthouse's MCP."))
         }
@@ -125,7 +162,16 @@ private struct CreateTile: View {
     var tint: Color
     var title: String
     var text: String
+    var action: (() -> Void)? = nil
+    @ViewState private var hover = false
     var body: some View {
+        Button { action?() } label: { tile }
+            .buttonStyle(.plain)
+            .disabled(action == nil)
+            .onHover { hover = $0 && action != nil }
+    }
+
+    private var tile: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ZStack {
@@ -133,7 +179,8 @@ private struct CreateTile: View {
                     Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                 }
                 Spacer()
-                Pill(text: String(localized: "Coming soon"), color: .secondary)
+                if action == nil { Pill(text: String(localized: "Coming soon"), color: .secondary) }
+                else { Image(systemName: "arrow.right.circle.fill").foregroundStyle(tint).font(.title3) }
             }
             Text(title).font(.headline)
             Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -142,8 +189,9 @@ private struct CreateTile: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.cardFill))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.cardStroke))
-        .opacity(0.75)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(hover ? tint.opacity(0.6) : Color.cardStroke))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .opacity(action == nil ? 0.75 : 1)
     }
 }
 
