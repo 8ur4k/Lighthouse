@@ -323,11 +323,14 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - UI: `UI/Sound/MixerPanel` is a second `MenuBarExtra` drawn like Control Center (Liquid Glass modules, `CCSlider` with 100 %
   at two thirds); Apple lets third-party controls into Control Center itself only as simple buttons/toggles (WidgetKit),
   not per-app sliders. Per-app microphone choice is not possible without a virtual audio driver (HAL plug-in).
-- Recording apps (1.6.10): our copy plays from Lighthouse, so an app that captures sound cannot leave its own sound out
-  (a Discord stream echoed the callers to the viewers). While any process of an app has `IsRunningInput` (mic; measured
-  2026-12-20 with ffmpeg) its volume/output route is dropped until 10 s after (`pausedForRecording`); mute stays. Captures
-  get one mix per process, so "original sound to captures, adjusted to the user" is impossible without coreaudiod injection.
-  Switch on the Sound screen (Apps card): `leavesRecordingAppsAlone`, default `mixerLeaveRecordingApps` true.
+- Recording apps (1.6.10–1.6.11): our copy plays from Lighthouse, and captures get an app's sound BEFORE our mute
+  (measured 2026-12-20: mixer at 0 % → a whole-screen capture still got the original at full level; at 50 % it got the
+  original plus our delayed copy). So the mixer can never change what a share/stream hears, and its copies would be sent
+  twice (a Discord stream echoed the callers). 1.6.11: while an app records sound (Core Audio `IsRunningInput`, macOS's own
+  daemons (`isSystem`) never count) the WHOLE mixer pauses (every route dropped, mute too) until 10 s after
+  (`pausedBy`). Mandatory, no off switch (owner's wish): rule `mixer-pause.json` = any app (default) / only these /
+  all but these (app bundle paths = mixer app keys). An app cannot keep its sound out of other apps' captures (no
+  audio equivalent of `NSWindow.sharingType`).
   The rule only sees mic users: an app capturing system audio with ScreenCaptureKit shows `replayd` as the recorder.
 - Screen Share window (tried 2026-12-20 as test builds 1.6.11 (101–102), removed at the owner's wish: "not good"): a
   window outside every display, shared instead of the screen, with the censored picture and a mix muted to the speakers

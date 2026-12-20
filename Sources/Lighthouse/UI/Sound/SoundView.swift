@@ -141,6 +141,7 @@ struct SoundView: View {
                         Button("Reset All") { m.resetAll() }.controlSize(.small)
                     }
                 }
+                if !m.pausedBy.isEmpty { MixerPausedNote() }
                 if m.apps.isEmpty {
                     EmptyStateView(symbol: "speaker.zzz", title: String(localized: "No app playing sound"),
                                    message: String(localized: "An app shows up here when it starts playing sound; apps that played in the last 30 minutes and ones you adjusted stay in the list."))
@@ -152,14 +153,7 @@ struct SoundView: View {
                     }
                 }
                 Divider()
-                Toggle(isOn: Binding(get: { m.leavesRecordingAppsAlone }, set: { m.leavesRecordingAppsAlone = $0 })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Don't touch apps that record sound")
-                        Text("On: while an app records sound (a call, a screen share), it plays with its own sound, so it can keep its own voices out of what it sends; your setting comes back 10 seconds after it stops. Off: your setting always applies; when you share your screen, the other side may hear the call's voices.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.switch)
+                MixerPauseRuleView()
             }
         }
     }
@@ -254,9 +248,6 @@ struct SoundAppRow: View {
     private func status(_ s: MixerAppSetting) -> String {
         let m = app.mixer
         if let e = m.routeErrors[appItem.key] { return e }
-        if m.pausedForRecording.contains(appItem.key) {
-            return String(localized: "Recording sound: plays by itself until it stops")
-        }
         var parts: [String] = []
         parts.append(appItem.playing ? String(localized: "Playing sound") : String(localized: "Silent, waiting"))
         if s.outputUID != nil { parts.append("→ \(m.outputName(s.outputUID))") }
