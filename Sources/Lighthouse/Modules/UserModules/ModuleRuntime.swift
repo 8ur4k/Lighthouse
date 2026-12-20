@@ -55,7 +55,7 @@ final class ModuleHostData: @unchecked Sendable {
 /// window or another module. Every way out (screen, timers, storage, notifications, internet) goes through here and is
 /// checked against the module's permissions. A call that runs longer than 2 s is stopped.
 final class ModuleRuntime: @unchecked Sendable {
-    enum Status: Equatable { case starting, running, failed(String), stopped }
+    enum Status: Equatable { case building, starting, running, failed(String), stopped }
 
     let manifest: ModuleManifest
     let folder: URL
@@ -79,11 +79,15 @@ final class ModuleRuntime: @unchecked Sendable {
     private var counters = ModuleCounters()
     private var session: URLSession?
     private let meterKey: String
+    private let workerURL: URL?
+    private var worker: ModuleWorkerProcess?
+    private var usageTimer: DispatchSourceTimer?
 
     static let callLimit: Double = 2
     static let storageLimit = 5 * 1024 * 1024
 
-    init(manifest: ModuleManifest, folder: URL, dataDir: URL) {
+    init(manifest: ModuleManifest, folder: URL, dataDir: URL, workerURL: URL? = nil) {
+        self.workerURL = workerURL
         self.manifest = manifest
         self.folder = folder
         self.dataDir = dataDir
@@ -104,6 +108,8 @@ final class ModuleRuntime: @unchecked Sendable {
             self.stopped = true
             for t in self.timers.values { t.cancel() }
             self.timers.removeAll()
+            self.worker?.stop()
+            self.usageTimer?.cancel()
             self.session?.invalidateAndCancel()
             self.saveStorage()
             self.ctx = nil
@@ -139,6 +145,7 @@ final class ModuleRuntime: @unchecked Sendable {
             self.log("error", stack.isEmpty || stack == "undefined" ? self.lastError! : "\(self.lastError!)\n\(stack)")
         }
         Self.limitTime(ctx)
+        if let workerURL, manifest.perms.native == true { startWorker(workerURL) }
         ctx.setObject(makeHost(), forKeyedSubscript: "__host" as NSString)
         ctx.evaluateScript(ModulePrelude.source, withSourceURL: URL(string: "lighthouse://prelude.js"))
         if let e = takeError() { status(.failed("Lighthouse prelude: \(e)")); return }
@@ -176,6 +183,8 @@ final class ModuleRuntime: @unchecked Sendable {
         stopped = true
         for t in timers.values { t.cancel() }
         timers.removeAll()
+        worker?.stop()
+        usageTimer?.cancel()
         status(.failed(message))
     }
 
@@ -262,6 +271,10 @@ final class ModuleRuntime: @unchecked Sendable {
                 let keys = self?.storage.keys.sorted() ?? []
                 return (try? String(data: JSONEncoder().encode(keys), encoding: .utf8)) ?? "[]"
             } as @convention(block) () -> String)
+        }
+        if perms.native == true {
+            set("workerCall", { [weak self] (method: String, params: String, id: String) in self?.workerCall(method, params, id) } as @convention(block) (String, String, String) -> Void)
+            set("workerRunning", { [weak self] () -> Bool in self?.worker?.pid != nil } as @convention(block) () -> Bool)
         }
         if !(perms.network ?? []).isEmpty {
             set("fetch", { [weak self] (url: String, opts: String, id: String) in self?.fetch(url, opts, id) } as @convention(block) (String, String, String) -> Void)
@@ -377,6 +390,53 @@ final class ModuleRuntime: @unchecked Sendable {
         }.resume()
     }
 
+    // MARK: Native part
+
+    /// Self-test only: calls the worker without JavaScript.
+    func invokeWorkerForTest(_ method: String) {
+        queue.async { self.worker?.call(method, paramsJSON: "{}") { _, _ in } }
+    }
+
+    private func startWorker(_ url: URL) {
+        let w = ModuleWorkerProcess(url: url, dataDir: dataDir, moduleID: manifest.id, queue: queue)
+        w.onLog = { [weak self] level, text in self?.log(level, text) }
+        w.onGaveUp = { [weak self] msg in self?.log("error", msg) }
+        w.onEvent = { [weak self] name, payload in
+            guard let self, !self.stopped else { return }
+            self.call("worker event", []) { $0.objectForKeyedSubscript("__lh").invokeMethod("event", withArguments: [name, payload]) }
+            self.renderSoon()
+        }
+        worker = w
+        w.start()
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 1, repeating: 2, leeway: .milliseconds(300))
+        t.setEventHandler { [weak self] in
+            guard let self, let u = self.worker?.usage() else { return }
+            self.counters.workerCPUNanos = u.cpu
+            self.counters.workerMemory = u.memory
+            self.counters.workerPID = self.worker?.pid
+            let c = self.counters
+            DispatchQueue.main.async { self.onCounters?(c) }
+        }
+        usageTimer = t
+        t.resume()
+    }
+
+    private func workerCall(_ method: String, _ params: String, _ id: String) {
+        guard let worker else {
+            settleLater(id, false, "lh.worker: the native part is not running")
+            return
+        }
+        worker.call(method, paramsJSON: params) { [weak self] ok, payload in self?.settleLater(id, ok, payload) }
+    }
+
+    private func settleLater(_ id: String, _ ok: Bool, _ payload: String) {
+        queue.async {
+            self.call("worker answer", []) { $0.objectForKeyedSubscript("__lh").invokeMethod("settle", withArguments: [id, ok, payload]) }
+            self.renderSoon()
+        }
+    }
+
     // MARK: Time limit
 
     /// JavaScriptCore's watchdog (exported, not in the public headers): a single call into the module that runs longer
@@ -399,6 +459,9 @@ struct ModuleCounters: Equatable {
     var bytesOut: Int64 = 0
     var bytesIn: Int64 = 0
     var hosts: Set<String> = []
+    var workerCPUNanos: UInt64 = 0
+    var workerMemory: UInt64 = 0
+    var workerPID: Int32?
 }
 
 /// Redirects are followed only to hosts the module declared.

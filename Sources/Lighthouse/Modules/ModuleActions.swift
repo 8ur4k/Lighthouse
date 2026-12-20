@@ -260,6 +260,7 @@ extension AppModel {
 
     /// A feature is listed when its module is installed, or when it still costs something.
     func featureShown(_ f: SelfFeature) -> Bool {
+        if f == .modules { return !userModules.modules.isEmpty }
         if f == .helper { return helper.isConnected || !modulesUsing(.helper).isEmpty }
         guard let m = module(of: f) else { return true }
         if isInstalled(m) { return true }

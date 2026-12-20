@@ -37,7 +37,7 @@ enum LoadMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// One feature of Lighthouse as Self Control shows it: what it costs, whether it can be turned off, which modes it has.
 enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
-    case interface, system, processes, network, security, devices, mixer, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, other
+    case interface, system, processes, network, security, devices, mixer, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, modules, other
     var id: String { rawValue }
 
     var title: String {
@@ -58,6 +58,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .ai: return String(localized: "AI & MCP")
         case .updates: return String(localized: "Update checks")
         case .selfControl: return String(localized: "Self Control")
+        case .modules: return String(localized: "Your modules")
         case .other: return String(localized: "Other work")
         }
     }
@@ -80,6 +81,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .ai: return "sparkles"
         case .updates: return "arrow.down.circle"
         case .selfControl: return "waveform.path.ecg"
+        case .modules: return "puzzlepiece.extension.fill"
         case .other: return "ellipsis.circle"
         }
     }
@@ -102,6 +104,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .ai: return .indigo
         case .updates: return .green
         case .selfControl: return .wtAccent
+        case .modules: return .orange
         case .other: return .secondary
         }
     }
@@ -114,6 +117,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .replay: return String(localized: "Own process (Lighthouse Replay)")
         case .lab: return String(localized: "Own process (Lighthouse Lab) and its virtual machine")
         case .interface: return String(localized: "Main thread of the app")
+        case .modules: return String(localized: "Inside the app, and native modules' own programs")
         default: return String(localized: "Inside the Lighthouse app")
         }
     }
@@ -136,6 +140,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .ai: return String(localized: "The assistant's requests to DeepSeek and the MCP connection for AI apps.")
         case .updates: return String(localized: "Reads the update feed on GitHub every 10 minutes, on wake and when the app comes to the front.")
         case .selfControl: return String(localized: "This screen's own measurements.")
+        case .modules: return String(localized: "The modules you made or installed: their JavaScript inside Lighthouse and the programs of modules with a native part.")
         case .other: return String(localized: "Work inside Lighthouse that belongs to no single feature: activity log, insights, small system tools.")
         }
     }

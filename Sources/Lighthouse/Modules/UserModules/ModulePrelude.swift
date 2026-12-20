@@ -159,6 +159,29 @@ enum ModulePrelude {
   } else {
     lh.fetch = needs('lh.fetch()', 'network', '"network": ["api.example.com"]');
   }
+  const workerHandlers = new Map();
+  if (perms.native) {
+    lh.worker = Object.freeze({
+      call(method, params) {
+        return new Promise((resolve, reject) => {
+          const id = keep((ok, payload) => {
+            persistent.delete(id);
+            if (!ok) { reject(new Error(payload)); return; }
+            try { resolve(JSON.parse(payload)); } catch (e) { resolve(payload); }
+          });
+          host.workerCall(String(method), JSON.stringify(params === undefined ? {} : params), id);
+        });
+      },
+      on(event, fn) {
+        if (typeof fn !== 'function') throw new Error('lh.worker.on(event, fn) needs a function');
+        workerHandlers.set(String(event), fn);
+      },
+      get running() { return host.workerRunning(); },
+    });
+  } else {
+    const no = needs('lh.worker', 'native', '"native": true');
+    lh.worker = { call: no, on: no, running: false };
+  }
   Object.freeze(lh.ui);
   Object.freeze(lh.format);
   globalThis.lh = lh;
@@ -187,6 +210,13 @@ enum ModulePrelude {
       return true;
     },
     settle(id, ok, payload) { const f = persistent.get(id); if (f) f(ok, payload); },
+    event(name, payload) {
+      const f = workerHandlers.get(name);
+      if (!f) return;
+      let data = payload;
+      try { data = JSON.parse(payload); } catch (e) {}
+      f(data);
+    },
   });
 })();
 """#

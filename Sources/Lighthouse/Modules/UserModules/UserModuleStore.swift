@@ -20,6 +20,9 @@ final class UserModule: Identifiable {
     var logs: [ModuleLogLine] = []
     var counters = ModuleCounters()
     var reloads = 0
+    /// The native program came prebuilt with the module (this Mac has no compiler).
+    var prebuilt = false
+    @ObservationIgnored var runGeneration = 0
     @ObservationIgnored var runtime: ModuleRuntime?
 
     init(id: String, folder: URL, isDev: Bool) {
@@ -109,7 +112,36 @@ final class UserModuleStore {
             m.problem = nil
         }
         guard let man = m.manifest else { return }
-        let rt = ModuleRuntime(manifest: man, folder: m.folder, dataDir: Self.dataRoot.appendingPathComponent(man.id, isDirectory: true))
+        m.runGeneration += 1
+        guard man.perms.native == true else { launch(m, man, worker: nil); return }
+        // The native part is built first (seconds; minutes the first time), off the main thread.
+        let gen = m.runGeneration, folder = m.folder
+        m.status = .building
+        m.prebuilt = false
+        Task.detached(priority: .userInitiated) {
+            let outcome = ModuleBuilder.ensure(folder)
+            await MainActor.run {
+                guard m.runGeneration == gen, self.modules.contains(where: { $0 === m }) else { return }
+                switch outcome {
+                case .built(let url, let sec):
+                    m.logs.append(ModuleLogLine(level: "info", text: String(localized: "Native part built in \(String(format: "%.1f", sec)) s.")))
+                    self.launch(m, man, worker: url)
+                case .upToDate(let url):
+                    self.launch(m, man, worker: url)
+                case .prebuilt(let url):
+                    m.prebuilt = true
+                    m.logs.append(ModuleLogLine(level: "warn", text: String(localized: "Using the native program that came with the module: this Mac cannot build it from its source (no Command Line Tools).")))
+                    self.launch(m, man, worker: url)
+                case .failed(let msg, let lines):
+                    for l in lines.prefix(60) { m.logs.append(ModuleLogLine(level: l.contains("error:") ? "error" : "log", text: l)) }
+                    m.status = .failed(msg)
+                }
+            }
+        }
+    }
+
+    private func launch(_ m: UserModule, _ man: ModuleManifest, worker: URL?) {
+        let rt = ModuleRuntime(manifest: man, folder: m.folder, dataDir: Self.dataRoot.appendingPathComponent(man.id, isDirectory: true), workerURL: worker)
         rt.onRender = { [weak m] node, overview in
             guard let m else { return }
             if m.node != node { m.node = node }
@@ -249,6 +281,12 @@ final class UserModuleStore {
         var installed: ModuleManifest?
         /// Hosts and other uses found in the code (shown in the review; the permissions are what is enforced).
         var codeHosts: [String]
+        /// Addresses found in the native (Swift) code: NOT limited by the permissions.
+        var nativeHosts: [String] = []
+        /// A built program came with the module.
+        var hasBinary = false
+        /// This Mac can build the native part from its source.
+        var canBuild = false
     }
 
     /// Reads a folder, `.lhmodule` or `.zip` for the review sheet. Nothing is installed yet.
@@ -270,6 +308,7 @@ final class UserModuleStore {
             var files = 0
             var size: Int64 = 0
             var hosts = Set<String>()
+            var nativeHosts = Set<String>()
             if let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isSymbolicLinkKey]) {
                 for case let f as URL in e {
                     if (try? f.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
@@ -281,12 +320,18 @@ final class UserModuleStore {
                     if ["js", "mjs", "cjs"].contains(f.pathExtension.lowercased()), s < 2_000_000, let t = try? String(contentsOf: f, encoding: .utf8) {
                         hosts.formUnion(Self.hosts(in: t))
                     }
+                    if f.pathExtension.lowercased() == "swift", s < 2_000_000, let t = try? String(contentsOf: f, encoding: .utf8) {
+                        nativeHosts.formUnion(Self.hosts(in: t))
+                    }
                 }
             }
             if size > 50_000_000 { return .failure(ModuleProblem(String(localized: "The module is larger than 50 MB."))) }
             let installed = module(man.id).flatMap { $0.isDev ? nil : $0.manifest }
+            let native = man.perms.native == true
             return .success(Candidate(manifest: man, folder: folder, isArchive: archive, files: files, size: size,
-                                      installed: installed, codeHosts: hosts.sorted()))
+                                      installed: installed, codeHosts: hosts.sorted(), nativeHosts: nativeHosts.sorted(),
+                                      hasBinary: native && FileManager.default.isExecutableFile(atPath: ModuleBuilder.binary(folder).path),
+                                      canBuild: native && ModuleBuilder.compilerAvailable))
         }
     }
 
@@ -301,7 +346,12 @@ final class UserModuleStore {
         try fm.createDirectory(at: Self.root, withIntermediateDirectories: true)
         if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
         try fm.copyItem(at: c.folder, to: dest)
-        // Downloaded files carry the quarantine mark; the module is only read by Lighthouse, never run by macOS.
+        // A native part is built here from its source whenever this Mac can: a binary that came with the module is used
+        // only without a compiler (and then marked in the review and on the module). The user reviewed and accepted the
+        // module, so the download mark is removed (macOS would refuse an unnotarized program that carries it).
+        if c.manifest.perms.native == true, ModuleBuilder.compilerAvailable {
+            try? fm.removeItem(at: dest.appendingPathComponent(".build"))
+        }
         _ = Shell.runFull("/usr/bin/xattr", ["-r", "-d", "com.apple.quarantine", dest.path], timeout: 20)
         if c.isArchive { try? fm.removeItem(at: c.folder.deletingLastPathComponent()) }
         let m = UserModule(id: c.manifest.id, folder: dest, isDev: false)
@@ -324,9 +374,30 @@ final class UserModuleStore {
         if AppModel.shared.section == .custom && AppModel.shared.userModuleID == m.id { AppModel.shared.section = .overview }
     }
 
-    /// A shareable `.lhmodule` file of the module (a zip of its folder).
+    /// A shareable `.lhmodule` file (a zip): the module's files without editor/VCS leftovers; of `.build` only the built
+    /// native program and its source stamp (for Macs without Command Line Tools; others rebuild it from the source).
     func export(_ m: UserModule, to url: URL) -> String? {
-        let r = Shell.runFull("/usr/bin/ditto", ["-c", "-k", "--keepParent", "--norsrc", m.folder.path, url.path], timeout: 60)
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("lh-export-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let copy = tmp.appendingPathComponent(m.folder.lastPathComponent, isDirectory: true)
+        do {
+            try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+            try fm.copyItem(at: m.folder, to: copy)
+        } catch { return error.localizedDescription }
+        for junk in [".git", "node_modules", ".vscode", ".idea"] { try? fm.removeItem(at: copy.appendingPathComponent(junk)) }
+        if let e = fm.enumerator(at: copy, includingPropertiesForKeys: nil) {
+            for case let f as URL in e where f.lastPathComponent == ".DS_Store" { try? fm.removeItem(at: f) }
+        }
+        let build = copy.appendingPathComponent(".build")
+        if m.manifest?.perms.native == true, ModuleBuilder.isCurrent(m.folder) {
+            for f in (try? fm.contentsOfDirectory(at: build, includingPropertiesForKeys: nil)) ?? []
+            where !["lighthouse-worker", "sources.sha256"].contains(f.lastPathComponent) { try? fm.removeItem(at: f) }
+        } else {
+            try? fm.removeItem(at: build)
+        }
+        try? fm.removeItem(at: url)
+        let r = Shell.runFull("/usr/bin/ditto", ["-c", "-k", "--keepParent", "--norsrc", copy.path, url.path], timeout: 120)
         return r.status == 0 ? nil : r.err
     }
 

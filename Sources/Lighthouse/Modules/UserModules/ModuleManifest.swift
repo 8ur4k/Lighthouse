@@ -73,6 +73,9 @@ struct ModuleManifest: Codable, Equatable, Sendable {
         for h in perms.network ?? [] where !ModulePermissions.validHost(h) {
             return ModuleProblem(String(localized: "\"\(h)\" in permissions.network is not a host name (write api.example.com, no https:// and no path)."))
         }
+        if perms.native == true, !FileManager.default.fileExists(atPath: folder.appendingPathComponent("native/main.swift").path) {
+            return ModuleProblem(String(localized: "\"native\": true needs the file native/main.swift."))
+        }
         return nil
     }
 
@@ -101,6 +104,9 @@ struct ModulePermissions: Codable, Equatable, Sendable {
     var storage: Bool?
     /// `lh.fetch`: HTTPS requests, only to these hosts (and their subdomains).
     var network: [String]?
+    /// `lh.worker`: the module's own program, built from `native/*.swift` (entry `native/main.swift`). It runs as a
+    /// separate process of Lighthouse and is NOT confined like the JavaScript part.
+    var native: Bool?
 
     /// Everything as tags for cards and the review sheet.
     var tags: [ModulePermissionTag] {
@@ -110,6 +116,7 @@ struct ModulePermissions: Codable, Equatable, Sendable {
         if notifications == true { t.append(.notifications) }
         if storage == true { t.append(.storage) }
         for h in network ?? [] { t.append(.network(h)) }
+        if native == true { t.append(.native) }
         return t
     }
 
@@ -127,7 +134,7 @@ struct ModulePermissions: Codable, Equatable, Sendable {
 }
 
 enum ModulePermissionTag: Hashable, Identifiable {
-    case system, processes, notifications, storage, network(String)
+    case system, processes, notifications, storage, network(String), native
     var id: String { title }
 
     var title: String {
@@ -137,6 +144,7 @@ enum ModulePermissionTag: Hashable, Identifiable {
         case .notifications: return String(localized: "Notifications")
         case .storage: return String(localized: "Own Storage")
         case .network(let h): return String(localized: "Internet: \(h)")
+        case .native: return String(localized: "Own Program")
         }
     }
 
@@ -147,11 +155,17 @@ enum ModulePermissionTag: Hashable, Identifiable {
         case .notifications: return String(localized: "May show macOS notifications (at most one every 10 seconds).")
         case .storage: return String(localized: "Keeps up to 5 MB of its own data between launches.")
         case .network(let h): return String(localized: "May send and receive data, only to \(h) and its subdomains. Lighthouse blocks every other address.")
+        case .native: return String(localized: "Runs its own program (built from the Swift code in its native folder). That program is not confined like the JavaScript part: it can use what Lighthouse is allowed to use and reach any address.")
         }
     }
 
     /// Sending data out is what can do harm: shown in orange.
-    var isRisk: Bool { if case .network = self { return true } else { return false } }
+    var isRisk: Bool {
+        switch self {
+        case .network, .native: return true
+        default: return false
+        }
+    }
 }
 
 enum ModuleColor {

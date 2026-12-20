@@ -131,6 +131,10 @@ final class SelfSampler: @unchecked Sendable {
                 else if path.contains("/Lighthouse Replay.app/") { feature = .replay; name = "Lighthouse Replay" }
                 else if path.hasSuffix("/lighthouse-mcp") { feature = .ai; name = "lighthouse-mcp" }
                 else if path.contains("/Lighthouse Lab.app/") { feature = .lab; name = "Lighthouse Lab" }
+                else if path.hasSuffix("/.build/lighthouse-worker"), e.ppid == me {
+                    feature = .modules
+                    name = ((path as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent.components(separatedBy: "/").last ?? "module"
+                }
                 else { name = (path as NSString).lastPathComponent }   // comm is cut at 16 letters
             }
             // Fixed when the process starts, so asked once per process.
@@ -271,7 +275,7 @@ final class SelfSampler: @unchecked Sendable {
         var meterNS: [SelfFeature: UInt64] = [:]
         for (k, v) in meter.totals {
             let d = v &- (prevMeter[k] ?? 0)
-            if let f = SelfFeature(rawValue: k), d < UInt64(dt * 64e9) { meterNS[f, default: 0] += d }
+            if let f = SelfFeature(rawValue: k) ?? (k.hasPrefix("module.") ? .modules : nil), d < UInt64(dt * 64e9) { meterNS[f, default: 0] += d }
         }
         let mainMeasured = meter.onMain &- prevMeterMain
         prevMeter = meter.totals
