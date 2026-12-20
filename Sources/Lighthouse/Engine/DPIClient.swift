@@ -178,6 +178,7 @@ final class DPIClient {
     // MARK: Connection
 
     func start() {
+        guard retryTimer == nil else { return }
         connect()
         retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -185,6 +186,15 @@ final class DPIClient {
                 if self.conn == nil || self.conn?.isClosed == true { self.connect() }
             }
         }
+    }
+
+    /// The DPI Bypass module was removed: stop watching the service (it is uninstalled separately).
+    func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+        conn?.close()
+        conn = nil
+        state = .notInstalled
     }
 
     func connect() {

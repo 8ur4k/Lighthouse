@@ -101,7 +101,23 @@ final class InstallDetective {
 
     // MARK: Start / watchers
 
+    /// False while the Install Detective module is removed: no watcher, no Full Disk Access check, no recording.
+    @ObservationIgnored private(set) var active = false
+    @ObservationIgnored private var startedOnce = false
+
+    /// The module was removed: everything that watches stops (reports stay on disk).
+    func suspend() {
+        guard active else { return }
+        active = false
+        if live != nil { finishNow(reason: String(localized: "Recording stopped because Install Detective was removed")) }
+        configureWatchers()
+        refreshFollowUp()
+    }
+
     func start() {
+        active = true
+        if startedOnce { configureWatchers(); refreshFollowUp(); return }
+        startedOnce = true
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         load()
         prune()
@@ -115,7 +131,7 @@ final class InstallDetective {
         if !WT.isDemo {
             Task { [weak self] in
                 while let self {
-                    await self.checkFullDiskAccess()
+                    if self.active { await self.checkFullDiskAccess() }
                     // Unknown (the helper is still connecting at launch): ask again soon, not in a minute — the
                     // sidebar mark appeared only once the screen itself was opened (1.6.13 (109)).
                     let wait: UInt64 = self.helperFullDiskAccess == nil ? 2 : (self.helperFullDiskAccess == false ? 10 : 60)
@@ -146,6 +162,7 @@ final class InstallDetective {
         observers.removeAll()
         for s in dirSources { s.cancel() }
         dirSources.removeAll()
+        guard active else { return }
         // First launches of recorded apps are always followed (cheap: a launch notification).
         let nc = NSWorkspace.shared.notificationCenter
         observers.append(nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in

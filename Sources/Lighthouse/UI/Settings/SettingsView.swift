@@ -16,7 +16,7 @@ struct SettingsView: View {
         @Bindable var nav = SettingsNav.shared
         TabView(selection: $nav.tab) {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsTab.general)
-            ModulesSettings().tabItem { SettingsTabIcon(title: "Modules", symbol: "shippingbox", marked: !app.modules.pending.isEmpty) }
+            ModulesSettings().tabItem { SettingsTabIcon(title: "Services", symbol: "shippingbox", marked: !app.modules.pending.isEmpty) }
                 .tag(SettingsTab.modules)
             AISettings().tabItem { Label("AI and MCP", systemImage: "sparkles") }.tag(SettingsTab.ai)
             UpdateSettings().tabItem {

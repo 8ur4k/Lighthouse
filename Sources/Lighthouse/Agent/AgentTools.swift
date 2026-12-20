@@ -71,9 +71,29 @@ extension JSONValue {
 
 @MainActor
 enum AgentTools {
+    /// Only the tools of installed modules: a removed module's abilities disappear from the Assistant and from MCP.
     static func all(_ app: AppModel) -> [AgentTool] {
-        readTools(app) + actionTools(app) + uiTools(app)
+        (readTools(app) + actionTools(app) + uiTools(app)).filter { t in
+            guard let m = module[t.name] else { return true }
+            return app.isInstalled(m)
+        }
     }
+
+    /// The module a tool belongs to; tools not listed are the app's own (overview, activity, asking, showing).
+    static let module: [String: LHModule] = [
+        "list_apps_by_resource": .performance, "get_app_details": .performance, "list_processes": .performance, "get_process": .performance,
+        "quit_app": .performance, "kill_process": .performance, "pause_process": .performance, "set_process_priority": .performance,
+        "purge_memory": .performance,
+        "get_network_overview": .network, "get_app_network_usage": .network, "list_connections": .network, "list_domains": .network,
+        "get_network_history": .network, "run_network_diagnostics": .network, "flush_dns": .network,
+        "block_app_network": .network, "limit_app_network": .network, "remove_network_rules": .network, "list_rules": .network,
+        "block_domain": .rules, "unblock_domain": .rules, "add_alert_rule": .rules,
+        "get_security_overview": .security, "list_startup_items": .security, "list_browser_extensions": .security,
+        "list_privacy_permissions": .security, "disable_startup_item": .security,
+        "list_devices": .devices, "disconnect_bluetooth_device": .devices,
+        "get_storage_overview": .storage, "scan_storage": .storage, "get_folder_contents": .storage, "get_cleanup_suggestions": .storage,
+        "find_large_files": .storage, "get_file_info": .storage, "move_to_trash": .storage, "list_installed_apps": .storage,
+    ]
 
     // MARK: Lookups
 
@@ -642,9 +662,10 @@ enum AgentTools {
         [
             AgentTool(name: "show_in_app", title: String(localized: "Showing in Lighthouse"),
                       description: "Opens a screen in Lighthouse so the user can see what you are talking about, and optionally highlights an item (app name, pid, path or startup item label).",
-                      schema: J.schema(["section": J.oneOf(AppSection.allCases.map(\.rawValue), "Screen"), "tab": J.str("Optional sub-tab id, e.g. connections, history, startup, cleanup"), "item": J.str("Optional item to select/highlight")], required: ["section"]), kind: .ui) { args, ctx in
+                      schema: J.schema(["section": J.oneOf(AppSection.allCases.filter { app.isAvailable($0) }.map(\.rawValue), "Screen"), "tab": J.str("Optional sub-tab id, e.g. connections, history, startup, cleanup"), "item": J.str("Optional item to select/highlight")], required: ["section"]), kind: .ui) { args, ctx in
                 let a = ctx.app
                 guard let sec = AppSection(rawValue: args.str("section") ?? "") else { throw ToolError(message: String(localized: "Invalid section")) }
+                guard a.isAvailable(sec) else { throw ToolError(message: String(localized: "The \(sec.title) module is not installed. The user can add it in the Modules window.")) }
                 NSApp.activate(ignoringOtherApps: true)
                 a.section = sec
                 let tab = args.str("tab") ?? ""

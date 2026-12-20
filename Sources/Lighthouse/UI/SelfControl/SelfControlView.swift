@@ -306,7 +306,8 @@ struct SelfFeatureList: View {
     @ViewState private var sortByLoad = true
     var body: some View {
         let sc = app.selfControl
-        let all = SelfFeature.allCases
+        // A removed module's feature is not shown unless it still costs something (its service may still run).
+        let all = SelfFeature.allCases.filter { app.featureShown($0) }
         let list = sortByLoad ? sc.heaviestOrder(all) : all
         LazyVStack(alignment: .leading, spacing: 10) {
             HStack {

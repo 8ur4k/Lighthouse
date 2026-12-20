@@ -139,7 +139,8 @@ extension AppModel {
                                       title: String(localized: "Shortcut unavailable"),
                                       detail: String(localized: "macOS or another app uses the key combination you chose. Choose another one.")))
         }
-        return list
+        // A module that is not installed needs nothing.
+        return list.filter { isAvailable($0.section) }
     }
 
     func attention(for section: AppSection) -> [AttentionItem] { attention.filter { $0.section == section } }

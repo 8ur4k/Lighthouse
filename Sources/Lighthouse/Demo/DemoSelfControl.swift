@@ -4,6 +4,8 @@ import LighthouseKit
 /// Made-up Self Control readings for `--demo` (README media): invented pids, no process is read.
 extension DemoData {
     static var selfOff: Set<SelfFeature> = []
+    /// Module tags shown grey in the Modules window (demo): the rest look granted.
+    static var missingCapabilities: Set<ModuleCapability> = [.replayMic, .virtualization]
 
     static func setSelfFeature(_ f: SelfFeature, on: Bool) {
         if on { selfOff.remove(f) } else { selfOff.insert(f) }

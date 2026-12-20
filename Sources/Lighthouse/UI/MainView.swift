@@ -132,40 +132,34 @@ struct Sidebar: View {
     private var menuList: some View {
         let selection = Binding<AppSection?>(get: { app.section }, set: { if let s = $0 { app.section = s } })
         return List(selection: selection) {
+            // The app itself: no title, always there.
             Section {
                 row(.overview, badge: app.insights.filter { $0.severity >= .warning }.count)
-            }
-            Section("Tracking") {
-                row(.network)
-                row(.performance)
-                row(.storage)
-                row(.devices)
-                row(.sound)
-            }
-            Section("Protection") {
-                row(.security, badge: app.security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count + app.security.posture.filter { $0.status == .bad }.count)
-                row(.rules, badge: 0)
-                row(.activity)
-                row(.installs, badge: app.installs.isRecording ? 1 : 0)
-                row(.lab, badge: app.lab.labRunning ? 1 : 0)
-            }
-            Section("Access") {
-                row(.dpi, badge: app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0)
-            }
-            Section("Tools") {
-                row(.replay, badge: app.replay.needsAttention ? 1 : 0)
-            }
-            Section("Lighthouse") {
                 row(.selfControl, badge: app.selfControl.alarm ? 1 : 0)
-            }
-            if app.ai.isAvailable {
-                Section("Assistant") {
+                if app.ai.isAvailable {
                     row(.assistant, badge: app.agent.assistantApprovals.count)
                 }
+            }
+            Section("Modules") {
+                ForEach(app.registry.installedOrdered) { m in
+                    row(m.section, badge: badge(m))
+                }
+                AddModuleRow()
             }
         }
         .listStyle(.sidebar)
         .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
+    }
+
+    private func badge(_ m: LHModule) -> Int {
+        switch m {
+        case .security: return app.security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count + app.security.posture.filter { $0.status == .bad }.count
+        case .installs: return app.installs.isRecording ? 1 : 0
+        case .lab: return app.lab.labRunning ? 1 : 0
+        case .dpi: return app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0
+        case .replay: return app.replay.needsAttention ? 1 : 0
+        default: return 0
+        }
     }
 
     /// More than a couple of points of the list are below the visible part.
@@ -218,7 +212,10 @@ struct SidebarBrand: View {
                         .foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 4)
-                SidebarSettingsButton()
+                HStack(spacing: 6) {
+                    SidebarModulesButton()
+                    SidebarSettingsButton()
+                }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
             SidebarHairline()
@@ -351,7 +348,9 @@ struct SidebarStatus: View {
             ModuleUpdateStrip()
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    RateLabel(down: app.network.snapshot.appsInRate, up: app.network.snapshot.appsOutRate, compact: true)
+                    if app.isInstalled(.network) {
+                        RateLabel(down: app.network.snapshot.appsInRate, up: app.network.snapshot.appsOutRate, compact: true)
+                    }
                     Text("CPU \(TR.percent(app.system.snapshot.cpuTotal)) · Memory \(Fmt.memory(app.system.snapshot.memory.used))")
                         .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 }
@@ -359,6 +358,8 @@ struct SidebarStatus: View {
             }
             // The status line gets the full width; the badges sit on their own row (next to it the text was cut to
             // "Helper serv…").
+            // Only while a module uses the helper (or it still runs).
+            if !app.modulesUsing(.helper).isEmpty || app.helper.isConnected {
             HStack(spacing: 6) {
                 Circle().fill(helperColor).frame(width: 7, height: 7)
                 Text(app.helper.isConnected ? String(localized: "Helper service active") : String(localized: "Helper service: \(app.helper.status.title)"))
@@ -366,11 +367,15 @@ struct SidebarStatus: View {
                     .help(app.helper.isConnected ? String(localized: "Helper service active") : String(localized: "Helper service: \(app.helper.status.title)"))
                 Spacer(minLength: 0)
             }
-            if app.replay.isRecording || app.dpi.isActive || app.network.vpn.active {
+            }
+            let rec = app.isInstalled(.replay) && app.replay.isRecording
+            let dpiOn = app.isInstalled(.dpi) && app.dpi.isActive
+            let vpn = app.isInstalled(.network) && app.network.vpn.active
+            if rec || dpiOn || vpn {
                 HStack(spacing: 6) {
-                    if app.replay.isRecording { Pill(text: "REC", color: .red, symbol: "record.circle.fill") }
-                    if app.dpi.isActive { Pill(text: "DPI", color: .mint, symbol: "globe.europe.africa.fill") }
-                    if app.network.vpn.active { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
+                    if rec { Pill(text: "REC", color: .red, symbol: "record.circle.fill") }
+                    if dpiOn { Pill(text: "DPI", color: .mint, symbol: "globe.europe.africa.fill") }
+                    if vpn { Pill(text: "VPN", color: .green, symbol: "lock.fill") }
                     Spacer(minLength: 0)
                 }
             }
@@ -405,8 +410,10 @@ struct DetailRouter: View {
     var body: some View {
         // The ZStack stays while the screen inside is replaced, so it can run the transition.
         VStack(spacing: 0) {
-        SectionAttentionStrip(section: app.section)
-        SectionModuleStrip(section: app.section)
+        if app.isAvailable(app.section) {
+            SectionAttentionStrip(section: app.section)
+            SectionModuleStrip(section: app.section)
+        }
         ZStack {
             screen
                 .id(app.section)
@@ -418,6 +425,14 @@ struct DetailRouter: View {
     }
 
     @ViewBuilder private var screen: some View {
+        if let m = LHModule(section: app.section), !app.isInstalled(m) {
+            ModuleMissingView(module: m)
+        } else {
+            sectionScreen
+        }
+    }
+
+    @ViewBuilder private var sectionScreen: some View {
         Group {
             switch app.section {
             case .overview: OverviewView()
@@ -719,44 +734,92 @@ struct StripButton: View {
     }
 }
 
-/// The version pill with a gear: opens Settings. An orange dot on its corner means an update was put off
-/// ("Not Now"); then it opens on the Updates tab.
+/// The gear: opens Settings (the version lives in Settings now). An orange dot on its corner means an update was put
+/// off ("Not Now"); then it opens on the Updates tab.
 struct SidebarSettingsButton: View {
     private var app: AppModel { AppModel.shared }
     @Environment(\.openSettings) private var openSettings
-    @ViewState private var hover = false
 
     var body: some View {
         let later = (app.updater.isDismissed && app.updater.available != nil) || app.modules.isDismissed
-        Button {
+        SidebarHeaderButton(symbol: "gearshape.fill", dot: later) {
             SettingsNav.shared.tab = later ? .updates : .general
             openSettings()
-        } label: {
-            HStack(spacing: 4) {
-                Text(UpdateManager.currentVersion)
-                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            .lineLimit(1).fixedSize()
-            .foregroundStyle(hover ? .primary : .secondary)
-            .padding(.leading, 7).padding(.trailing, 6).padding(.vertical, 3)
-            .background(Capsule().fill(Color.primary.opacity(hover ? 0.14 : 0.07)))
-            .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+        }
+        .help(later ? String(localized: "Lighthouse \(UpdateManager.currentVersion) · Settings · an update is waiting")
+                    : String(localized: "Lighthouse \(UpdateManager.currentVersion) · Settings"))
+    }
+}
+
+/// A puzzle piece with a plus: opens the Modules window, where modules are added and removed.
+struct SidebarModulesButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        SidebarHeaderButton(symbol: "puzzlepiece.extension.fill", plus: true) { openWindow(id: "modules") }
+            .help(String(localized: "Modules: add or remove what Lighthouse does"))
+    }
+}
+
+/// A small round button in the sidebar's header.
+struct SidebarHeaderButton: View {
+    var symbol: String
+    var plus = false
+    var dot = false
+    var action: () -> Void
+    @ViewState private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.primary.opacity(hover ? 0.14 : 0.07)))
+                .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .overlay(alignment: .bottomTrailing) {
+                    if plus {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, Color.wtAccent)
+                            .background(Circle().fill(Color.black.opacity(0.6)).padding(1))
+                            .offset(x: 2, y: 2)
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
-                    if later {
+                    if dot {
                         Circle().fill(Color.orange)
                             .frame(width: 8, height: 8)
                             .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 1))
-                            .offset(x: 2, y: -2)
+                            .offset(x: 1, y: -1)
                     }
                 }
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
         .onHover { hover = $0 }
-        .help(later ? String(localized: "Lighthouse \(UpdateManager.currentVersion) · Settings · an update is waiting")
-                    : String(localized: "Lighthouse \(UpdateManager.currentVersion) · Settings"))
+    }
+}
+
+/// The last row of the modules list: opens the Modules window (the only row when nothing is installed).
+struct AddModuleRow: View {
+    private var app: AppModel { AppModel.shared }
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button { openWindow(id: "modules") } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus.circle.fill").foregroundStyle(Color.wtAccent)
+                Text(app.registry.installed.isEmpty ? String(localized: "Add your first module") : String(localized: "Add Module"))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 2)
     }
 }
 

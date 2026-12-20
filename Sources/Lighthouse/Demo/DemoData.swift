@@ -107,6 +107,12 @@ enum DemoData {
             let parts = (route.first ?? "").split(separator: "/").map(String.init)
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
+                if parts.first == "modules-window" { DemoCaption.shared.modulesRequest += 1; return }
+                // modules/add/<id> and modules/remove/<id>: add or remove a module (demo; never stored).
+                if parts.first == "modules", parts.count > 2, let m = LHModule(rawValue: parts[2]) {
+                    if parts[1] == "add" { app.addModule(m) } else { Task { await app.removeModules(app.removalPlan(m), removeHelper: false, trashClips: false) } }
+                    return
+                }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
                 // window/1120x720: main window size (narrow layouts); play/<path>: a file over the window.
                 if parts.first == "window", parts.count > 1 {
@@ -500,13 +506,17 @@ final class DemoCaption {
     var text: String?
     /// Bumped by the `settings/<tab>` route; the caption view opens Settings (it has the environment action).
     var settingsRequest = 0
+    /// Bumped by the `modules-window` route: the Modules window opens.
+    var modulesRequest = 0
 }
 
 struct DemoCaptionView: View {
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
         caption
             .onChange(of: DemoCaption.shared.settingsRequest) { _, _ in openSettings() }
+            .onChange(of: DemoCaption.shared.modulesRequest) { _, _ in openWindow(id: "modules") }
     }
 
     @ViewBuilder private var caption: some View {
