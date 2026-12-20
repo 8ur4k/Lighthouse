@@ -3282,6 +3282,13 @@
 
 /* Self Control (1.7) */
 "Self Control" = "Öz Denetim";
+"Only Lighthouse's own use is measured and rated; what other apps do never changes a rating. The same use is rated higher on a smaller Mac or a slower line. A feature that keeps a whole core busy is rated at least \"%@\"." = "Yalnızca Lighthouse'un kendi kullanımı ölçülür ve değerlendirilir; diğer uygulamaların yaptıkları hiçbir değerlendirmeyi değiştirmez. Aynı kullanım daha küçük bir Mac'te ya da daha yavaş bir hatta daha yüksek değerlendirilir. Tam bir çekirdeği meşgul eden bir özellik en az \"%@\" sayılır.";
+"Network: the relay carries other apps' connections. That traffic is theirs, so it is not shown here." = "Ağ: aktarıcı diğer uygulamaların bağlantılarını taşır. O trafik onlarındır, bu yüzden burada gösterilmez.";
+"Relays web traffic to get around DPI blocks. The traffic it carries belongs to other apps and is not counted here." = "DPI engellerini aşmak için web trafiğini aktarır. Taşıdığı trafik diğer uygulamalarındır ve burada sayılmaz.";
+"Own process (Lighthouse Lab) and its virtual machine" = "Kendi süreci (Lighthouse Lab) ve sanal makinesi";
+"Runs a throwaway virtual Mac for an analysis. Heavy while a lab window is open, nothing otherwise." = "Bir analiz için atılabilir bir sanal Mac çalıştırır. Laboratuvar penceresi açıkken ağırdır, yoksa hiçbir yük getirmez.";
+"Runs only while you use the lab; close its window to stop it." = "Yalnızca laboratuvarı kullanırken çalışır; durdurmak için penceresini kapatın.";
+"Virtual machine" = "Sanal makine";
 "What Lighthouse itself costs this Mac, in total and feature by feature" = "Lighthouse'un kendisi bu Mac'e neye mal oluyor: toplamda ve özellik özellik";
 "Measured %@" = "Ölçüm %@";
 "Features" = "Özellikler";
@@ -3305,7 +3312,6 @@
 "CPU %@" = "İşlemci %@";
 "GPU %@" = "Grafik %@";
 "disk %@" = "disk %@";
-"Network: %@ of other apps' traffic passes through the relay. It is not extra traffic, so it is not rated." = "Ağ: diğer uygulamaların %@ trafiği aktarıcıdan geçiyor. Bu ek trafik değil, bu yüzden değerlendirilmiyor.";
 "Runs inside the Lighthouse app: its memory and disk use are part of the app's and cannot be told apart. Energy is estimated from its CPU share." = "Lighthouse uygulamasının içinde çalışır: belleği ve disk kullanımı uygulamanınkinin parçasıdır, ayrı ölçülemez. Enerji, işlemci payından tahmin edilir.";
 "If you turn it off" = "Kapatırsan";
 "Your choice is remembered after a restart." = "Seçimin yeniden başlatmadan sonra da hatırlanır.";
@@ -3322,7 +3328,6 @@
 "%@ cores (%@ performance)" = "%1$@ çekirdek (%2$@ performans)";
 "The fastest speed this Mac held for a few seconds lately (fades slowly, so a slower line is followed)." = "Bu Mac'in son zamanlarda birkaç saniye tutabildiği en yüksek hız (yavaşça azalır, böylece daha yavaş bir hatta geçiş de izlenir).";
 "Not measured yet: a modest line is assumed, which rates traffic strictly. A large download teaches the real speed." = "Henüz ölçülmedi: mütevazı bir hat varsayılıyor, bu da trafiği sıkı değerlendirir. Büyük bir indirme gerçek hızı öğretir.";
-"The same use is rated higher on a smaller Mac or a slower line. One step is added while the Mac is already busy (CPU above 85 %%, memory pressure, a nearly full line, running on battery). A feature that keeps a whole core busy is rated at least \"%@\"." = "Aynı kullanım daha küçük bir Mac'te ya da daha yavaş bir hatta daha yüksek değerlendirilir. Mac zaten zorlanırken bir kademe eklenir (işlemci %%85'in üstünde, bellek baskısı, neredeyse dolu hat, pille çalışma). Tam bir çekirdeği meşgul eden bir özellik en az \"%@\" sayılır.";
 "Disk rates are the same for every Mac: constant writing wears the SSD and keeps it awake." = "Disk eşikleri her Mac için aynıdır: sürekli yazmak SSD'yi yıpratır ve uyumasını engeller.";
 "Without a battery energy only costs power and warmth: its steps are twice as wide on a desktop Mac." = "Pil yoksa enerji yalnızca elektrik ve ısı demektir: masaüstü Mac'te kademeler iki kat geniştir.";
 "Interface" = "Arayüz";
@@ -3350,7 +3355,6 @@
 "Notices installs and records what they put on the Mac; heavy only while a recording runs." = "Kurulumları fark eder ve Mac'e neler koyduklarını kaydeder; yalnızca kayıt sürerken ağırdır.";
 "Disk scans, cleanup and duplicate search. Runs only when you start it." = "Disk taraması, temizlik ve kopya arama. Yalnızca sen başlattığında çalışır.";
 "Firewall rules, speed limits, packet capture and file activity (fs_usage). Needed by Network, Rules and Install Detective." = "Güvenlik duvarı kuralları, hız sınırları, paket yakalama ve dosya etkinliği (fs_usage). Ağ, Kurallar ve Kurulum Dedektifi buna ihtiyaç duyar.";
-"Relays web traffic to get around DPI blocks. Its network traffic is other apps' traffic passing through, not extra." = "DPI engellerini aşmak için web trafiğini aktarır. Ağ trafiği, içinden geçen diğer uygulamaların trafiğidir; ek değildir.";
 "Records the screen and sound into a rolling buffer so you can save the last minutes." = "Son dakikaları kaydedebilmen için ekranı ve sesi dönen bir arabelleğe kaydeder.";
 "The assistant's requests to DeepSeek and the MCP connection for AI apps." = "Asistanın DeepSeek istekleri ve yapay zekâ uygulamaları için MCP bağlantısı.";
 "Reads the update feed on GitHub every 10 minutes, on wake and when the app comes to the front." = "GitHub'daki güncelleme akışını 10 dakikada bir, uyanınca ve uygulama öne gelince okur.";
@@ -3439,20 +3443,15 @@
 "%@ of this Mac's total CPU power (%lld cores)." = "Bu Mac'in toplam işlemci gücünün %1$@ kadarı (%2$lld çekirdek).";
 "It keeps more than one core busy." = "Birden fazla çekirdeği meşgul ediyor.";
 "It keeps a whole core busy." = "Tam bir çekirdeği meşgul ediyor.";
-"One step more: the Mac is already busy (%@)." = "Bir kademe fazla: Mac zaten yoğun (%@).";
 "%@ of this Mac's %@ memory." = "Bu Mac'in %2$@ belleğinin %1$@ kadarı.";
-"Two steps more: memory pressure is critical." = "İki kademe fazla: bellek baskısı kritik.";
-"One step more: memory is under pressure." = "Bir kademe fazla: bellek baskı altında.";
 "Uses the GPU %@ of the time." = "Grafik işlemcisini zamanın %@ kadarında kullanıyor.";
 "Less than 1 KB/s." = "Saniyede 1 KB'tan az.";
 "the fastest speed measured on this line" = "bu hatta ölçülen en yüksek hız";
 "an assumed modest line (not measured yet)" = "varsayılan mütevazı bir hat (henüz ölçülmedi)";
 "%@ of the upload capacity (%@, %@)." = "Yükleme kapasitesinin %1$@ kadarı (%2$@, %3$@).";
 "%@ of the download capacity (%@, %@)." = "İndirme kapasitesinin %1$@ kadarı (%2$@, %3$@).";
-"One step more: the line is nearly full." = "Bir kademe fazla: hat neredeyse dolu.";
 "Reads and writes %@ on the disk." = "Diskte %@ okuyup yazıyor.";
 "About %@ of power." = "Yaklaşık %@ güç.";
-"One step more: the Mac runs on battery." = "Bir kademe fazla: Mac pille çalışıyor.";
 "%@ of all (%@ of one core)" = "tümünün %1$@ kadarı (bir çekirdeğin %2$@ kadarı)";
 "Not installed." = "Kurulu değil.";
 "The service is not running: open its screen." = "Servis çalışmıyor: kendi ekranını aç.";
