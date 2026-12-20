@@ -116,13 +116,19 @@ struct PreviewBox: View {
             RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25))
             if !details.isDirectory && PlayingFile.isPlayable(path: details.path) {
                 InlineMediaPreview(url: url).clipShape(RoundedRectangle(cornerRadius: 10)).id(details.path)
+            } else if !details.isDirectory && InlineGIFPreview.isGIF(path: details.path) && details.allocatedSize < 200_000_000 {
+                InlineGIFPreview(url: url).clipShape(RoundedRectangle(cornerRadius: 10)).id(details.path)
             } else if previewable && details.allocatedSize < 2_000_000_000 {
                 QuickLookPreview(url: url).clipShape(RoundedRectangle(cornerRadius: 10)).id(details.path)
             } else {
                 Image(nsImage: IconCache.shared.icon(forPath: details.path)).resizable().frame(width: 96, height: 96)
             }
         }
-        .frame(height: 200)
+        .frame(height: isMedia ? 236 : 200)
+    }
+
+    private var isMedia: Bool {
+        !details.isDirectory && (PlayingFile.isPlayable(path: details.path) || InlineGIFPreview.isGIF(path: details.path))
     }
 }
 

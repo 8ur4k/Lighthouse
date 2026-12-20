@@ -130,6 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("events:", events.count)
             exit(0)
         }
+        if let i = args.firstIndex(of: "--media-preview"), i + 2 < args.count {   // <file> <png>: the details-panel player, captured
+            MediaPreviewCheck.pending = (args[i + 1], args[i + 2])   // runs once launched; nothing else is started
+            return
+        }
         if args.contains("--intro-demo") {   // try the opening scene next to a running copy; nothing is started
             MainActor.assumeIsolated { LaunchIntro.shared.demo = true; LaunchIntro.shared.begin() }
             return
@@ -159,6 +163,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let (file, png) = MediaPreviewCheck.pending {
+            MainActor.assumeIsolated { MediaPreviewCheck.run(file: file, png: png) }
+            return
+        }
         NSApp.appearance = NSAppearance(named: .darkAqua)
         // `kill`/`pkill` (install script, launchd) quit cleanly so the last usage data is written to disk.
         signal(SIGTERM, SIG_IGN)
