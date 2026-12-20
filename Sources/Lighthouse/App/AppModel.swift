@@ -176,6 +176,8 @@ final class AppModel {
     private let launchedAt = Date()
     var toast: Toast?
     var showOnboarding = false
+    /// A video/sound file played over the whole window (Storage details panel).
+    var playingFile: PlayingFile?
     var started = false
 
     @ObservationIgnored var attentionNotified: Set<String> = []

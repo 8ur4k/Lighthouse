@@ -17,13 +17,14 @@ struct MainView: View {
                     .background(BackdropView())
             }
             // While a recording plays over the window, its toolbar (the sidebar button) is hidden.
-            .toolbar(app.replay.playing == nil ? .automatic : .hidden, for: .windowToolbar)
+            .toolbar(app.replay.playing == nil && app.playingFile == nil ? .automatic : .hidden, for: .windowToolbar)
             .overlay(alignment: .bottomTrailing) { AgentOverlay().padding(18) }
             .overlay(alignment: .top) { ToastView().padding(.top, 10) }
             .overlay(alignment: .bottom) { DemoCaptionView().padding(.bottom, 22) }
             .overlay { AIGlowOverlay(active: app.agent.glowing) }
             .overlay {
                 if let rec = app.replay.playing { ReplayPlayerOverlay(rec: rec).id(rec.id) }
+                else if let f = app.playingFile { PlayingFileOverlay(file: f).id(f.id) }
             }
         }
         .sheet(isPresented: $app.showOnboarding) { OnboardingView() }

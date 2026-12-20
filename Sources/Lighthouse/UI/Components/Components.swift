@@ -662,7 +662,8 @@ struct KV: View {
     var mono = false
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(key).foregroundStyle(.secondary)
+            // The key gets its room first: in a narrow panel a long value wraps, the key never breaks per letter.
+            Text(key).foregroundStyle(.secondary).lineLimit(2).layoutPriority(1)
             Spacer(minLength: 12)
             Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
                 .font(mono ? .callout.monospaced() : .callout)

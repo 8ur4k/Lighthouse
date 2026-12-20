@@ -205,21 +205,37 @@ struct MapTab: View {
         }
         VStack(spacing: 10) {
             Breadcrumb()
-            HStack(alignment: .top, spacing: 14) {
-                VStack(spacing: 8) {
-                    DiskMapView()
-                        .frame(minWidth: 300, maxWidth: 460)
-                    MapLegend()
+            GeometryReader { geo in
+                // Map, list and details don't all fit on a small window: the list keeps at least `listMin`, the
+                // details panel narrows to 280, and the map steps aside (it comes back when there is room).
+                let w = geo.size.width
+                let inspecting = storage.selected != nil
+                let inspectorW: CGFloat = inspecting ? (w >= 1100 ? 320 : 280) : 0
+                let listMin: CGFloat = 340
+                let rest = w - inspectorW - (inspecting ? 14 : 0) - listMin - 14
+                let showMap = rest >= 300
+                HStack(alignment: .top, spacing: 14) {
+                    if showMap {
+                        VStack(spacing: 8) {
+                            DiskMapView()
+                                .frame(minWidth: 300, maxWidth: 460)
+                            MapLegend()
+                        }
+                        .frame(maxWidth: min(460, rest))
+                        .transition(.opacity)
+                    }
+                    ChildrenList()
+                        .frame(minWidth: min(listMin, w))
+                    if inspecting {
+                        FileInspector()
+                            .frame(width: inspectorW)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
-                .frame(maxWidth: 460)
-                ChildrenList()
-                if storage.selected != nil {
-                    FileInspector()
-                        .frame(width: 320)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                .frame(width: w, height: geo.size.height, alignment: .topLeading)
+                .animation(.snappy, value: inspecting)
+                .animation(.snappy, value: showMap)
             }
-            .animation(.snappy, value: storage.selected != nil)
         }
     }
 }
@@ -325,16 +341,21 @@ struct ChildRow: View {
                     if storage.isCollected(path) { Image(systemName: "tray.full.fill").font(.caption2).foregroundStyle(.purple).help("In the delete list") }
                     if let v = storage.aiVerdicts[path] { AIVerdictChip(verdict: v) }
                 }
-                HStack(spacing: 8) {
-                    if isDir { Text("\(tree.fileCount[Int(i)].formatted()) items") }
-                    if let m = tree.modified(i) { Text("changed \(TR.ago(m))") }
-                    if let a = tree.accessed(i), let m = tree.modified(i), a.timeIntervalSince(m) > 86400 { Text("opened \(TR.ago(a))") }
-                }
-                .font(.caption2).foregroundStyle(.secondary)
+                // One line that truncates: separate texts in an HStack broke into a letter per line when the list
+                // got narrow (inspector open on a small window).
+                Text(metaLine(i: i, isDir: isDir))
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
             }
-            Spacer(minLength: 8)
-            UsageBar(fraction: fraction, tint: color, height: 4).frame(width: 70)
-            Text(Fmt.bytes(tree.size[Int(i)])).font(.callout.monospacedDigit()).frame(width: 74, alignment: .trailing)
+            .layoutPriority(1)
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(Fmt.bytes(tree.size[Int(i)])).font(.callout.monospacedDigit())
+                Text(Self.percent(fraction)).font(.caption2.monospacedDigit()).foregroundStyle(color)
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .help(String(localized: "Share of this folder"))
             if isDir && !tree.isPackage(i) {
                 Button { withAnimation(.snappy) { storage.drill(i) } } label: { Image(systemName: "chevron.right.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain).help("Go inside")
@@ -342,6 +363,21 @@ struct ChildRow: View {
         }
         .padding(.vertical, 2)
         .onHover { h in if h { storage.hovered = i } else if storage.hovered == i { storage.hovered = nil } }
+    }
+
+    private func metaLine(i: Int32, isDir: Bool) -> String {
+        var parts: [String] = []
+        if isDir { parts.append(String(localized: "\(tree.fileCount[Int(i)].formatted()) items")) }
+        if let m = tree.modified(i) { parts.append(String(localized: "changed \(TR.ago(m))")) }
+        if let a = tree.accessed(i), let m = tree.modified(i), a.timeIntervalSince(m) > 86400 { parts.append(String(localized: "opened \(TR.ago(a))")) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func percent(_ f: Double) -> String {
+        let p = f * 100
+        if p <= 0 { return "0 %" }
+        if p < 0.1 { return "<0.1 %" }
+        return p < 10 ? String(format: "%.1f %%", p) : String(format: "%.0f %%", p)
     }
 }
 
