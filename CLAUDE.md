@@ -345,6 +345,12 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   by a `.muted` tap. It worked in measurements (listed as on screen, ~28 fps, sound reached a window capture at full
   level, ~20 % CPU) but the owner rejected it; don't bring it back unasked. A whole-display capture also gets a muted
   process's sound; no public API says who captures a window (SCK audio shows only `replayd` recording).
+- "Advanced mixer" (tried 2026-12-20, dropped): a HAL driver (AudioServerPlugIn) applying per-app gain in
+  `ProcessOutput` does change what taps and ScreenCaptureKit hear (0.5 → 0.125 at ×0.25), but its sound must be
+  replayed to the real output by a process, and a share captures every process but the sharer's own group: the copy
+  went in too (player 0.5 → share 0.92). Measure SCK with `excludesCurrentProcessAudio` off: with it on, everything
+  started from the same responsible app (Terminal/Claude) is left out and looks "invisible". Code: `git stash`
+  "Advanced mixer experiment…". Injection into the apps would need SIP off. Don't bring it back unasked.
 - Microphone Priority (1.5.10, Sound tab only): `AudioMixer.micPriority` (`mic-priority.json`: enabled + ordered UID/name list).
   On every change of the connected input set (and at launch, list edits) a 10 s window opens in which the highest
   connected entry (UID, else same name) is made the default input, retried each scan (≤2 s): macOS switches to new
