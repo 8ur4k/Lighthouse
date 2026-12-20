@@ -76,7 +76,14 @@ enum AgentTools {
         (readTools(app) + actionTools(app) + uiTools(app)).filter { t in
             guard let m = module[t.name] else { return true }
             return app.isInstalled(m)
-        }
+        } + StudioTools.all(app)
+    }
+
+    /// The built-in assistant (DeepSeek) gets no Studio tools: those read module code, which only MCP clients the user
+    /// connected for module work may see.
+    static func forAssistant(_ app: AppModel) -> [AgentTool] {
+        let studio = Set(StudioTools.all(app).map(\.name))
+        return all(app).filter { !studio.contains($0.name) }
     }
 
     /// The module a tool belongs to; tools not listed are the app's own (overview, activity, asking, showing).

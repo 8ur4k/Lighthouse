@@ -109,7 +109,7 @@ final class AgentServer {
             let tools = AgentTools.all(app).map { t -> JSONValue in
                 ["name": .string(t.name), "title": .string(t.title), "description": .string(t.description + (t.kind == .action ? " The user must approve this inside Lighthouse; if denied, respect it." : "")),
                  "inputSchema": t.schema,
-                 "annotations": ["readOnlyHint": .bool(t.kind != .action), "destructiveHint": .bool(t.kind == .action), "openWorldHint": false]]
+                 "annotations": ["readOnlyHint": .bool(t.kind == .read), "destructiveHint": .bool(t.kind == .action), "openWorldHint": false]]
             }
             reply(conn, id: id, result: ["tools": .array(tools)])
         case "resources/list":
@@ -129,10 +129,18 @@ final class AgentServer {
             let ctx = AgentContext(agentName: session.name, session: session, app: app)
             Task { @MainActor in
                 do {
-                    let result = try await tool.handler(args, ctx)
+                    var result = try await tool.handler(args, ctx)
                     let denied = result["status"]?.stringValue == "denied"
                     session.finish(step, status: denied ? .denied : .done)
-                    self.reply(conn, id: id, result: ["content": [["type": "text", "text": .string(result.prettyString())]], "structuredContent": AgentServer.wrapStructured(result), "isError": false])
+                    // A picture (module_screenshot) goes as an image item, not inside the JSON text.
+
+                    var content: [JSONValue] = []
+                    if case .object(var o) = result, let png = o.removeValue(forKey: "_image_png")?.stringValue {
+                        result = .object(o)
+                        content.append(["type": "image", "data": .string(png), "mimeType": "image/png"])
+                    }
+                    content.insert(["type": "text", "text": .string(result.prettyString())], at: 0)
+                    self.reply(conn, id: id, result: ["content": .array(content), "structuredContent": AgentServer.wrapStructured(result), "isError": false])
                 } catch {
                     session.finish(step, status: .failed, detail: error.localizedDescription)
                     self.reply(conn, id: id, result: ["content": [["type": "text", "text": .string(String(localized: "Error: \(error.localizedDescription)"))]], "isError": true])
@@ -169,5 +177,6 @@ final class AgentServer {
     Rules: never assume; read data first (get_system_overview is a good start). Every action tool (quit, block, limit, trash, disable…) shows an approval card inside the Lighthouse app and waits for the user — if the user declines, accept it and do not retry the same action.
     Use ask_user to ask clarifying questions inside the app, show_in_app to show the user what you mean, and report_progress for short status notes.
     You only ever receive metadata (names, sizes, dates), never file contents.
+    Lighthouse modules: the user can extend Lighthouse with their own modules (JavaScript run inside Lighthouse, drawn with native controls; not web pages). To build or change one, read module_sdk_guide, then call studio_start (the user approves once); while the Studio is open you may read and write that one module's files (module_read_file, module_write_file), check it (module_status, module_screenshot) and use its controls (module_interact). Each write reloads the module at once.
     """)
 }

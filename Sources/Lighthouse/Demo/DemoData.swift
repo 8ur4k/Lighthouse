@@ -109,6 +109,12 @@ enum DemoData {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
                 if parts.first == "modules-window" { DemoCaption.shared.modulesRequest += 1; return }
                 // module-install/<absolute path>: the review sheet for a module file or folder.
+                if parts.first == "studio" {
+                    DemoCaption.shared.modulesRequest += 1
+                    if parts.count > 1, let m = app.userModules.modules.first { app.userModules.startStudio(m, agent: "Claude Code"); app.userModules.studio?.writes = 7; app.userModuleID = m.id; app.section = .custom }
+                    else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { DemoCaption.shared.studioRequest += 1 } }
+                    return
+                }
                 if parts.first == "module-install", parts.count > 1 { DemoCaption.shared.moduleInstall = "/" + parts.dropFirst().joined(separator: "/"); return }
                 // modules/add/<id> and modules/remove/<id>: add or remove a module (demo; never stored).
                 if parts.first == "modules", parts.count > 2, let m = LHModule(rawValue: parts[2]) {
@@ -513,6 +519,7 @@ final class DemoCaption {
     /// Bumped by the `modules-window` route: the Modules window opens.
     var modulesRequest = 0
     var moduleInstall: String?
+    var studioRequest = 0
 }
 
 struct DemoCaptionView: View {

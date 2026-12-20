@@ -75,7 +75,7 @@ final class AssistantModel {
 
     var toolSpecs: [JSONValue] {
         guard let app else { return [] }
-        return AgentTools.all(app).map { t in
+        return AgentTools.forAssistant(app).map { t in
             ["type": "function", "function": ["name": .string(t.name), "description": .string(t.description), "parameters": t.schema]]
         }
     }
@@ -221,7 +221,7 @@ final class AssistantModel {
 
     private func loop(_ app: AppModel, id: UUID) async {
         let tools = toolSpecs
-        let registry = Dictionary(uniqueKeysWithValues: AgentTools.all(app).map { ($0.name, $0) })
+        let registry = Dictionary(uniqueKeysWithValues: AgentTools.forAssistant(app).map { ($0.name, $0) })
         for _ in 0..<12 {
             if Task.isCancelled { return }
             guard let history = conversations.first(where: { $0.id == id })?.history else { return }

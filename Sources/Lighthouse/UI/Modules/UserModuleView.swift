@@ -14,6 +14,7 @@ struct UserModuleView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     UserModuleHeader(module: module, showConsole: $showConsole)
+                    StudioStrip(module: module)
                     content
                 }
                 .padding(24)

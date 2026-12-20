@@ -302,3 +302,172 @@ enum ModuleInstallPicker {
         return p.runModal() == .OK ? p.url : nil
     }
 }
+
+// MARK: - Connect an AI (Studio)
+
+struct StudioSheet: View {
+    private var app: AppModel { AppModel.shared }
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
+    @ViewState private var choice = ""
+    @ViewState private var newName = ""
+    @ViewState private var claudeResult: String?
+    @ViewState private var error: String?
+
+    private static let newTag = "__new__"
+    private var bridge: String { Bundle.main.bundlePath + "/Contents/Helpers/lighthouse-mcp" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.pink.gradient).frame(width: 40, height: 40)
+                    Image(systemName: "sparkles").foregroundStyle(.white).font(.system(size: 18, weight: .semibold))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connect an AI").font(.title2.weight(.bold))
+                    Text("Claude builds your module inside Lighthouse: it writes the files, sees the screen and tries the buttons.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let st = app.userModules.studio, let m = app.userModules.module(st.moduleID) {
+                activeStudio(st, m)
+            } else {
+                step("1", String(localized: "Connect Claude to Lighthouse")) { connection }
+                step("2", String(localized: "Choose the module it may work on")) { picker }
+                if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            }
+            HStack {
+                Text("Only the chosen module's folder is opened to the AI, until you stop the Studio.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                if app.userModules.studio == nil {
+                    Button("Open the Studio") { start() }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .disabled(choice.isEmpty || (choice == Self.newTag && newName.trimmingCharacters(in: .whitespaces).isEmpty))
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 600)
+        .onAppear {
+            if choice.isEmpty { choice = app.userModules.modules.first(where: \.isDev)?.id ?? Self.newTag }
+        }
+    }
+
+    private func step<C: View>(_ n: String, _ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(n).font(.callout.weight(.bold)).frame(width: 24, height: 24).background(Circle().fill(Color.pink.opacity(0.25)))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.headline)
+                content()
+            }
+        }
+    }
+
+    @ViewBuilder private var connection: some View {
+        let on = app.agentServer != nil
+        let clients = app.agentServer?.clientCount ?? 0
+        HStack(spacing: 8) {
+            Circle().fill(clients > 0 ? Color.green : on ? Color.orange : Color.secondary).frame(width: 8, height: 8)
+            Text(clients > 0 ? String(localized: "\(clients) assistants connected") : on ? String(localized: "Lighthouse is waiting for an assistant") : String(localized: "MCP connections are off"))
+                .font(.callout)
+            if !on {
+                Button("Turn On") { app.prefs.mcpEnabled = true; app.startAgentServer() }.controlSize(.small)
+            }
+        }
+        Text("Claude Code (terminal, VS Code):").font(.caption.weight(.semibold))
+        CopyField(text: "claude mcp add --scope user lighthouse -- \"\(bridge)\"")
+        HStack {
+            Button("Add to Claude Desktop") { claudeResult = ClaudeDesktopConfig.add(bridgePath: bridge) }.controlSize(.small)
+            if let claudeResult { Text(claudeResult).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    @ViewBuilder private var picker: some View {
+        let dev = app.userModules.modules.filter(\.isDev)
+        Picker("", selection: $choice) {
+            ForEach(dev) { m in Text(m.name).tag(m.id) }
+            Text("A new module…").tag(Self.newTag)
+        }
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        if choice == Self.newTag {
+            TextField("Module name, e.g. Battery Guard", text: $newName).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+        }
+        if dev.isEmpty == false || choice == Self.newTag {
+            Text("Then tell Claude what the module should do, e.g.:").font(.caption).foregroundStyle(.secondary)
+            CopyField(text: String(localized: "With Lighthouse's Studio, build my module \(moduleName): it should …"))
+        }
+    }
+
+    private var moduleName: String {
+        choice == Self.newTag ? newName.trimmingCharacters(in: .whitespaces).ifEmpty(String(localized: "the new module"))
+            : app.userModules.module(choice)?.name ?? ""
+    }
+
+    private func activeStudio(_ st: ModuleStudio, _ m: UserModule) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                UserModuleIcon(module: m, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "The Studio is open on \(m.name)")).font(.headline)
+                    Text(String(localized: "\(st.agent ?? String(localized: "Any connected assistant")) · \(st.writes) file changes"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Stop the Studio", role: .destructive) { app.userModules.stopStudio() }
+            }
+            Text("Tell Claude what to change; it sees the result right away. Its steps appear in Lighthouse's AI panel and in the module's Console.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            CopyField(text: String(localized: "With Lighthouse's Studio, build my module \(m.name): it should …"))
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.pink.opacity(0.08)))
+    }
+
+    private func start() {
+        do {
+            var m = app.userModules.module(choice)
+            if choice == Self.newTag {
+                let parent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Lighthouse Modules", isDirectory: true)
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+                m = try app.userModules.create(name: newName.trimmingCharacters(in: .whitespaces), in: parent)
+                choice = m?.id ?? ""
+            }
+            guard let m else { return }
+            app.userModules.startStudio(m, agent: nil)
+            app.userModuleID = m.id
+            app.section = .custom
+            openWindow(id: "main")
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Shown on top of a module's screen while an AI works on it.
+struct StudioStrip: View {
+    private var app: AppModel { AppModel.shared }
+    let module: UserModule
+
+    var body: some View {
+        if let st = app.userModules.studio, st.moduleID == module.id {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles").foregroundStyle(.pink)
+                    .symbolEffect(.pulse, options: .repeating)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "\(st.agent ?? String(localized: "An AI assistant")) may change this module")).font(.callout.weight(.semibold))
+                    Text(String(localized: "Studio open · \(st.writes) file changes")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Stop the Studio") { app.userModules.stopStudio() }.controlSize(.small)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.pink.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.pink.opacity(0.35)))
+        }
+    }
+}
