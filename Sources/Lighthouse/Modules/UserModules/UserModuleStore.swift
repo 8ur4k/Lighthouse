@@ -40,6 +40,8 @@ final class UserModule: Identifiable {
 @Observable
 final class UserModuleStore {
     private(set) var modules: [UserModule] = []
+    /// The module an AI agent works on (see `ModuleStudio`); nil = the Studio is closed.
+    var studio: ModuleStudio?
 
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var pump: Timer?
@@ -311,6 +313,7 @@ final class UserModuleStore {
 
     /// Removes a module: an installed copy goes to the Trash; a development folder stays where it is.
     func remove(_ m: UserModule, deleteData: Bool) {
+        if studio?.moduleID == m.id { stopStudio() }
         m.runtime?.stop()
         m.runtime = nil
         modules.removeAll { $0.id == m.id }

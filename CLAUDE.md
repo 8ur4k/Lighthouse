@@ -496,7 +496,23 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `module.schema.json`, `jsconfig.json`, CLAUDE.md = AGENTS.md telling an AI it is a Lighthouse module, not a web page).
 - Checks: `Lighthouse --module-selftest` (template, controls, storage, permission error, 2 s limit, blocked host,
   render error, folder watcher); `--module-template <folder> <name>`; demo `--demo-user-module <folder>` with
-  `--demo-show user-module` / `module-install/<path>`. Phase 3 = "Connect an AI" (Studio MCP tools).
+  `--demo-show user-module` / `module-install/<path>`.
+
+## Studio (2.0, phase 3): an AI builds a module over MCP
+- `ModuleStudio` (`userModules.studio`): ONE development module an agent may work on until the user stops it (not
+  stored: a restart closes it; removing the module closes it). Opened by the user ("Connect an AI" → `StudioSheet`) or by
+  the agent's `studio_start` (an approval card; it can also create a module in `~/Lighthouse Modules`). That one approval
+  covers the session's file writes (a card per save would make the loop unusable); the module page shows `StudioStrip`
+  with Stop, every write is a console line, start/stop go to the activity log. Installed copies are never editable.
+- Tools (`StudioTools`, core, not gated by an LHModule): `module_sdk_guide`, `list_user_modules`, `studio_start/stop`,
+  `module_list_files/read_file/write_file/delete_file` (paths relative, no `..`/links, ≤ 1 MB, ≤ 200 files, delete = Trash,
+  module.json + main stay), `module_status` (state, console, counters, screen tree with element ids), `module_screenshot`
+  (`ModuleSnapshot`: offscreen NSHostingView → PNG; returned as an MCP image item via `_image_png`), `module_interact`
+  (press / set a control by element id), `module_reload`. A write reloads and waits for the result.
+- The module's own code reaching the AI is the approved exception to "metadata only", and only for the module the user
+  opened the Studio on. The built-in DeepSeek assistant gets no Studio tools (`AgentTools.forAssistant`).
+- Check: `Lighthouse --demo --demo-mcp --demo-user-module <folder>` (MCP server on the demo socket), `--demo-show
+  studio/open` (Studio on that module) or `studio` (the sheet), then drive `lighthouse-mcp --demo` over stdio.
 
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,

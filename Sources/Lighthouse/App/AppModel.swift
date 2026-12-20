@@ -210,7 +210,11 @@ final class AppModel {
         try? fm.createDirectory(at: AppPaths.quarantineDir, withIntermediateDirectories: true)
 
         registry.load(existingUser: prefs.onboardingDone)
-        if WT.isDemo { DemoData.start(self); userModules.start(); return }
+        if WT.isDemo {
+            DemoData.start(self); userModules.start()
+            if CommandLine.arguments.contains("--demo-mcp") { startAgentServer() }   // MCP checks against the demo copy (its own socket)
+            return
+        }
 
         Notifier.shared.setUp()
         Notifier.shared.onOpen = { [weak self] key in self?.openFromNotification(key) }
