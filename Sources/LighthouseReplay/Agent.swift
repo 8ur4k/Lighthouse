@@ -31,7 +31,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     static let shared = ReplayAgent.make()
 
     enum State: String {
-        case starting, recording, clearing, paused, locked, sleeping, noPermission, lowDisk, failed
+        case starting, recording, clearing, paused, locked, sleeping, noPermission, noMicPermission, lowDisk, failed
         var title: String {
             switch self {
             case .starting: return String(localized: "Starting…")
@@ -41,6 +41,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             case .locked: return String(localized: "Screen locked — waiting")
             case .sleeping: return String(localized: "Sleeping — waiting")
             case .noPermission: return String(localized: "Screen recording permission needed")
+            case .noMicPermission: return String(localized: "Microphone permission needed")
             case .lowDisk: return String(localized: "Disk full — stopped")
             case .failed: return String(localized: "Error")
             }
@@ -193,6 +194,20 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
             }
             scheduleRestart(after: 4)
             return
+        }
+        // The microphone is switched on but macOS refuses it: stop instead of quietly recording without it (the user
+        // would find out only when a clip has no voice). Recording starts again on its own once it is allowed or
+        // the microphone is switched off.
+        if config.micEnabled {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+            }
+            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+                state = .noMicPermission
+                message = String(localized: "Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Microphone, or switch the microphone off in Replay Buffer.")
+                scheduleRestart(after: 4)
+                return
+            }
         }
         state = .starting
         do {
@@ -831,7 +846,7 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         let symbol: String
         switch state {
         case .recording: symbol = saving ? "arrow.down.circle.fill" : "record.circle.fill"
-        case .noPermission, .failed, .lowDisk: symbol = "exclamationmark.circle"
+        case .noPermission, .noMicPermission, .failed, .lowDisk: symbol = "exclamationmark.circle"
         default: symbol = "record.circle"
         }
         if button.image?.accessibilityDescription != symbol {
@@ -871,6 +886,9 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
         if state == .noPermission {
             menu.addItem(item(String(localized: "Grant screen recording permission…"), #selector(menuPermission)))
         }
+        if state == .noMicPermission {
+            menu.addItem(item(String(localized: "Grant microphone permission…"), #selector(menuMicPermission)))
+        }
         menu.addItem(.separator())
         let recent = NSMenuItem(title: String(localized: "Recent clips"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -903,6 +921,9 @@ final class ReplayAgent: NSObject, UNUserNotificationCenterDelegate, NSMenuDeleg
     @objc private func menuPermission() {
         CGRequestScreenCaptureAccess()
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) }
+    }
+    @objc private func menuMicPermission() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") { NSWorkspace.shared.open(u) }
     }
     @objc private func menuOpenClip(_ sender: NSMenuItem) {
         if let u = sender.representedObject as? URL { ReplayEditorLauncher.open(helper: Bundle.main.executableURL, u) }

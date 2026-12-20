@@ -3838,3 +3838,31 @@
 "Take sound directly" = "Sesi doğrudan al";
 "Records the sound without macOS screen recording, so the Sound Mixer keeps working while Replay runs and pauses only for other apps' screen shares. Asks for the system audio recording permission once. Clips get the apps' original sound, without the mixer's changes." = "Sesi macOS ekran kaydı olmadan alır; böylece Replay çalışırken Ses Mikseri çalışmaya devam eder ve yalnızca başka uygulamaların ekran paylaşımında duraklar. Bir kez sistem sesi kaydı izni ister. Kayıtlara uygulamaların mikserle değiştirilmemiş orijinal sesi girer.";
 "Replay Buffer takes the sound directly, so the Sound Mixer keeps working while it records (asks for the system audio recording permission once). Fixes clips failing to save shortly after turning Replay on." = "Replay Buffer sesi doğrudan alır; böylece kayıt sırasında Ses Mikseri çalışmaya devam eder (bir kez sistem sesi kaydı izni ister). Replay açıldıktan kısa süre sonra kliplerin kaydedilememesi düzeltildi.";
+
+/* Attention: sidebar "!" and the strip at the top of a section */
+"Replay Buffer is stopped: screen recording permission needed" = "Replay Buffer durdu: ekran kaydı izni gerekiyor";
+"Replay Buffer is stopped: microphone permission needed" = "Replay Buffer durdu: mikrofon izni gerekiyor";
+"The microphone is on in Replay Buffer, but macOS does not let it be recorded. Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Microphone, or switch the microphone off. Recording starts again by itself." = "Replay Buffer'da mikrofon açık ama macOS kaydedilmesine izin vermiyor. Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da “Lighthouse Replay”i açın ya da mikrofonu kapatın. Kayıt kendiliğinden yeniden başlar.";
+"Turn Off Microphone" = "Mikrofonu Kapat";
+"Replay Buffer could not start recording" = "Replay Buffer kayda başlayamadı";
+"It tries again by itself every few seconds." = "Birkaç saniyede bir kendiliğinden yeniden dener.";
+"Rules are not applied: the helper service is not running" = "Kurallar uygulanmıyor: yardımcı servis çalışmıyor";
+"Blocks, speed limits and domain blocks are applied by Lighthouse's helper service. Until it runs, no rule has any effect." = "Engeller, hız sınırları ve alan adı engelleri Lighthouse'un yardımcı servisiyle uygulanır. O çalışana kadar hiçbir kuralın etkisi yok.";
+"The helper service is not running" = "Yardımcı servis çalışmıyor";
+"Traffic is still shown, but blocking or limiting an app and watching its packets need the helper service." = "Trafik yine gösterilir ama bir uygulamayı engellemek, sınırlamak ve paketlerini izlemek için yardımcı servis gerekir.";
+"Install Detective is paused: Full Disk Access needed" = "Kurulum Dedektifi duraklatıldı: Tam Disk Erişimi gerekiyor";
+"No installation is recorded until \"io.lighthouse.helper\" has Full Disk Access: without it nothing an installation deletes or replaces could be put back. In the list that opens, press +, then drag in the file Finder shows (or choose it). Recording starts working again by itself." = "\"io.lighthouse.helper\" Tam Disk Erişimi alana kadar hiçbir kurulum kaydedilmez: bu izin olmadan bir kurulumun sildiği veya değiştirdiği hiçbir şey geri konamaz. Açılan listede + düğmesine basın, sonra Finder'ın gösterdiği dosyayı sürükleyin (veya seçin). Kayıt kendiliğinden yeniden çalışmaya başlar.";
+"Sound Mixer is stopped: audio recording permission needed" = "Ses Mikseri durdu: ses kaydı izni gerekiyor";
+"Bluetooth permission not given" = "Bluetooth izni verilmedi";
+"Bluetooth devices nearby, the radar and tracker warnings need it." = "Yakındaki Bluetooth aygıtları, radar ve takip cihazı uyarıları için gerekli.";
+"DPI Bypass is in safe mode" = "DPI Bypass güvenli modda";
+"The bypass stopped itself after a check failed; connections go directly." = "Bir kontrol başarısız olduğu için bypass kendini durdurdu; bağlantılar doğrudan gidiyor.";
+"%@ was not recorded: Install Detective needs Full Disk Access." = "%@ kaydedilmedi: Kurulum Dedektifi'nin Tam Disk Erişimi'ne ihtiyacı var.";
+"An installation was not recorded" = "Bir kurulum kaydedilmedi";
+"%@ — Install Detective is paused until the helper service has Full Disk Access." = "%@ — Kurulum Dedektifi, yardımcı servis Tam Disk Erişimi alana kadar duraklatıldı.";
+"STOPPED" = "DURDU";
+"LIMITED" = "KISITLI";
+"Replay Buffer stops and tells you when the microphone is on but its permission is missing, instead of recording clips without your voice." = "Mikrofon açık ama izni yoksa Replay Buffer artık sesiniz olmadan klip kaydetmek yerine durur ve size haber verir.";
+"Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Microphone, or switch the microphone off in Replay Buffer." = "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da “Lighthouse Replay”i açın ya da Replay Buffer'da mikrofonu kapatın.";
+"Microphone permission needed" = "Mikrofon izni gerekiyor";
+"Grant microphone permission…" = "Mikrofon izni ver…";

@@ -159,20 +159,6 @@ struct ScanLanding: View {
                     .buttonStyle(.plain)
                 }
                 .frame(maxWidth: 720)
-                if app.permissions.fullDiskAccess != .granted {
-                    Card(padding: 12) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "lock.shield").foregroundStyle(.orange).font(.title3)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Full Disk Access not granted").font(.callout.weight(.semibold))
-                                Text("Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\".").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Allow") { PermissionCenter.openSettings("fda") }
-                        }
-                    }
-                    .frame(maxWidth: 720)
-                }
             }
             .frame(maxWidth: .infinity)
         }

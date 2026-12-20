@@ -32,7 +32,6 @@ struct ReplayView: View {
                     ReplayFailedCard(message: message)
                 case .running, .outdated:
                     // Updates are offered by the strip at the top of the section (`SectionModuleStrip`).
-                    ReplayAttentionCard()
                     // The recordings come first: they are what this screen is opened for most of the time.
                     ReplayRecordingsCard()
                     ReplayMainCard()
@@ -277,42 +276,6 @@ private struct ReplayMainCard: View {
                         NSWorkspace.shared.open(r.recordingsDir)
                     } label: { Label("Clips folder", systemImage: "folder") }
                 }
-            }
-        }
-    }
-}
-
-private struct ReplayAttentionCard: View {
-    private var app: AppModel { AppModel.shared }
-    var body: some View {
-        let r = app.replay
-        let s = r.status
-        VStack(spacing: 10) {
-            if !s.screenPermission {
-                RNotice(symbol: "rectangle.dashed.badge.record", color: .orange, title: String(localized: "Screen recording permission needed"),
-                        detail: String(localized: "Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Screen & System Audio Recording. Recording starts on its own a few seconds after permission is given.")) {
-                    Button("Allow…") { r.requestPermissions() }
-                }
-            }
-            if r.config.micEnabled && s.micPermission == "denied" {
-                RNotice(symbol: "mic.slash.fill", color: .orange, title: String(localized: "Microphone permission not given"),
-                        detail: String(localized: "Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Microphone.")) {
-                    Button("Open Settings…") { r.requestPermissions() }
-                }
-            }
-            if r.config.directAudio && r.config.systemAudio && s.audioCapturePermission == "denied" {
-                RNotice(symbol: "speaker.slash.fill", color: .orange, title: String(localized: "System audio recording permission not given"),
-                        detail: String(localized: "Replay records the sound through screen recording for now, so the Sound Mixer pauses while Replay runs. Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Screen & System Audio Recording › System Audio Recording Only.")) {
-                    Button("Open Settings…") { r.requestPermissions() }
-                }
-            }
-            if !s.hotkeyFailed.isEmpty {
-                RNotice(symbol: "keyboard.badge.exclamationmark", color: .orange, title: String(localized: "Shortcut unavailable"),
-                        detail: String(localized: "macOS or another app uses the key combination you chose. Choose another one."))
-            }
-            if s.state == "lowDisk" {
-                RNotice(symbol: "internaldrive.fill", color: .orange, title: String(localized: "Recording stopped because the disk is full"),
-                        detail: String(localized: "Recording resumes on its own once free space is above \(String(r.config.minFreeGB)) GB."))
             }
         }
     }

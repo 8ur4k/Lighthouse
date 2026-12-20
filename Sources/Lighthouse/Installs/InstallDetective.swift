@@ -110,6 +110,16 @@ final class InstallDetective {
         configureWatchers()
         cleanUpSnapshots()
         refreshFollowUp()
+        // The helper's Full Disk Access is watched all the time (not only while the screen is open): without it
+        // recordings are paused and the sidebar shows it.
+        if !WT.isDemo {
+            Task { [weak self] in
+                while let self {
+                    await self.checkFullDiskAccess()
+                    try? await Task.sleep(nanoseconds: (self.helperFullDiskAccess == false ? 10 : 60) * 1_000_000_000)
+                }
+            }
+        }
         // Copies the helper keeps for reports deleted while it was away.
         Task { [weak self] in
             for _ in 0..<30 {
@@ -258,8 +268,17 @@ final class InstallDetective {
 
     /// Starts a recording. `alive` says whether the thing that triggered it is still going (the disk image is mounted,
     /// the Installer runs…); an automatic recording ends once it is not and nothing relevant happened for a while.
+    /// Recording waits for the helper's Full Disk Access: a report without undo copies would promise more than it can do.
+    var recordingBlocked: Bool { helperFullDiskAccess == false }
+
     func startRecording(trigger: InstallTrigger, title: String, detail: String?, auto: Bool, alive: (() -> Bool)? = nil) {
         guard live == nil else { return }
+        guard !recordingBlocked else {
+            lastMessage = String(localized: "\(title) was not recorded: Install Detective needs Full Disk Access.")
+            Notifier.shared.send(id: "attention-installs-skipped", title: String(localized: "An installation was not recorded"),
+                                 body: String(localized: "\(title) — Install Detective is paused until the helper service has Full Disk Access."), cooldown: 60)
+            return
+        }
         var r = InstallReport(title: title, trigger: trigger, triggerDetail: detail, started: Date())
         r.phases = [InstallPhase(title: trigger == .firstLaunch ? String(localized: "First launch") : String(localized: "Installation"), start: r.started)]
         r.fileWatchMissing = !app.helper.isConnected
@@ -286,6 +305,7 @@ final class InstallDetective {
 
     /// Opens a file (disk image, package, app, archive) and records what it does.
     func openAndRecord(_ url: URL) {
+        guard !recordingBlocked else { return }
         let name = url.deletingPathExtension().lastPathComponent
         startRecording(trigger: .openedFile, title: name, detail: url.lastPathComponent, auto: false)
         seedPaths.insert(url.path)
@@ -293,6 +313,7 @@ final class InstallDetective {
     }
 
     func resume(_ report: InstallReport, title: String, pid: Int32?, alive: (() -> Bool)? = nil, maxDuration maxTime: TimeInterval = 600) {
+        guard !recordingBlocked else { return }
         var r = report
         r.ended = nil
         r.phases.append(InstallPhase(title: title, start: Date()))

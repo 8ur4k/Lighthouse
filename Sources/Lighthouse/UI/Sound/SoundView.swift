@@ -14,9 +14,6 @@ struct SoundView: View {
                     Toggle("In the menu bar", isOn: Binding(get: { m.showsMenuBarItem }, set: { m.showsMenuBarItem = $0 }))
                         .toggleStyle(.switch).controlSize(.small)
                 }
-                if m.permission == .denied {
-                    Card { PermissionNote() }
-                }
                 HStack(alignment: .top, spacing: 16) {
                     systemCard
                     devicesCard

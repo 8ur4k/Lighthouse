@@ -557,6 +557,15 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   "delete"/"review"/"keep" and risk "low"/"medium"/"high" (the Turkish prompts keep these English values; `AIVerdict.label`
   shows them translated). Dates and numbers use `Locale.current`.
 
+## Attention marks (1.6.13)
+- `App/Attention.swift` (`AppModel.attention`): what a section needs from the user (permission, helper, disk…), computed from
+  observed state. Sidebar: red "!" (`stopped`: the feature does not run until fixed) or orange (`limited`), `SidebarAttentionMark`;
+  top of the section, above the module strip: `SectionAttentionStrip` with the fix buttons. A newly stopped item sends one
+  notification (5 s evaluation; click opens the section). A feature must never run half-broken silently: Install Detective
+  records nothing while the helper lacks Full Disk Access (checked every 60 s, 10 s while missing); Replay (build 17)
+  stops with state `noMicPermission` when the mic is on but not allowed. New needs go into `attention`, not into cards
+  inside the screen. `--demo --demo-attention` shows some.
+
 ## Rules that must hold
 - First-run setup (`OnboardingView`): every permission listed there is required (no "Later"; the sheet cannot be dismissed until
   all are granted; reopened later it can be closed). No Location permission (removed 2026-12-19, the owner's wish): it was

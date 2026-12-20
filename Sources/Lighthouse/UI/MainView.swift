@@ -174,6 +174,7 @@ struct Sidebar: View {
 
     private func row(_ s: AppSection, badge: Int = 0) -> some View {
         let m = app.modules.module(for: s)
+        let needs = app.attention(for: s)
         return HStack(spacing: 6) {
             Label {
                 Text(s.title)
@@ -181,11 +182,14 @@ struct Sidebar: View {
                 Image(systemName: s.symbol).foregroundStyle(s.tint)
             }
             Spacer(minLength: 4)
+            if !needs.isEmpty {
+                SidebarAttentionMark(items: needs)
+            }
             if let m {
                 SidebarUpdateMark(module: m, busy: app.modules.running && app.modules.current == m, required: app.modules.isRequired(m))
             }
         }
-        .badge(m == nil ? badge : 0)
+        .badge(m == nil && needs.isEmpty ? badge : 0)
         .tag(s)
     }
 }
@@ -400,6 +404,7 @@ struct DetailRouter: View {
     var body: some View {
         // The ZStack stays while the screen inside is replaced, so it can run the transition.
         VStack(spacing: 0) {
+        SectionAttentionStrip(section: app.section)
         SectionModuleStrip(section: app.section)
         ZStack {
             screen
@@ -507,6 +512,82 @@ struct SidebarUpdateMark: View {
             ? String(localized: "This section uses the \(module.title.lowercased()) it shares with \(module.sections.map(\.title).joined(separator: ", ")).\n")
             : ""
         return String(localized: "There is \(required ? String(localized: "a required") : String(localized: "a new")) update for \(module.title).\n\(shared)What's new: \(module.notes)\nYou can install it from the strip at the top of the section.")
+    }
+}
+
+/// The "!" at the end of a sidebar row: the section needs something from the user (a permission, the helper…).
+/// Red when the feature is stopped until then, orange when only part of it is missing. Display only: the strip at the
+/// top of the section says what and has the buttons.
+struct SidebarAttentionMark: View {
+    var items: [AttentionItem]
+    var body: some View {
+        let stopped = items.contains { $0.level == .stopped }
+        Image(systemName: "exclamationmark")
+            .font(.system(size: 11, weight: .black))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(stopped ? Color.red : Color.orange))
+            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+            .help(items.map(\.title).joined(separator: "\n"))
+    }
+}
+
+/// What a section needs from the user, at the very top of the section, before anything else: what is missing, what
+/// it stops, and the buttons that fix it.
+struct SectionAttentionStrip: View {
+    var section: AppSection
+    private var app: AppModel { AppModel.shared }
+
+    var body: some View {
+        let items = app.attention(for: section)
+        if !items.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(items) { AttentionBanner(item: $0) }
+            }
+            .padding(.horizontal, 20).padding(.top, 12)
+        }
+    }
+}
+
+private struct AttentionBanner: View {
+    var item: AttentionItem
+    var body: some View {
+        let stopped = item.level == .stopped
+        let tint: Color = stopped ? .red : .orange
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                Circle().fill(tint.opacity(0.22)).frame(width: 40, height: 40)
+                Image(systemName: item.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(stopped ? String(localized: "STOPPED") : String(localized: "LIMITED"))
+                        .font(.system(size: 9.5, weight: .heavy)).tracking(0.8)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(tint))
+                    Text(item.title).font(.headline)
+                }
+                Text(item.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !item.actions.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(item.actions.enumerated()), id: \.offset) { _, a in
+                            if a.prominent {
+                                Button(a.title) { a.run() }.buttonStyle(.borderedProminent).tint(tint)
+                            } else {
+                                Button(a.title) { a.run() }
+                            }
+                        }
+                    }
+                    .controlSize(.regular)
+                    .padding(.top, 3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(tint.opacity(stopped ? 0.14 : 0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint.opacity(stopped ? 0.55 : 0.35), lineWidth: stopped ? 1.5 : 1))
     }
 }
 

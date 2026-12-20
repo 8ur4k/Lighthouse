@@ -178,6 +178,7 @@ final class AppModel {
     var showOnboarding = false
     var started = false
 
+    @ObservationIgnored var attentionNotified: Set<String> = []
     @ObservationIgnored private var cpuTracker = LoadTracker()
     @ObservationIgnored private var powerTracker = LoadTracker()
     @ObservationIgnored private var upTracker = LoadTracker()
@@ -261,7 +262,7 @@ final class AppModel {
         updater.onEvent = { [weak self] t, d in self?.log(.update, t, detail: d, severity: 1) }
         updater.start(auto: prefs.autoCheckUpdates)
 
-        timers.append(Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.evaluate() } })
+        timers.append(Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.evaluate(); self?.notifyNewAttention() } })
         timers.append(Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -535,6 +536,10 @@ final class AppModel {
     }
 
     private func openFromNotification(_ key: String) {
+        if key.hasPrefix("attention-"), let name = key.dropFirst(10).split(separator: "-").first, let s = AppSection(rawValue: String(name)) {
+            section = s
+            return
+        }
         if key.hasPrefix("newapp-") { perform(.networkApp(String(key.dropFirst(7)))) }
         else if key.hasPrefix("launch-") { perform(.security("startup")) }
         else if key.hasPrefix("insight-") {
