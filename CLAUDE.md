@@ -327,6 +327,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   (a Discord stream echoed the callers to the viewers). While any process of an app has `IsRunningInput` (mic; measured
   2026-12-20 with ffmpeg) its volume/output route is dropped until 10 s after (`pausedForRecording`); mute stays. Captures
   get one mix per process, so "original sound to captures, adjusted to the user" is impossible without coreaudiod injection.
+  Switch on the Sound screen (Apps card): `leavesRecordingAppsAlone`, default `mixerLeaveRecordingApps` true.
   The rule only sees mic users: an app capturing system audio with ScreenCaptureKit shows `replayd` as the recorder.
 - Screen Share window (tried 2026-12-20 as test builds 1.6.11 (101–102), removed at the owner's wish: "not good"): a
   window outside every display, shared instead of the screen, with the censored picture and a mix muted to the speakers
