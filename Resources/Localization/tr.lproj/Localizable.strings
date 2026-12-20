@@ -3010,7 +3010,7 @@
 "bypasses the VPN" = "VPN'i atlıyor";
 "calculating" = "hesaplanıyor";
 "came from about %lld routers away" = "yaklaşık %lld yönlendirici uzaktan geldi";
-"changed %@" = "değişti %@";
+"changed %@" = "%@ değişti";
 "changed %lld items" = "%lld öğeyi değiştirdi";
 "charging" = "şarj oluyor";
 "chosen apps" = "seçili uygulamalar";
@@ -3132,7 +3132,7 @@
 "on demand" = "istek üzerine";
 "only broadcasting" = "yalnızca sinyal yayıyor";
 "open %@" = "açık %@";
-"opened %@" = "açıldı %@";
+"opened %@" = "%@ açıldı";
 "option %@" = "seçenek %@";
 "or press %@" = "ya da %@ tuşlarına basın";
 "organization" = "kuruluş";
@@ -3865,3 +3865,6 @@
 "Turn on “Lighthouse Replay” in System Settings › Privacy & Security › Microphone, or switch the microphone off in Replay Buffer." = "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon'da “Lighthouse Replay”i açın ya da Replay Buffer'da mikrofonu kapatın.";
 "Microphone permission needed" = "Mikrofon izni gerekiyor";
 "Grant microphone permission…" = "Mikrofon izni ver…";
+"Share of this folder" = "Bu klasördeki payı";
+"Play over the whole window" = "Uygulama içinde tam ekran oynat";
+"Last opened in an app" = "Son açılış";

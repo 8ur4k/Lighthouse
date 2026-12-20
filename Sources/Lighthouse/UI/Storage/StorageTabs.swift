@@ -184,12 +184,12 @@ struct CleanupItemRow: View {
                 Text(it.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Text(AIPrivacy.path(it.path)).lineLimit(1).truncationMode(.middle)
-                    if let a = it.ageDays { Text(a == 0 ? String(localized: "used today") : String(localized: "untouched for \(a) days")) }
+                    if let a = it.ageDays { Text(a == 0 ? String(localized: "used today") : String(localized: "untouched for \(a) days")).lineLimit(1).fixedSize() }
                 }
                 .font(.caption2).foregroundStyle(.tertiary)
             }
-            Spacer()
-            Text(Fmt.bytes(it.size)).font(.callout.monospacedDigit())
+            Spacer(minLength: 6)
+            Text(Fmt.bytes(it.size)).font(.callout.monospacedDigit()).lineLimit(1).fixedSize()
             Button { inspect(it.path) } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Details")
         }
         .padding(.vertical, 2)

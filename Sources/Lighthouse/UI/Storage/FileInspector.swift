@@ -44,7 +44,7 @@ struct FileInspector: View {
                     InspectorSection(title: String(localized: "Timeline")) {
                         KV(key: String(localized: "Created"), value: TR.date(d.created))
                         KV(key: String(localized: "Changed"), value: TR.date(d.modified))
-                        if let o = d.lastOpened { KV(key: String(localized: "Last opened"), value: TR.date(o)) }
+                        if let o = d.lastOpened { KV(key: String(localized: "Last opened in an app"), value: TR.date(o)) }
                         KV(key: String(localized: "Last opened"), value: TR.date(d.accessed))
                         if let a = d.dateAdded { KV(key: String(localized: "Added to folder"), value: TR.date(a)) }
                         if let u = d.useCount { KV(key: String(localized: "Times opened"), value: "\(u)") }
@@ -114,7 +114,9 @@ struct PreviewBox: View {
         let previewable = !details.isDirectory || details.isPackage
         ZStack {
             RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.25))
-            if previewable && details.allocatedSize < 2_000_000_000 {
+            if !details.isDirectory && PlayingFile.isPlayable(path: details.path) {
+                InlineMediaPreview(url: url).clipShape(RoundedRectangle(cornerRadius: 10)).id(details.path)
+            } else if previewable && details.allocatedSize < 2_000_000_000 {
                 QuickLookPreview(url: url).clipShape(RoundedRectangle(cornerRadius: 10)).id(details.path)
             } else {
                 Image(nsImage: IconCache.shared.icon(forPath: details.path)).resizable().frame(width: 96, height: 96)

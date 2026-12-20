@@ -108,6 +108,15 @@ enum DemoData {
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
+                // window/1120x720: main window size (narrow layouts); play/<path>: a file over the window.
+                if parts.first == "window", parts.count > 1 {
+                    let wh = parts[1].split(separator: "x").compactMap { Double($0) }
+                    if wh.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }) {
+                        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - wh[1], width: wh[0], height: wh[1]), display: true)
+                    }
+                    return
+                }
+                if parts.first == "play" { app.playingFile = parts.count > 1 ? PlayingFile(url: URL(fileURLWithPath: "/" + parts.dropFirst().joined(separator: "/")), name: parts.last ?? "") : nil; return }
                 if parts.first == "language", parts.count > 1, let l = AppLanguage(rawValue: parts[1]) { AppLanguage.choose(l); return }
                 if parts.first == "settings" {
                     let tabs: [String: SettingsTab] = ["general": .general, "modules": .modules, "ai": .ai, "updates": .updates, "data": .data]
@@ -124,7 +133,10 @@ enum DemoData {
                 case .performance: if let v = PerformanceTab(rawValue: t) { app.performanceTab = v }
                 case .security: if let v = SecurityTab(rawValue: t) { app.securityTab = v }
                 case .devices: if let v = DevicesTab(rawValue: t) { app.devicesTab = v }
-                case .storage: if let v = StorageModel.Tab(rawValue: t) { app.storage.tab = v }
+                case .storage:
+                    if let v = StorageModel.Tab(rawValue: t) { app.storage.tab = v }
+                    // storage/map/select: the first item of the list is selected (details panel).
+                    if parts.count > 2, parts[2] == "select" { app.storage.select(app.storage.children(of: app.storage.focus).first) }
                 case .installs: app.installs.shownReport = t == "report" ? app.installs.reports.first?.id : nil
                 case .lab: app.lab.shownRun = t == "report" ? app.lab.runs.first?.id : nil
                 case .replay: app.replay.playing = t == "play" ? app.replay.recordings.first : nil
