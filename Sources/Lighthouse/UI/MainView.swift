@@ -130,7 +130,14 @@ struct Sidebar: View {
     }
 
     private var menuList: some View {
-        let selection = Binding<AppSection?>(get: { app.section }, set: { if let s = $0 { app.section = s } })
+        // Tags are strings: a section's name, or "module:<id>" for a script module.
+        let selection = Binding<String?>(
+            get: { app.section == .custom ? "module:" + (app.userModuleID ?? "") : app.section.rawValue },
+            set: { v in
+                guard let v else { return }
+                if v.hasPrefix("module:") { app.userModuleID = String(v.dropFirst(7)); app.section = .custom }
+                else if let s = AppSection(rawValue: v) { app.section = s }
+            })
         return List(selection: selection) {
             // The app itself: no title, always there.
             Section {
@@ -144,11 +151,30 @@ struct Sidebar: View {
                 ForEach(app.registry.installedOrdered) { m in
                     row(m.section, badge: badge(m))
                 }
+                ForEach(app.userModules.modules) { m in
+                    userRow(m)
+                }
                 AddModuleRow()
             }
         }
         .listStyle(.sidebar)
         .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
+    }
+
+    private func userRow(_ m: UserModule) -> some View {
+        HStack(spacing: 6) {
+            Label {
+                Text(m.name).lineLimit(1)
+            } icon: {
+                Image(systemName: m.symbol).foregroundStyle(m.manifest?.tint ?? .wtAccent)
+            }
+            Spacer(minLength: 4)
+            if m.isDev { Image(systemName: "hammer.fill").font(.system(size: 9)).foregroundStyle(.orange).help("Development folder") }
+            if case .failed = m.status {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange)
+            }
+        }
+        .tag("module:" + m.id)
     }
 
     private func badge(_ m: LHModule) -> Int {
@@ -185,7 +211,7 @@ struct Sidebar: View {
             }
         }
         .badge(m == nil && needs.isEmpty ? badge : 0)
-        .tag(s)
+        .tag(s.rawValue)
     }
 }
 
@@ -425,7 +451,13 @@ struct DetailRouter: View {
     }
 
     @ViewBuilder private var screen: some View {
-        if let m = LHModule(section: app.section), !app.isInstalled(m) {
+        if app.section == .custom {
+            if let m = app.userModules.module(app.userModuleID) {
+                UserModuleView(module: m).id(m.id + "-" + String(m.reloads))
+            } else {
+                ContentUnavailableView("The module was removed", systemImage: "puzzlepiece.extension")
+            }
+        } else if let m = LHModule(section: app.section), !app.isInstalled(m) {
             ModuleMissingView(module: m)
         } else {
             sectionScreen
@@ -450,6 +482,7 @@ struct DetailRouter: View {
             case .replay: ReplayView()
             case .selfControl: SelfControlView()
             case .assistant: AssistantView()
+            case .custom: EmptyView()
             }
         }
     }

@@ -1,0 +1,155 @@
+import Foundation
+import LighthouseKit
+
+/// `Lighthouse --module-selftest`: the script module engine without the window. Writes the template to a temporary
+/// folder, runs it, and checks rendering, controls, storage, permission errors, the time limit and blocked hosts.
+@MainActor
+enum ModuleSelfTest {
+    static func run() -> Bool {
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) {
+            print(ok ? "ok   " : "FAIL ", what)
+            if !ok { failures += 1 }
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("lh-module-selftest-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        ModuleHostData.shared.set(system: #"{"cpu":12.5,"memoryUsed":8000000000,"memoryTotal":16000000000,"battery":null}"#,
+                                  processes: #"[{"name":"Safari","bundleId":"com.apple.Safari","cpu":4,"memory":500000000,"energy":30,"processes":3}]"#)
+
+        // 1. The template as written for a new module.
+        let tpl = root.appendingPathComponent("Template")
+        do { try ModuleTemplate.write(to: tpl, id: "local.test.template", name: "Template Test") } catch { check(false, "template written: \(error)"); return false }
+        let man: ModuleManifest
+        switch ModuleManifest.load(folder: tpl) {
+        case .success(let m): man = m; check(true, "template module.json valid")
+        case .failure(let p): check(false, "template module.json: \(p.message)"); return false
+        }
+        let r = Harness(manifest: man, folder: tpl, data: root.appendingPathComponent("data"))
+        r.wait { r.status == .running && r.node != nil }
+        check(r.status == .running, "template runs (\(r.status))")
+        check(r.node?.type == "vstack", "template renders a vstack")
+        check(r.overview?.type == "stat", "template has an overview card")
+        check(r.find("toggle") != nil, "template shows its toggle")
+        check(r.errors.isEmpty, "template logs no error \(r.errors)")
+        if let t = r.find("toggle"), let a = t.string("action") {
+            r.rt.invoke(a, .bool(false))
+            r.wait { r.find("toggle")?.bool("value") == false }
+            check(r.find("toggle")?.bool("value") == false, "toggle callback changes state and redraws")
+        }
+        r.rt.stop()
+        r.wait { r.status == .stopped }
+        let stored = (try? String(contentsOf: root.appendingPathComponent("data/storage.json"), encoding: .utf8)) ?? ""
+        check(stored.contains("\"warn\"") && stored.contains("\"opened\""), "storage saved on stop")
+
+        // 2. Rules: undeclared permission, endless loop, undeclared host, https only.
+        func module(_ name: String, perms: String, code: String) -> Harness? {
+            let f = root.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+            try? #"{"id":"local.test.\#(name)","name":"\#(name)","version":"1.0","lighthouse":1,"permissions":\#(perms)}"#
+                .write(to: f.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
+            try? code.write(to: f.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+            guard case .success(let m) = ModuleManifest.load(folder: f) else { check(false, "\(name) manifest"); return nil }
+            return Harness(manifest: m, folder: f, data: root.appendingPathComponent("data-\(name)"))
+        }
+
+        if let h = module("noperm", perms: "{}", code: """
+            lh.define({ render() { try { lh.system(); return lh.ui.text('no error'); } catch (e) { return lh.ui.text(e.message); } } });
+            """) {
+            h.wait { h.node != nil }
+            check(h.node?.string("text")?.contains("\"system\": true") == true, "undeclared permission throws a helpful error: \(h.node?.string("text") ?? "-")")
+            h.rt.stop()
+        }
+
+        if let h = module("loop", perms: "{}", code: """
+            lh.define({ render() { return lh.ui.button('spin', () => { while (true) {} }); } });
+            """) {
+            h.wait { h.node != nil }
+            if let a = h.find("button")?.string("action") {
+                let t0 = Date()
+                h.rt.invoke(a)
+                h.wait(8) { if case .failed = h.status { return true }; return false }
+                if case .failed(let m) = h.status { check(Date().timeIntervalSince(t0) < 6, "endless loop stopped after \(String(format: "%.1f", Date().timeIntervalSince(t0))) s: \(m)") }
+                else { check(false, "endless loop stopped (status \(h.status))") }
+            }
+        }
+
+        if let h = module("net", perms: #"{"network":["example.com"]}"#, code: """
+            lh.define({
+              start() {
+                lh.state.r = [];
+                const note = (k) => (v) => lh.setState({ r: [...lh.state.r, k + ':' + v] });
+                lh.fetch('https://evil.test/x').then(() => note('evil')('ok'), e => note('evil')(e.message));
+                lh.fetch('http://example.com/').then(() => note('http')('ok'), e => note('http')(e.message));
+              },
+              render() { return lh.ui.text(lh.state.r.join(' | ')); }
+            });
+            """) {
+            h.wait { (h.node?.string("text") ?? "").components(separatedBy: " | ").count >= 2 }
+            let t = h.node?.string("text") ?? ""
+            check(t.contains("evil:lh.fetch: evil.test is not in permissions.network"), "undeclared host blocked")
+            check(t.contains("http:lh.fetch: only https://"), "plain http refused")
+            check(h.counters.blocked == 1, "blocked request counted")
+            h.rt.stop()
+        }
+
+        if let h = module("bad", perms: "{}", code: "lh.define({ render() { return lh.ui.text(undefinedThing); } });") {
+            h.wait { h.node != nil }
+            check(h.node?.type == "error" && (h.node?.string("text") ?? "").contains("undefinedThing"), "render error shown on screen: \(h.node?.string("text") ?? "-")")
+            h.rt.stop()
+        }
+
+        // 3. Saving a file in a development folder is seen (hot reload).
+        var seen: [String] = []
+        let watcher = FolderWatcher(paths: [tpl.resolvingSymlinksInPath().path]) { seen += $0 }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        try? "// changed\n".write(to: tpl.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+        let end = Date().addingTimeInterval(3)
+        while !seen.contains(where: { $0.hasSuffix("/main.js") }) && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        check(seen.contains(where: { $0.hasSuffix("/main.js") }), "saving main.js is seen by the folder watcher")
+        _ = watcher
+
+        // 3. Manifest checks.
+        let bad = root.appendingPathComponent("badmanifest")
+        try? FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
+        try? #"{"id":"io.lighthouse.fake","name":"x","version":"1"}"#.write(to: bad.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
+        try? "".write(to: bad.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+        if case .failure = ModuleManifest.load(folder: bad) { check(true, "reserved id refused") } else { check(false, "reserved id refused") }
+        check(ModuleManifest.compare("1.10", "1.9") == .orderedDescending, "version compare 1.10 > 1.9")
+        check(UserModuleStore.hosts(in: "fetch('https://api.x.com/a'); 'wss://live.y.io'") == ["api.x.com", "live.y.io"], "hosts found in code")
+
+        print(failures == 0 ? "module selftest passed" : "module selftest: \(failures) failed")
+        return failures == 0
+    }
+
+    /// Runs one module and keeps what it reports.
+    final class Harness {
+        let rt: ModuleRuntime
+        var status: ModuleRuntime.Status = .starting
+        var node: ModuleNode?
+        var overview: ModuleNode?
+        var errors: [String] = []
+        var counters = ModuleCounters()
+
+        init(manifest: ModuleManifest, folder: URL, data: URL) {
+            rt = ModuleRuntime(manifest: manifest, folder: folder, dataDir: data)
+            rt.onStatus = { [weak self] in self?.status = $0 }
+            rt.onRender = { [weak self] n, o in self?.node = n; self?.overview = o }
+            rt.onLog = { [weak self] l in if l.level == "error" { self?.errors.append(l.text) }; print("     [\(l.level)] \(l.text.prefix(200))") }
+            rt.onCounters = { [weak self] in self?.counters = $0 }
+            rt.start()
+        }
+
+        func wait(_ seconds: Double = 4, until: () -> Bool) {
+            let end = Date().addingTimeInterval(seconds)
+            while !until() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+
+        func find(_ type: String, in n: ModuleNode? = nil) -> ModuleNode? {
+            guard let n = n ?? node else { return nil }
+            if n.type == type { return n }
+            for c in n.children { if let f = find(type, in: c) { return f } }
+            return nil
+        }
+    }
+}

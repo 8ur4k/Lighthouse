@@ -662,10 +662,10 @@ enum AgentTools {
         [
             AgentTool(name: "show_in_app", title: String(localized: "Showing in Lighthouse"),
                       description: "Opens a screen in Lighthouse so the user can see what you are talking about, and optionally highlights an item (app name, pid, path or startup item label).",
-                      schema: J.schema(["section": J.oneOf(AppSection.allCases.filter { app.isAvailable($0) }.map(\.rawValue), "Screen"), "tab": J.str("Optional sub-tab id, e.g. connections, history, startup, cleanup"), "item": J.str("Optional item to select/highlight")], required: ["section"]), kind: .ui) { args, ctx in
+                      schema: J.schema(["section": J.oneOf(AppSection.allCases.filter { $0 != .custom && app.isAvailable($0) }.map(\.rawValue), "Screen"), "tab": J.str("Optional sub-tab id, e.g. connections, history, startup, cleanup"), "item": J.str("Optional item to select/highlight")], required: ["section"]), kind: .ui) { args, ctx in
                 let a = ctx.app
                 guard let sec = AppSection(rawValue: args.str("section") ?? "") else { throw ToolError(message: String(localized: "Invalid section")) }
-                guard a.isAvailable(sec) else { throw ToolError(message: String(localized: "The \(sec.title) module is not installed. The user can add it in the Modules window.")) }
+                guard sec != .custom, a.isAvailable(sec) else { throw ToolError(message: String(localized: "The \(sec.title) module is not installed. The user can add it in the Modules window.")) }
                 NSApp.activate(ignoringOtherApps: true)
                 a.section = sec
                 let tab = args.str("tab") ?? ""

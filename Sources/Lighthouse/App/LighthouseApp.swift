@@ -116,6 +116,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let ok = MainActor.assumeIsolated { SelfControlSelfTest.run() }
             exit(ok ? 0 : 1)
         }
+        if let i = args.firstIndex(of: "--module-template"), i + 2 < args.count {   // <folder> <name>: writes a new module folder
+            let folder = URL(fileURLWithPath: args[i + 1])
+            do { try ModuleTemplate.write(to: folder, id: "local.me." + ModuleTemplate.slug(args[i + 2]), name: args[i + 2]); print(folder.path); exit(0) }
+            catch { print(error); exit(1) }
+        }
+        if args.contains("--module-selftest") {   // script module engine: template, controls, storage, limits; no permissions
+            let ok = MainActor.assumeIsolated { ModuleSelfTest.run() }
+            exit(ok ? 0 : 1)
+        }
         if args.contains("--packet-selftest") {   // packet decoder on made-up packets; needs no permissions
             let ok = MainActor.assumeIsolated { PacketDecoderSelfTest.run() }
             exit(ok ? 0 : 1)

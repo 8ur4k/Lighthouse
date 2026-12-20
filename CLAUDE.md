@@ -476,6 +476,28 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   grants), blue information. Onboarding asks only notifications + App Management. Settings' old Modules tab is "Services".
 - Demo: `--demo-modules a,b|none`, `--demo-show modules-window`, `modules/add/<id>`, `modules/remove/<id>`.
 
+## Script modules (2.0, phase 2)
+- A user module is a folder: `module.json` (`ModuleManifest`: reverse-DNS id, `io.lighthouse.` reserved, version, icon,
+  colour, `main`, `lighthouse` = SDK 1, `permissions` {system, processes, notifications, storage, network:[hosts]}) +
+  `main.js`. `ModuleRuntime` runs it in JavaScriptCore: own JSVirtualMachine/JSContext and serial queue per module;
+  `ModulePrelude` builds `lh` from `__host` (hidden after start) and the permissions: an undeclared part throws an
+  error naming the module.json key. JSC watchdog (`JSContextGroupSetExecutionTimeLimit` via dlsym): a call > 2 s stops
+  the module. `lh.fetch` HTTPS only, declared hosts + subdomains only (redirects checked), ephemeral session, counted in
+  `ModuleCounters` (start of the trust card). Notifications ≤ 1 / 10 s; storage ≤ 5 MB (`ModuleData/<id>/storage.json`).
+  `lh.system()` / `lh.processes()` read `ModuleHostData`, filled on main once a second only while a module may read it.
+- Screen = JSON tree from `render()` (and optional `overview()` card on Overview) → `ModuleNode` → `ModuleNodeView`
+  (Lighthouse's own components only: no HTML/CSS, so modules always look native). Callbacks get ids per render; a
+  control's callback re-renders. Section `.custom` + `app.userModuleID`; the sidebar selection is a string tag
+  (section rawValue or `module:<id>`).
+- `UserModuleStore` (`app.userModules`): list in `Modules/modules.json`; installed copies `Modules/<id>/` (from a folder,
+  `.lhmodule` = zip via ditto; links refused, ≤ 50 MB; review sheet shows permissions, NEW ones on update, hosts found
+  in the code); dev folders are linked in place and reloaded on save (FSEvents, 0.4 s). Removing: installed copy to
+  the Trash, dev folder untouched, data only when ticked. Create = `ModuleTemplate` (example main.js, `lighthouse.d.ts`,
+  `module.schema.json`, `jsconfig.json`, CLAUDE.md = AGENTS.md telling an AI it is a Lighthouse module, not a web page).
+- Checks: `Lighthouse --module-selftest` (template, controls, storage, permission error, 2 s limit, blocked host,
+  render error, folder watcher); `--module-template <folder> <name>`; demo `--demo-user-module <folder>` with
+  `--demo-show user-module` / `module-install/<path>`. Phase 3 = "Connect an AI" (Studio MCP tools).
+
 ## Module updates (sidebar marks + yellow strip)
 - `Update/ModuleUpdates` (`app.modules`): the services behind sections ("modules"): helper → Network + Rules + Install Detective,
   DPI → DPI Bypass, Replay → Replay Buffer. `pending` = outdated or a newer bundled build (`helperImprovementAvailable`,
