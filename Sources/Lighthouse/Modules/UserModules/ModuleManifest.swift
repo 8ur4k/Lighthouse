@@ -17,6 +17,8 @@ struct ModuleManifest: Codable, Equatable, Sendable {
     var lighthouse: Int?
     var permissions: ModulePermissions?
     var homepage: String?
+    /// security, network, tools or other: where it lands in the sidebar and the Modules screen. Required.
+    var category: String?
 
     static let sdkVersion = 1
     static let fileName = "module.json"
@@ -25,6 +27,7 @@ struct ModuleManifest: Codable, Equatable, Sendable {
     var mainFile: String { main ?? "main.js" }
     var symbol: String { icon.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil ? $0 : nil } ?? "puzzlepiece.fill" }
     var tint: Color { ModuleColor.named(color) }
+    var kind: ModuleKind { category.flatMap(ModuleKind.init(rawValue:)) ?? .other }
 
     /// Versions compared part by part ("1.10.0" > "1.9.2"); anything that is not a number counts as 0.
     static func compare(_ a: String, _ b: String) -> ComparisonResult {
@@ -38,7 +41,8 @@ struct ModuleManifest: Codable, Equatable, Sendable {
     }
 
     /// Reads and checks a module folder. Errors are sentences for the module's author (and the AI writing it).
-    static func load(folder: URL) -> Result<ModuleManifest, ModuleProblem> {
+    /// `requireCategory: false` only for copies installed before categories existed (they land in "Other").
+    static func load(folder: URL, requireCategory: Bool = true) -> Result<ModuleManifest, ModuleProblem> {
         let url = folder.appendingPathComponent(fileName)
         guard let data = try? Data(contentsOf: url) else {
             return .failure(ModuleProblem(String(localized: "There is no module.json in this folder.")))
@@ -47,11 +51,11 @@ struct ModuleManifest: Codable, Equatable, Sendable {
         do { m = try JSONDecoder().decode(ModuleManifest.self, from: data) } catch {
             return .failure(ModuleProblem(String(localized: "module.json cannot be read: \(Self.describe(error))")))
         }
-        if let p = m.problem(folder: folder) { return .failure(p) }
+        if let p = m.problem(folder: folder, requireCategory: requireCategory) { return .failure(p) }
         return .success(m)
     }
 
-    func problem(folder: URL) -> ModuleProblem? {
+    func problem(folder: URL, requireCategory: Bool = true) -> ModuleProblem? {
         if id.range(of: #"^[a-z0-9]+(\.[a-z0-9][a-z0-9-]*)+$"#, options: .regularExpression) == nil {
             return ModuleProblem(String(localized: "\"id\" must look like com.yourname.module-name (small letters, digits, dots and dashes)."))
         }
@@ -59,6 +63,12 @@ struct ModuleManifest: Codable, Equatable, Sendable {
         if name.trimmingCharacters(in: .whitespaces).isEmpty { return ModuleProblem(String(localized: "\"name\" is empty.")) }
         if version.range(of: #"^\d+(\.\d+){0,3}$"#, options: .regularExpression) == nil {
             return ModuleProblem(String(localized: "\"version\" must be like 1.0.0."))
+        }
+        if let c = category, ModuleKind(rawValue: c) == nil {
+            return ModuleProblem(String(localized: "\"category\" must be one of: security, network, tools, other."))
+        }
+        if category == nil && requireCategory {
+            return ModuleProblem(String(localized: "\"category\" is missing: choose security, network, tools or other."))
         }
         if let l = lighthouse, l > Self.sdkVersion {
             return ModuleProblem(String(localized: "This module needs a newer Lighthouse (SDK \(String(l))); this one has SDK \(String(Self.sdkVersion))."))

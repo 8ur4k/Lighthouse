@@ -2,93 +2,39 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Card of a script module in the Modules window.
-struct UserModuleCard: View {
+/// Removing a script module (from the sidebar's menu or its page in the Modules screen): it stops, leaves the sidebar
+/// and its installed copy goes to the Trash; its saved data too unless unticked. A development folder is never touched.
+struct RemoveUserModuleSheet: View {
     private var app: AppModel { AppModel.shared }
     let module: UserModule
-    @Environment(\.openWindow) private var openWindow
-    @ViewState private var confirmRemove = false
-    @ViewState private var deleteData = false
-    @ViewState private var hover = false
+    @Environment(\.dismiss) private var dismiss
+    @ViewState private var deleteData = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                UserModuleIcon(module: module, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(module.name).font(.headline)
-                    HStack(spacing: 5) {
-                        if module.isDev { Pill(text: String(localized: "Development"), color: .orange, symbol: "hammer.fill") }
-                        else if module.source == "library" { Pill(text: String(localized: "Library"), color: .purple, symbol: "books.vertical.fill") }
-                        else { Pill(text: String(localized: "From a file"), color: .purple, symbol: "doc.fill") }
-                        if let u = app.userModules.library.update(for: module) { Pill(text: String(localized: "v\(u.version) available"), color: .orange, symbol: "arrow.down.circle.fill") }
-                        if let v = module.manifest?.version { Pill(text: "v" + v, color: .secondary) }
-                        statusPill
-                    }
-                }
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                UserModuleIcon(module: module, size: 40)
+                Text(String(localized: "Remove \(module.name)?")).font(.title2.weight(.bold))
             }
-            if let p = module.problem {
-                Text(p).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            } else if let d = module.manifest?.description {
-                Text(d).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if let a = module.manifest?.author, !a.isEmpty {
-                Label(a, systemImage: "person.fill").font(.caption).foregroundStyle(.secondary)
-            }
-            if let m = module.manifest { ModulePermissionTags(perms: m.perms) }
-            Spacer(minLength: 0)
+            Text(module.isDev
+                 ? String(localized: "It stops and leaves the sidebar. Your folder is not touched: link it again any time.")
+                 : String(localized: "It stops and its installed copy goes to the Trash."))
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Toggle("Also move its saved data to the Trash", isOn: $deleteData)
             HStack {
-                Button("Open") {
-                    app.userModuleID = module.id
-                    app.section = .custom
-                    openWindow(id: "main")
-                    NSApp.activate()
-                }
                 Spacer()
-                Button("Remove", role: .destructive) { confirmRemove = true }
-            }
-            .controlSize(.small)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 230, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.cardFill.opacity(hover ? 1.6 : 1)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder((module.manifest?.tint ?? .wtAccent).opacity(0.35)))
-        .onHover { hover = $0 }
-        .sheet(isPresented: $confirmRemove) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    UserModuleIcon(module: module, size: 40)
-                    Text(String(localized: "Remove \(module.name)?")).font(.title2.weight(.bold))
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Remove", role: .destructive) {
+                    let m = module, d = deleteData
+                    dismiss()
+                    if app.section == .custom && app.userModuleID == m.id { app.section = .overview }
+                    app.userModules.remove(m, deleteData: d)
                 }
-                Text(module.isDev
-                     ? String(localized: "It stops and leaves the sidebar. Your folder is not touched: link it again any time.")
-                     : String(localized: "It stops and its installed copy goes to the Trash."))
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-                Toggle("Also move its saved data to the Trash", isOn: $deleteData)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { confirmRemove = false }.keyboardShortcut(.cancelAction)
-                    Button("Remove", role: .destructive) {
-                        confirmRemove = false
-                        app.userModules.remove(module, deleteData: deleteData)
-                    }
-                    .buttonStyle(.borderedProminent).tint(.red).keyboardShortcut(.defaultAction)
-                }
+                .buttonStyle(.borderedProminent).tint(.red).keyboardShortcut(.defaultAction)
             }
-            .padding(24)
-            .frame(width: 460)
         }
-    }
-
-    @ViewBuilder private var statusPill: some View {
-        switch module.status {
-        case .running: Pill(text: String(localized: "Running"), color: .green)
-        case .building: Pill(text: String(localized: "Building"), color: .secondary, symbol: "hammer")
-        case .starting: Pill(text: String(localized: "Starting"), color: .secondary)
-        case .failed: Pill(text: String(localized: "Error"), color: .orange, symbol: "exclamationmark.triangle.fill")
-        case .stopped: Pill(text: String(localized: "Stopped"), color: .secondary)
-        }
+        .padding(24)
+        .frame(width: 460)
     }
 }
 
@@ -99,6 +45,7 @@ struct CreateModuleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @ViewState private var name = ""
+    @ViewState private var category: ModuleKind = .tools
     @ViewState private var parent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Lighthouse Modules", isDirectory: true)
     @ViewState private var created: UserModule?
     @ViewState private var error: String?
@@ -125,6 +72,12 @@ struct CreateModuleSheet: View {
                 }
             }
             TextField("Module name, e.g. Battery Guard", text: $name).textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Category").font(.callout.weight(.semibold))
+                SegPicker($category, ModuleKind.allCases.map { ($0, $0.title) })
+                Text("Where it is listed, and the sidebar category it joins. It can be changed in module.json.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Image(systemName: "folder").foregroundStyle(.secondary)
                 Text(parent.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.callout).lineLimit(1).truncationMode(.middle)
@@ -205,7 +158,7 @@ struct CreateModuleSheet: View {
     private func create() {
         do {
             try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-            created = try app.userModules.create(name: name.trimmingCharacters(in: .whitespaces), in: parent)
+            created = try app.userModules.create(name: name.trimmingCharacters(in: .whitespaces), in: parent, category: category)
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -236,7 +189,7 @@ struct InstallReviewSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.name).font(.title2.weight(.bold))
-                    Text([m.author, "v" + m.version, m.id].compactMap { $0 }.joined(separator: " · "))
+                    Text([m.kind.title, m.author, "v" + m.version, m.id].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

@@ -31,6 +31,7 @@ struct MainView: View {
         .sheet(item: $updater.justUpdated) { rel in WhatsNewView(release: rel) }
         // On its own view: two sheets on the same view get in each other's way.
         .background { ModulesUpdatedHost() }
+        .background { ModuleSheetsHost() }
         .onChange(of: app.ai.isAvailable) { _, on in if !on && app.section == .assistant { app.section = .overview } }
     }
 }
@@ -77,16 +78,21 @@ struct Sidebar: View {
 
     var body: some View {
         let inChat = app.section == .assistant && app.ai.isAvailable
-        // Slides like a navigation push: the chat history comes in from the right, the menu back from the left.
-        // Header, list and status are stacked, not insets: under an inset the list scrolled beneath the text and
-        // faded out there (scroll edge effect), so titles showed through. Now the list ends where they begin.
+        let inStore = app.section == .modules
+        // Slides like a navigation push: the chat history (or the Modules screen's pages) comes in from the right, the
+        // menu back from the left. Header, list and status are stacked, not insets: under an inset the list scrolled
+        // beneath the text and faded out there (scroll edge effect), so titles showed through.
         VStack(spacing: 0) {
             SidebarBrand()
             ZStack {
                 if inChat {
                     chatList.transition(.move(edge: .trailing).combined(with: .opacity))
+                } else if inStore {
+                    ModulesStoreSidebar(back: goBack, onMoreBelow: { moreBelow = $0 })
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
-                    menuList.transition(.move(edge: .leading).combined(with: .opacity))
+                    SidebarMenuList(onMoreBelow: { moreBelow = $0 })
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                 }
             }
             .scrollEdgeEffectHidden(true, for: .vertical)
@@ -106,19 +112,22 @@ struct Sidebar: View {
             .animation(.easeOut(duration: 0.2), value: moreBelow)
             .clipped()
             .animation(.smooth(duration: 0.35), value: inChat)
+            .animation(.smooth(duration: 0.35), value: inStore)
             SidebarStatus()
         }
         .onChange(of: app.section) { old, new in
-            if new == .assistant && old != .assistant { previous = old }
+            if (new == .assistant || new == .modules) && old != .assistant && old != .modules { previous = old }
         }
+    }
+
+    private func goBack() {
+        app.section = previous == .assistant || previous == .modules ? .overview : previous
     }
 
     /// The assistant owns the whole sidebar: back to the menu, new chat, every saved conversation.
     private var chatList: some View {
         List {
-            Button {
-                app.section = previous == .assistant ? .overview : previous
-            } label: {
+            Button(action: goBack) {
                 SidebarIconRow(symbol: "chevron.left", color: .secondary, title: String(localized: "Back to menu"))
             }
             .buttonStyle(.plain)
@@ -129,89 +138,9 @@ struct Sidebar: View {
         .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
     }
 
-    private var menuList: some View {
-        // Tags are strings: a section's name, or "module:<id>" for a script module.
-        let selection = Binding<String?>(
-            get: { app.section == .custom ? "module:" + (app.userModuleID ?? "") : app.section.rawValue },
-            set: { v in
-                guard let v else { return }
-                if v.hasPrefix("module:") { app.userModuleID = String(v.dropFirst(7)); app.section = .custom }
-                else if let s = AppSection(rawValue: v) { app.section = s }
-            })
-        return List(selection: selection) {
-            // The app itself: no title, always there.
-            Section {
-                row(.overview, badge: app.insights.filter { $0.severity >= .warning }.count)
-                row(.selfControl, badge: app.selfControl.alarm ? 1 : 0)
-                if app.ai.isAvailable {
-                    row(.assistant, badge: app.agent.assistantApprovals.count)
-                }
-            }
-            Section("Modules") {
-                ForEach(app.registry.installedOrdered) { m in
-                    row(m.section, badge: badge(m))
-                }
-                ForEach(app.userModules.modules) { m in
-                    userRow(m)
-                }
-                AddModuleRow()
-            }
-        }
-        .listStyle(.sidebar)
-        .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in moreBelow = v }
-    }
-
-    private func userRow(_ m: UserModule) -> some View {
-        HStack(spacing: 6) {
-            Label {
-                Text(m.name).lineLimit(1)
-            } icon: {
-                Image(systemName: m.symbol).foregroundStyle(m.manifest?.tint ?? .wtAccent)
-            }
-            Spacer(minLength: 4)
-            if m.isDev { Image(systemName: "hammer.fill").font(.system(size: 9)).foregroundStyle(.orange).help("Development folder") }
-            if case .failed = m.status {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange)
-            }
-        }
-        .tag("module:" + m.id)
-    }
-
-    private func badge(_ m: LHModule) -> Int {
-        switch m {
-        case .security: return app.security.launchItems.filter { $0.riskLevel == 2 && !$0.disabled }.count + app.security.posture.filter { $0.status == .bad }.count
-        case .installs: return app.installs.isRecording ? 1 : 0
-        case .lab: return app.lab.labRunning ? 1 : 0
-        case .dpi: return app.dpi.status.safeMode || app.dpi.state == .outdated ? 1 : 0
-        case .replay: return app.replay.needsAttention ? 1 : 0
-        default: return 0
-        }
-    }
-
     /// More than a couple of points of the list are below the visible part.
     nonisolated static func continues(_ g: ScrollGeometry) -> Bool {
         g.contentSize.height - (g.contentOffset.y + g.containerSize.height) > 2
-    }
-
-    private func row(_ s: AppSection, badge: Int = 0) -> some View {
-        let m = app.modules.module(for: s)
-        let needs = app.attention(for: s)
-        return HStack(spacing: 6) {
-            Label {
-                Text(s.title)
-            } icon: {
-                Image(systemName: s.symbol).foregroundStyle(s.tint)
-            }
-            Spacer(minLength: 4)
-            if !needs.isEmpty {
-                SidebarAttentionMark(items: needs)
-            }
-            if let m {
-                SidebarUpdateMark(module: m, busy: app.modules.running && app.modules.current == m, required: app.modules.isRequired(m))
-            }
-        }
-        .badge(m == nil && needs.isEmpty ? badge : 0)
-        .tag(s.rawValue)
     }
 }
 
@@ -483,6 +412,7 @@ struct DetailRouter: View {
             case .selfControl: SelfControlView()
             case .assistant: AssistantView()
             case .custom: EmptyView()
+            case .modules: ModulesStoreView()
             }
         }
     }
@@ -786,10 +716,8 @@ struct SidebarSettingsButton: View {
 
 /// A puzzle piece with a plus: opens the Modules window, where modules are added and removed.
 struct SidebarModulesButton: View {
-    @Environment(\.openWindow) private var openWindow
-
     var body: some View {
-        SidebarHeaderButton(symbol: "puzzlepiece.extension.fill", plus: true) { openWindow(id: "modules") }
+        SidebarHeaderButton(symbol: "puzzlepiece.extension.fill", plus: true) { AppModel.shared.openModules() }
             .help(String(localized: "Modules: add or remove what Lighthouse does"))
     }
 }
@@ -833,26 +761,6 @@ struct SidebarHeaderButton: View {
         .buttonStyle(.plain)
         .pointerStyle(.link)
         .onHover { hover = $0 }
-    }
-}
-
-/// The last row of the modules list: opens the Modules window (the only row when nothing is installed).
-struct AddModuleRow: View {
-    private var app: AppModel { AppModel.shared }
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button { openWindow(id: "modules") } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus.circle.fill").foregroundStyle(Color.wtAccent)
-                Text(app.registry.installed.isEmpty ? String(localized: "Add your first module") : String(localized: "Add Module"))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.vertical, 2)
     }
 }
 

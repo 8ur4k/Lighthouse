@@ -116,11 +116,7 @@ struct UserModuleIcon: View {
     let module: UserModule
     var size: CGFloat
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill((module.manifest?.tint ?? .wtAccent).gradient)
-                .frame(width: size, height: size)
-            Image(systemName: module.symbol).font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(.white)
-        }
+        ModuleGlyph(symbol: module.symbol, tint: module.manifest?.tint ?? .wtAccent, size: size)
     }
 }
 

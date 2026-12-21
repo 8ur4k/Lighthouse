@@ -18,7 +18,9 @@ struct LibraryEntry: Codable, Identifiable, Equatable {
     var size: Int64?
     var source: String?
     var updated: String?
+    var category: String?
 
+    var kind: ModuleKind { category.flatMap(ModuleKind.init(rawValue:)) ?? .other }
     var perms: ModulePermissions { permissions ?? ModulePermissions() }
 }
 

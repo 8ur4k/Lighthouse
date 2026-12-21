@@ -11,7 +11,7 @@ enum ModuleTemplate {
         return joined.isEmpty ? "module" : String(joined.prefix(40))
     }
 
-    static func write(to folder: URL, id: String, name: String) throws {
+    static func write(to folder: URL, id: String, name: String, category: ModuleKind = .tools) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let manifest = """
@@ -24,6 +24,7 @@ enum ModuleTemplate {
           "author": "\(NSFullUserName().replacingOccurrences(of: "\"", with: "'"))",
           "icon": "sparkles",
           "color": "teal",
+          "category": "\(category.rawValue)",
           "main": "main.js",
           "lighthouse": 1,
           "permissions": {
@@ -295,7 +296,7 @@ declare const console: { log(...a: any[]): void; info(...a: any[]): void; warn(.
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Lighthouse module",
   "type": "object",
-  "required": ["id", "name", "version"],
+  "required": ["id", "name", "version", "category"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
@@ -307,6 +308,7 @@ declare const console: { log(...a: any[]): void; info(...a: any[]): void; warn(.
     "homepage": { "type": "string" },
     "icon": { "type": "string", "description": "SF Symbols name, e.g. bolt.fill." },
     "color": { "enum": ["blue", "green", "red", "orange", "yellow", "purple", "pink", "teal", "cyan", "mint", "indigo", "brown", "gray", "accent"] },
+    "category": { "enum": ["security", "network", "tools", "other"], "description": "Required. Where the module is listed and which sidebar category it joins when added." },
     "main": { "type": "string", "default": "main.js" },
     "lighthouse": { "type": "integer", "enum": [1], "description": "SDK version the module is written for." },
     "permissions": {
@@ -342,7 +344,8 @@ program that Lighthouse runs **inside itself**, in a sandbox, and shows as its o
 It is **not** a web page, not a Node.js project and not a browser extension. Read this whole file before writing code.
 
 ## Files
-- `module.json` — id, name, version, icon, colour and **permissions** (checked against `module.schema.json`).
+- `module.json` — id, name, version, icon, colour, **category** (required: `security`, `network`, `tools` or `other`)
+  and **permissions** (checked against `module.schema.json`).
 - `main.js` — the module (the file named by `"main"`). One file is best; there is no `import`/`require`.
 - `lighthouse.d.ts` — the complete API (`lh`) with types and comments. **It is the reference: use only what it declares.**
 - `jsconfig.json` — lets editors type-check main.js against lighthouse.d.ts. Keep `// @ts-check` at the top of main.js.

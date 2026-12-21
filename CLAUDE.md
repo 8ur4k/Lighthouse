@@ -471,10 +471,29 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Gated by module: sidebar, Go menu, DetailRouter (`ModuleMissingView`), attention items, insights by area, health score parts,
   Overview cards, sidebar status pills, menu bar panel, mixer menu bar item, AI tools (`AgentTools.module`), `show_in_app`,
   Self Control features (`featureShown`). A new section must be added to `LHModule` with its needs.
-- UI: `UI/Modules/ModulesWindowView.swift` (window id `modules`, ⇧⌘M, puzzle-with-plus button next to the gear; the gear no
-  longer shows the version). Tags: green granted (never asked again), grey asked when added (click on an installed one
-  grants), blue information. Onboarding asks only notifications + App Management. Settings' old Modules tab is "Services".
-- Demo: `--demo-modules a,b|none`, `--demo-show modules-window`, `modules/add/<id>`, `modules/remove/<id>`.
+- UI (redone 2026-12-21, owner: "no bordered cards, Apple design, in the app"): the Modules screen is a section
+  (`AppSection.modules`, `UI/Modules/ModulesStoreView.swift`, state `app.modulesUI`), not a window. Opened by the
+  puzzle-with-plus button, ⇧⌘M, "Add Module" in the sidebar, Overview and onboarding (`app.openModules(page)`). While
+  open it owns the sidebar like the Assistant (`ModulesStoreSidebar`): Discover (hero + rows per category), Installed,
+  the four categories, Create (template / AI / file), Permissions (the old wallet). App Store-like rows (icon, line,
+  maker, Add/Open/Update capsule) and a module page (`ModuleDetailPage`: facts strip, tags, trust card). Search is the
+  toolbar `.searchable`. Sheets (remove, create, Studio, install review) live in `ModuleSheetsHost` on the main window.
+  Shared pieces (`ModuleGlyph`, tags, `RemoveModuleSheet`, `ModuleMissingView`) are in `ModuleParts.swift`.
+  Tags: green granted (never asked again), grey asked when added (click on an installed one grants), blue information.
+  Onboarding asks only notifications + App Management. Settings' old Modules tab is "Services".
+- Categories (`Modules/ModuleCategories.swift`): every module has a kind (`ModuleKind`: security, network, tools, other;
+  `LHModule.kind`, `module.json` "category", REQUIRED for new and development modules — installed copies from before
+  load into Other). The sidebar's module part is the user's categories (`ModuleSidebarLayout`, UserDefaults
+  `moduleSidebar`), like voice-channel categories: `sync` drops removed modules and puts a new one into the automatic
+  category of its kind (made when missing, before a trailing Other); renaming makes a category the user's own (kind nil:
+  the next module of that kind gets a fresh automatic one); deleting moves its modules to Other (made when missing);
+  empty categories stay; a small chevron folds one (the open module stays visible). `SidebarMenuList` is a custom
+  ScrollView (not List): rows report frames in a named space, one `DropDelegate` decides the drop (module → place in a
+  category, header → category order) and draws the insertion line. Right click: category Rename / New / Delete; module
+  Open / Move To / New Category / Remove Module… (the normal removal sheets; script modules trash their data by default).
+- Demo: `--demo-modules a,b|none`, `--demo-show modules-window[/page[/module id]]`, `modules/add/<id>`,
+  `modules/remove/<id>`, `sidebar/<new|rename/n/name|delete/n|collapse/n|move/key/n/i|order/n/i>` (key `module~id`).
+  The self-test layout is built with `persist: false` (an early run wrote into the real defaults).
 
 ## Script modules (2.0, phase 2)
 - A user module is a folder: `module.json` (`ModuleManifest`: reverse-DNS id, `io.lighthouse.` reserved, version, icon,
@@ -518,9 +537,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 
 ## Library, trust card, AI review (2.0, phase 5)
 - Community library = public repo `8ur4k/lighthouse-modules` (local copy `~/repos/lighthouse-modules`): `modules/<id>/` source,
-  `packages/<id>-<version>.lhmodule` (zip, never rebuilt for a version), `index.json` (`scripts/build-index.py`: id = folder,
+  `packages/<id>-<version>.lhmodule` (zip, never rebuilt for a version), `index.json` (`scripts/build-index.py`: id = folder, category required,
   sha256, raw.githubusercontent download). `ModuleLibrary` reads the index (cached in `Modules/library.json`, ≥ 10 min apart,
-  on Modules window open and at start when a library module is installed), downloads only from GitHub hosts, checks the
+  on Modules screen open and at start when a library module is installed), downloads only from GitHub hosts, checks the
   SHA-256 and that id + version match, then the normal review sheet. `UserModule.source == "library"` → its card shows
   "vX available" and the library card "Update…". Demo: `DemoData.libraryEntries` (downloads nothing).
 - Trust card (`ModuleTrustRecord`, `ModuleData/<id>/trust.json`, saved every 60 s and at quit): what Lighthouse counted, never
@@ -534,7 +553,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   dialog → `AIService.reviewModule`. Claude: MCP `module_review_code` (approval card; module id or "pending" = the
   install review sheet) → `module_submit_review` (refused unless the code was handed out this run). The brief stays
   English (`ModuleCode.reviewBrief`); answers come in the interface language. Demo: `--demo-show approve` approves
-  the oldest card, `trust-card` opens it, `modules-window/community` scrolls there.
+  the oldest card, `trust-card` opens it, `modules-window/<page>/<id>` opens a page / module.
 
 ## Studio (2.0, phase 3): an AI builds a module over MCP
 - `ModuleStudio` (`userModules.studio`): ONE development module an agent may work on until the user stops it (not

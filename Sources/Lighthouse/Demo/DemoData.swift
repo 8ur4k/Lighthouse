@@ -107,9 +107,34 @@ enum DemoData {
             let parts = (route.first ?? "").split(separator: "/").map(String.init)
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
+                // modules-window[/page[/module]]: the Modules screen on a page (discover, installed, security, network,
+                // tools, other, create, permissions), optionally a module's page (official id or script module id).
                 if parts.first == "modules-window" {
-                    DemoCaption.shared.modulesRequest += 1
-                    if parts.count > 1 { let a = parts[1]; DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DemoCaption.shared.modulesScroll = a } }
+                    let pages: [String: ModulesUI.Page] = ["discover": .discover, "community": .discover, "installed": .installed,
+                                                           "create": .create, "permissions": .permissions]
+                    let page = parts.count > 1 ? (pages[parts[1]] ?? ModuleKind(rawValue: parts[1]).map { .category($0) }) : nil
+                    app.openModules(page)
+                    if parts.count > 2 {
+                        app.modulesUI.detail = LHModule(rawValue: parts[2]).map { .official($0) } ?? .script(parts[2])
+                    }
+                    return
+                }
+                // sidebar/<op>/…: category operations for checks (new, rename/<n>/<name>, delete/<n>, collapse/<n>,
+                // move/<key>/<n>/<index>, order/<n>/<index>); n = the category's position.
+                if parts.first == "sidebar", parts.count > 1 {
+                    let l = app.moduleSidebar
+                    @MainActor func cat(_ i: Int) -> String? { parts.count > i ? Int(parts[i]).flatMap { l.categories.indices.contains($0) ? l.categories[$0].id : nil } : nil }
+                    withAnimation(.snappy) {
+                        switch parts[1] {
+                        case "new": l.create()
+                        case "rename": if let c = cat(2), parts.count > 3 { l.rename(c, to: parts[3]) }
+                        case "delete": if let c = cat(2) { l.delete(c) }
+                        case "collapse": if let c = cat(2) { l.toggle(c) }
+                        case "move": if parts.count > 4, let c = cat(3) { l.move(item: parts[2].replacingOccurrences(of: "~", with: ":"), to: c, at: Int(parts[4]) ?? 0) }
+                        case "order": if let c = cat(2), parts.count > 3 { l.moveCategory(c, to: Int(parts[3]) ?? 0) }
+                        default: break
+                        }
+                    }
                     return
                 }
                 // approve: approves the oldest waiting approval card (demo only, for scripted agent checks).
@@ -117,7 +142,7 @@ enum DemoData {
                 if parts.first == "trust-card" { app.userModuleID = app.userModules.modules.first?.id; app.section = .custom; DemoCaption.shared.trustCard += 1; return }
                 // module-install/<absolute path>: the review sheet for a module file or folder.
                 if parts.first == "studio" {
-                    DemoCaption.shared.modulesRequest += 1
+                    app.openModules(.create)
                     if parts.count > 1, let m = app.userModules.modules.first { app.userModules.startStudio(m, agent: "Claude Code"); app.userModules.studio?.writes = 7; app.userModuleID = m.id; app.section = .custom }
                     else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { DemoCaption.shared.studioRequest += 1 } }
                     return
@@ -527,8 +552,6 @@ final class DemoCaption {
     var modulesRequest = 0
     var moduleInstall: String?
     var studioRequest = 0
-    /// `modules-window/<anchor>` scrolls the Modules window (e.g. community).
-    var modulesScroll: String?
     var trustCard = 0
 }
 
@@ -538,7 +561,7 @@ struct DemoCaptionView: View {
     var body: some View {
         caption
             .onChange(of: DemoCaption.shared.settingsRequest) { _, _ in openSettings() }
-            .onChange(of: DemoCaption.shared.modulesRequest) { _, _ in openWindow(id: "modules") }
+            .onChange(of: DemoCaption.shared.modulesRequest) { _, _ in AppModel.shared.openModules() }
     }
 
     @ViewBuilder private var caption: some View {

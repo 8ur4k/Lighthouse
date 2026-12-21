@@ -57,7 +57,7 @@ struct OnboardingView: View {
         app.prefs.onboardingDone = true
         dismiss()
         // A new install has no module yet: the Modules window is the next step.
-        if first && app.registry.installed.isEmpty { openWindow(id: "modules") }
+        if first && app.registry.installed.isEmpty { app.openModules() }
     }
 
     private var appManagementText: String {
