@@ -242,6 +242,11 @@ enum ModuleSelfTest {
         if case .success(let m) = ModuleManifest.load(folder: nocat, requireCategory: false) { check(m.kind == .other, "old copy without category lands in Other") } else { check(false, "old copy without category loads") }
         check(man.kind == .tools, "template has a category (\(man.kind.rawValue))")
 
+        // A community module cannot pass itself off as Lighthouse's own.
+        check(ModuleManifest.claimsLighthouse("Lighthouse") && ModuleManifest.claimsLighthouse("LİGHTHOUSE team")
+              && ModuleManifest.claimsLighthouse("Light-House") && !ModuleManifest.claimsLighthouse("8ur4k")
+              && !ModuleManifest.claimsLighthouse(nil), "author Lighthouse is refused")
+
         // Vault: only places that hold something are asked about; sizes and counts are measured.
         do {
             let v = root.appendingPathComponent("vault", isDirectory: true)
