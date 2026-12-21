@@ -79,6 +79,7 @@ struct SidebarMenuList: View {
     @ViewState private var mark: SidebarDropMark?
     @ViewState private var renaming: String?
     @ViewState private var draft = ""
+    @ViewState private var clickWatch = SidebarClickWatch()
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -89,10 +90,12 @@ struct SidebarMenuList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
                 coreRows
+                Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 0.5)
+                    .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
+                addRow
                 ForEach(layout.categories) { c in
                     categoryBlock(c, keys: keys)
                 }
-                footer
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
             .coordinateSpace(.named(Self.space))
@@ -107,6 +110,12 @@ struct SidebarMenuList: View {
         .scrollIndicators(.never)
         .onScrollGeometryChange(for: Bool.self, of: Sidebar.continues) { _, v in onMoreBelow(v) }
         .task(id: signature) { layout.sync(installed) }
+        // Renaming ends with any click outside the name field (another category, a module, empty space): it is saved.
+        .onChange(of: renaming) { _, r in
+            if r == nil { clickWatch.stop() } else { clickWatch.start { commitRename() } }
+        }
+        .onChange(of: nameFocused) { _, f in if !f && renaming != nil { commitRename() } }
+        .onDisappear { clickWatch.stop() }
     }
 
     // MARK: Rows
@@ -184,12 +193,19 @@ struct SidebarMenuList: View {
             dragging = .category(c.id)
             return NSItemProvider(object: ("lighthouse-category:" + c.id) as NSString)
         }
-        .contextMenu {
-            Button { startRename(c) } label: { Label("Rename", systemImage: "pencil") }
-            Button { startRename(id: l.create(after: c.id)) } label: { Label("New Category", systemImage: "folder.badge.plus") }
-            Divider()
-            Button(role: .destructive) { withAnimation(.snappy) { l.delete(c.id) } } label: { Label("Delete Category", systemImage: "trash") }
-                .disabled(!l.canDelete(c))
+        .background(SidebarRightClick { app.modulesUI.sidebarMenu = "h:" + c.id })
+        .popover(isPresented: menuBinding("h:" + c.id), arrowEdge: .trailing) {
+            SidebarMenu {
+                SidebarMenuRow(title: String(localized: "Rename"), symbol: "pencil", tint: .orange) { app.modulesUI.sidebarMenu = nil; startRename(c) }
+                SidebarMenuRow(title: String(localized: "New Category"), symbol: "folder.fill.badge.plus", tint: .blue) {
+                    app.modulesUI.sidebarMenu = nil; startRename(id: l.create(after: c.id))
+                }
+                Divider().padding(.vertical, 3).padding(.horizontal, 6)
+                SidebarMenuRow(title: String(localized: "Delete Category"), symbol: "trash.fill", tint: .red, danger: true,
+                               enabled: l.canDelete(c)) {
+                    app.modulesUI.sidebarMenu = nil; withAnimation(.snappy) { l.delete(c.id) }
+                }
+            }
         }
         .help(c.items.isEmpty ? "" : String(localized: "Deleting a category keeps its modules: they move to Other."))
         .sidebarFrame("h:" + c.id)
@@ -215,50 +231,43 @@ struct SidebarMenuList: View {
             dragging = .item(key)
             return NSItemProvider(object: ("lighthouse-module:" + key) as NSString)
         }
-        .contextMenu { itemMenu(key, in: c) }
+        .background(SidebarRightClick { app.modulesUI.sidebarMenu = "i:" + key })
+        .popover(isPresented: menuBinding("i:" + key), arrowEdge: .trailing) { itemMenu(key, in: c) }
         .sidebarFrame("i:" + key)
     }
 
-    @ViewBuilder private func itemMenu(_ key: String, in c: SidebarCategory) -> some View {
-        let l = app.moduleSidebar
-        Button { open(key) } label: { Label("Open", systemImage: "arrow.up.forward.app") }
-        let others = l.categories.filter { $0.id != c.id }
-        if !others.isEmpty {
-            Menu {
-                ForEach(others) { o in
-                    Button(o.title) { withAnimation(.snappy) { l.move(item: key, to: o.id, at: o.items.count) } }
-                }
-            } label: { Label("Move To", systemImage: "folder") }
+    private func itemMenu(_ key: String, in c: SidebarCategory) -> some View {
+        SidebarMenu {
+            SidebarMenuRow(title: String(localized: "New Category"), symbol: "folder.fill.badge.plus", tint: .blue) {
+                app.modulesUI.sidebarMenu = nil; startRename(id: app.moduleSidebar.create(after: c.id))
+            }
+            Divider().padding(.vertical, 3).padding(.horizontal, 6)
+            SidebarMenuRow(title: String(localized: "Remove Module…"), symbol: "trash.fill", tint: .red, danger: true) {
+                app.modulesUI.sidebarMenu = nil; app.modulesUI.requestRemoval(key)
+            }
         }
-        Button {
-            startRename(id: l.create(after: c.id))
-        } label: { Label("New Category", systemImage: "folder.badge.plus") }
-        Divider()
-        Button(role: .destructive) { app.modulesUI.requestRemoval(key) } label: { Label("Remove Module…", systemImage: "trash") }
     }
 
-    private var footer: some View {
+    private func menuBinding(_ id: String) -> Binding<Bool> {
+        Binding(get: { app.modulesUI.sidebarMenu == id }, set: { if !$0 && app.modulesUI.sidebarMenu == id { app.modulesUI.sidebarMenu = nil } })
+    }
+
+    /// Add Module and a new category, at the top of the modules part.
+    private var addRow: some View {
         HStack(spacing: 4) {
             SidebarItemRow(symbol: "plus.circle.fill", tint: .wtAccent,
                            title: app.sidebarModules.isEmpty ? String(localized: "Add your first module") : String(localized: "Add Module"))
-                .foregroundStyle(.secondary)
                 .onTapGesture { app.openModules() }
             Button { startRename(id: app.moduleSidebar.create()) } label: {
-                Image(systemName: "folder.badge.plus").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                Image(systemName: "folder.fill.badge.plus").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("New Category")
         }
-        .padding(.top, 12)
     }
 
     // MARK: Actions
-
-    private func open(_ key: String) {
-        if key.hasPrefix("module:") { app.userModuleID = String(key.dropFirst(7)); app.section = .custom }
-        else if let s = AppSection(rawValue: key) { app.section = s }
-    }
 
     private func badge(_ m: LHModule) -> Int {
         switch m {
@@ -282,8 +291,12 @@ struct SidebarMenuList: View {
     }
 
     private func commitRename() {
-        if let id = renaming { app.moduleSidebar.rename(id, to: draft) }
+        guard let id = renaming else { return }
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An empty name keeps the old one.
+        if !name.isEmpty { app.moduleSidebar.rename(id, to: name) }
         renaming = nil
+        nameFocused = false
     }
 
     // MARK: Drag and drop
@@ -374,6 +387,104 @@ private struct SidebarDropDelegate: DropDelegate {
             perform(m)
             return true
         }
+    }
+}
+
+// MARK: - Right-click menu (our own: coloured icons, delete in red; the system menu shows neither)
+
+/// Catches a right click (or Ctrl+click) on the view it sits behind.
+struct SidebarRightClick: NSViewRepresentable {
+    var action: () -> Void
+
+    final class CatcherView: NSView {
+        var action: (() -> Void)?
+        private var monitor: Any?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] e in
+                guard let self, let w = self.window, e.window === w else { return e }
+                if e.type == .leftMouseDown && !e.modifierFlags.contains(.control) { return e }
+                guard self.bounds.contains(self.convert(e.locationInWindow, from: nil)) else { return e }
+                let a = self.action
+                DispatchQueue.main.async { a?() }
+                return nil
+            }
+        }
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
+
+    func makeNSView(context: Context) -> CatcherView { let v = CatcherView(); v.action = action; return v }
+    func updateNSView(_ v: CatcherView, context: Context) { v.action = action }
+}
+
+struct SidebarMenu<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) { content() }
+            .padding(5)
+            .frame(width: 210)
+    }
+}
+
+struct SidebarMenuRow: View {
+    var title: String
+    var symbol: String
+    var tint: Color
+    var danger = false
+    var enabled = true
+    var action: () -> Void
+    @ViewState private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.gradient))
+                Text(title)
+                    .font(.system(size: 13, weight: danger ? .semibold : .regular))
+                    .foregroundStyle(danger ? Color.red : Color.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(hover && enabled ? (danger ? Color.red.opacity(0.16) : Color.primary.opacity(0.08)) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .onHover { hover = $0 }
+    }
+}
+
+/// While a category name is edited: any click that does not land in a text field ends the editing (the click itself
+/// still does what it does).
+@MainActor
+final class SidebarClickWatch {
+    private var monitor: Any?
+
+    func start(_ end: @escaping @MainActor () -> Void) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { e in
+            if let w = e.window, let hit = w.contentView?.hitTest(w.contentView!.convert(e.locationInWindow, from: nil)),
+               hit is NSText || hit is NSTextField || hit.superview is NSTextField {
+                return e
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { end() } }
+            return e
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }
 

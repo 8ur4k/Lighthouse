@@ -717,7 +717,7 @@ struct SidebarSettingsButton: View {
 /// A puzzle piece with a plus: opens the Modules window, where modules are added and removed.
 struct SidebarModulesButton: View {
     var body: some View {
-        SidebarHeaderButton(symbol: "puzzlepiece.extension.fill", plus: true) { AppModel.shared.openModules() }
+        SidebarHeaderButton(symbol: "puzzlepiece.extension.fill") { AppModel.shared.openModules() }
             .help(String(localized: "Modules: add or remove what Lighthouse does"))
     }
 }

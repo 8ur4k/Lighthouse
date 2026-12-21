@@ -498,8 +498,11 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   the next module of that kind gets a fresh automatic one); deleting moves its modules to Other (made when missing);
   empty categories stay; a small chevron folds one (the open module stays visible). `SidebarMenuList` is a custom
   ScrollView (not List): rows report frames in a named space, one `DropDelegate` decides the drop (module → place in a
-  category, header → category order) and draws the insertion line. Right click: category Rename / New / Delete; module
-  Open / Move To / New Category / Remove Module… (the normal removal sheets; script modules trash their data by default).
+  category, header → category order) and draws the insertion line. Right click: our own popover menu (`SidebarRightClick` +
+  `SidebarMenuRow`: coloured icons, delete in red; SwiftUI's contextMenu shows neither): category Rename / New / Delete;
+  module New Category / Remove Module… (owner dropped Open and Move To). A rename is saved by any click outside the field
+  (`SidebarClickWatch`) or Return; Esc cancels. Add Module + new category sit at the top, under a line after the
+  Assistant. Demo: `--demo-show sidebar-menu/<h~n|i~key>`.
 - Demo: `--demo-modules a,b|none`, `--demo-show modules-window[/page[/module id]]`, `modules/add/<id>`,
   `modules/remove/<id>`, `sidebar/<new|rename/n/name|delete/n|collapse/n|move/key/n/i|order/n/i>` (key `module~id`).
   The self-test layout is built with `persist: false` (an early run wrote into the real defaults).
