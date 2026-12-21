@@ -247,6 +247,11 @@ enum ModuleSelfTest {
               && ModuleManifest.claimsLighthouse("Light-House") && !ModuleManifest.claimsLighthouse("8ur4k")
               && !ModuleManifest.claimsLighthouse(nil), "author Lighthouse is refused")
 
+        // The publisher shown for a library module is the GitHub account in its id.
+        check(ModuleLibrary.githubUser(fromID: "io.github.ada-example.pomodoro") == "ada-example"
+              && ModuleLibrary.githubUser(fromID: "com.example.x") == nil
+              && ModuleLibrary.githubUser(fromID: "io.github.-bad.x") == nil, "publisher from the id")
+
         // Vault: only places that hold something are asked about; sizes and counts are measured.
         do {
             let v = root.appendingPathComponent("vault", isDirectory: true)
