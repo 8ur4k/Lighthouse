@@ -407,7 +407,11 @@ final class PermissionCenter: NSObject {
         if activeObserver == nil {
             activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.appManagement != .granted else { return }
+                    guard let self else { return }
+                    // Coming back from System Settings: a permission given there shows at once.
+                    let fda: State = PermissionCenter.hasFullDiskAccess() ? .granted : .denied
+                    if self.fullDiskAccess != fda { self.fullDiskAccess = fda }
+                    guard self.appManagement != .granted else { return }
                     self.refreshAppManagement(probe: true)
                 }
             }
