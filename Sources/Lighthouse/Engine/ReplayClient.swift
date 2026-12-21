@@ -235,6 +235,13 @@ final class ReplayClient {
                         if dirChanged { reloadRecordings() }
                     }
                     configLoaded = true
+                    // The default save shortcut became ⌘0: a copy still on the old default (⌥F10) moves once.
+                    if !UserDefaults.standard.bool(forKey: "replayHotkeyCmd0") {
+                        UserDefaults.standard.set(true, forKey: "replayHotkeyCmd0")
+                        if config.saveHotkey == .legacySave && config.toggleHotkey != .defaultSave {
+                            update { $0.saveHotkey = .defaultSave }
+                        }
+                    }
                 }
                 if let s = try? await request(ReplayCmd.subscribe, timeout: 6) { apply(status: s) }
             } catch {

@@ -51,7 +51,7 @@ final class ModuleUpdates {
             case .dpi:
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:
-                return String(localized: "Replay Buffer stops and tells you when the microphone is on but its permission is missing, instead of recording clips without your voice.")
+                return String(localized: "The default shortcut for saving a clip is now ⌘0.")
             }
         }
     }

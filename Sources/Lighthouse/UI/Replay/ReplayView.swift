@@ -137,7 +137,7 @@ private struct ReplayInstallCard: View {
                            subtitle: String(localized: "A small menu bar app that runs independently of Lighthouse"))
                 VStack(alignment: .leading, spacing: 10) {
                     RFeature(symbol: "keyboard", title: String(localized: "Instant capture with the shortcut of your choice"),
-                             detail: String(localized: "⌥F10 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor."))
+                             detail: String(localized: "⌘0 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor."))
                     RFeature(symbol: "eye.slash.fill", title: String(localized: "Censor or hide apps, or record only the chosen ones"),
                              detail: String(localized: "Blur the windows of an app like WhatsApp or hide them as if they weren't there; or record only the apps you choose, like Discord. The sound of these apps stays out of the recording too."))
                     RFeature(symbol: "mic.fill", title: String(localized: "Microphone priority and noise suppression"),

@@ -12,7 +12,7 @@ public enum Replay {
     /// Control protocol version (the app calls an older installed service "outdated").
     public static let version = 1
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 17
+    public static let serviceBuild = 18
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, buffer and control socket: one folder, removed as a whole on uninstall.
@@ -64,8 +64,10 @@ public struct ReplayHotkey: Codable, Hashable, Sendable {
         self.keyCode = keyCode
         self.modifiers = modifiers
     }
-    /// ⌥F10, like the well-known "instant replay" shortcut.
-    public static let defaultSave = ReplayHotkey(keyCode: UInt32(kVK_F10), modifiers: UInt32(optionKey))
+    /// ⌘0 (owner's choice, 2026-12-21). Until then it was ⌥F10 (`legacySave`); Lighthouse moves a copy still on that
+    /// old default to the new one once.
+    public static let defaultSave = ReplayHotkey(keyCode: UInt32(kVK_ANSI_0), modifiers: UInt32(cmdKey))
+    public static let legacySave = ReplayHotkey(keyCode: UInt32(kVK_F10), modifiers: UInt32(optionKey))
 
     public var display: String {
         var s = ""

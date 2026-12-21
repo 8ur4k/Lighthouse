@@ -3229,7 +3229,7 @@
 "…(shortened)" = "…(kısaltıldı)";
 "↑ Today" = "↑ Bugün";
 "↓ Today" = "↓ Bugün";
-"⌥F10 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor." = "Varsayılan ⌥F10. Basınca tampondaki son dakikalar kaydedilir ve bir bildirim çıkar; bildirime tıklarsanız düzenleyici açılır.";
+"⌘0 by default. Pressing it saves the last minutes in the buffer and shows a notice; click the notice to open the editor." = "Varsayılan ⌘0. Basınca tampondaki son dakikalar kaydedilir ve bir bildirim çıkar; bildirime tıklarsanız düzenleyici açılır.";
 "⌫ clears · ⎋ cancels" = "⌫ temizler · ⎋ vazgeçer";
 
 "Not Now" = "Şimdi Değil";
@@ -4307,3 +4307,4 @@
 "Full Disk Access stays with Lighthouse: macOS does not let an app ask for it again, so a module added later can use it at once. You can turn it off in Modules › Permissions." = "Tam Disk Erişimi Lighthouse'ta kalır: macOS bir uygulamanın bu izni yeniden istemesine izin vermez, böylece sonradan eklenen bir modül onu hemen kullanabilir. İstersen Modüller › İzinler'den kapatabilirsin.";
 "Full Disk Access granted" = "Tam Disk Erişimi verildi";
 "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". Turn on \"Lighthouse\" itself in the list (\"io.lighthouse.helper\" is the helper service, a separate entry for Install Detective); if it is not there, press + and choose Lighthouse in Applications." = "Mail, Mesajlar, Safari ve bazı sistem klasörleri okunamıyor; boyutları \"erişilemeyen\" olarak sayılıyor. Listede \"Lighthouse\"un kendisini aç (\"io.lighthouse.helper\" yardımcı servistir, Kurulum Dedektifi için ayrı bir kayıttır); listede yoksa + ile Uygulamalar'dan Lighthouse'u seç.";
+"The default shortcut for saving a clip is now ⌘0." = "Klip kaydetmenin varsayılan kısayolu artık ⌘0.";
