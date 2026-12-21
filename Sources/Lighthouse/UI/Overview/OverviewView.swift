@@ -338,7 +338,6 @@ private struct ConsumerList: View {
 
 /// Shown on Overview while no module is installed: Lighthouse does only what the user adds.
 private struct FirstModuleCard: View {
-    @Environment(\.openWindow) private var openWindow
     var body: some View {
         Card(padding: 20) {
             HStack(spacing: 18) {
@@ -352,7 +351,7 @@ private struct FirstModuleCard: View {
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 10)
-                Button { openWindow(id: "modules") } label: {
+                Button { AppModel.shared.openModules() } label: {
                     Label("Browse Modules", systemImage: "plus").padding(.horizontal, 6)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)

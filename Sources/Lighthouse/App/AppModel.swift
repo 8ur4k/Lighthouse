@@ -6,6 +6,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
     /// A script module (`AppModel.userModuleID` says which).
     case custom
+    /// The Modules screen: add, remove and make modules (takes over the sidebar like the Assistant).
+    case modules
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -25,6 +27,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .selfControl: return String(localized: "Self Control")
         case .assistant: return String(localized: "Assistant")
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.name } ?? String(localized: "Module")
+        case .modules: return String(localized: "Modules")
         }
     }
     var symbol: String {
@@ -45,6 +48,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .selfControl: return "waveform.path.ecg"
         case .assistant: return "sparkles"
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.symbol } ?? "puzzlepiece.fill"
+        case .modules: return "puzzlepiece.extension.fill"
         }
     }
     var tint: Color {
@@ -65,6 +69,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .selfControl: return .cyan
         case .assistant: return .pink
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.manifest?.tint } ?? .wtAccent
+        case .modules: return .wtAccent
         }
     }
 }
@@ -169,6 +174,9 @@ final class AppModel {
     /// Script modules (written by the user or someone else) and the one shown when `section == .custom`.
     let userModules = UserModuleStore()
     var userModuleID: String?
+    /// The sidebar's module categories and the Modules screen's state.
+    let moduleSidebar = ModuleSidebarLayout()
+    let modulesUI = ModulesUI()
 
     var section: AppSection = .overview
     var networkTab: NetworkTab = .apps

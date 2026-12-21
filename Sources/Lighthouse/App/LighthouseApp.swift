@@ -33,16 +33,6 @@ struct LighthouseApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { LighthouseCommands(app: app) }
 
-        // Add and remove modules (Lighthouse 2.0).
-        Window("Modules", id: "modules") {
-            ModulesWindowView()
-                .preferredColorScheme(.dark)
-                .tint(.wtAccent)
-                .liveLanguage()
-        }
-        .defaultSize(width: 1040, height: 760)
-        .windowToolbarStyle(.unified(showsTitle: false))
-
         Settings {
             SettingsView()
                 .preferredColorScheme(.dark)
@@ -237,7 +227,7 @@ struct LighthouseCommands: Commands {
             }
         }
         CommandGroup(after: .appSettings) {
-            Button("Modules…") { openWindow(id: "modules") }.keyboardShortcut("m", modifiers: [.command, .shift])
+            Button("Modules…") { app.openModules(); openWindow(id: "main") }.keyboardShortcut("m", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .help) {
             Button("Show Lighthouse Data Folder") {

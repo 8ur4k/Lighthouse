@@ -151,7 +151,8 @@ final class UserModuleStore {
         m.sessionStart = Date()
         m.node = nil
         m.overview = nil
-        switch ModuleManifest.load(folder: m.folder) {
+        // Installed copies from before categories keep working (in "Other"); a development folder must name one.
+        switch ModuleManifest.load(folder: m.folder, requireCategory: m.isDev) {
         case .failure(let p):
             m.problem = p.message
             m.status = .failed(p.message)
@@ -294,7 +295,7 @@ final class UserModuleStore {
     // MARK: Create
 
     /// Writes the template into a new folder and adds it as a development module.
-    func create(name: String, in parent: URL) throws -> UserModule {
+    func create(name: String, in parent: URL, category: ModuleKind = .tools) throws -> UserModule {
         let slug = ModuleTemplate.slug(name)
         var folder = parent.appendingPathComponent(name, isDirectory: true)
         var n = 2
@@ -302,7 +303,7 @@ final class UserModuleStore {
             folder = parent.appendingPathComponent("\(name) \(n)", isDirectory: true); n += 1
         }
         let id = "local.\(NSUserName().lowercased().filter { $0.isLetter || $0.isNumber }.ifEmpty("me")).\(slug)"
-        try ModuleTemplate.write(to: folder, id: uniqueID(id), name: name)
+        try ModuleTemplate.write(to: folder, id: uniqueID(id), name: name, category: category)
         return link(folder: folder)!
     }
 

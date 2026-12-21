@@ -45,7 +45,7 @@ enum ModuleSelfTest {
         func module(_ name: String, perms: String, code: String) -> Harness? {
             let f = root.appendingPathComponent(name)
             try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
-            try? #"{"id":"local.test.\#(name)","name":"\#(name)","version":"1.0","lighthouse":1,"permissions":\#(perms)}"#
+            try? #"{"id":"local.test.\#(name)","name":"\#(name)","version":"1.0","category":"tools","lighthouse":1,"permissions":\#(perms)}"#
                 .write(to: f.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
             try? code.write(to: f.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
             guard case .success(let m) = ModuleManifest.load(folder: f) else { check(false, "\(name) manifest"); return nil }
@@ -114,7 +114,7 @@ enum ModuleSelfTest {
         } else {
             let f = root.appendingPathComponent("native")
             try? FileManager.default.createDirectory(at: f.appendingPathComponent("native"), withIntermediateDirectories: true)
-            try? #"{"id":"local.test.native","name":"Native","version":"1.0","lighthouse":1,"permissions":{"native":true}}"#
+            try? #"{"id":"local.test.native","name":"Native","version":"1.0","category":"tools","lighthouse":1,"permissions":{"native":true}}"#
                 .write(to: f.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
             try? """
             lh.define({
@@ -233,6 +233,37 @@ enum ModuleSelfTest {
         try? #"{"id":"io.lighthouse.fake","name":"x","version":"1"}"#.write(to: bad.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
         try? "".write(to: bad.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
         if case .failure = ModuleManifest.load(folder: bad) { check(true, "reserved id refused") } else { check(false, "reserved id refused") }
+        // Category: required for new and development modules, tolerated for copies installed before it existed.
+        let nocat = root.appendingPathComponent("nocategory")
+        try? FileManager.default.createDirectory(at: nocat, withIntermediateDirectories: true)
+        try? #"{"id":"local.test.nocat","name":"x","version":"1"}"#.write(to: nocat.appendingPathComponent("module.json"), atomically: true, encoding: .utf8)
+        try? "".write(to: nocat.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+        if case .failure(let p) = ModuleManifest.load(folder: nocat) { check(p.message.contains("category"), "missing category refused") } else { check(false, "missing category refused") }
+        if case .success(let m) = ModuleManifest.load(folder: nocat, requireCategory: false) { check(m.kind == .other, "old copy without category lands in Other") } else { check(false, "old copy without category loads") }
+        check(man.kind == .tools, "template has a category (\(man.kind.rawValue))")
+
+        // Sidebar categories: auto categories, rename makes it the user's own, delete moves modules to Other.
+        do {
+            let l = ModuleSidebarLayout(persist: false)
+            l.sync([(key: "network", kind: .network), (key: "storage", kind: .tools), (key: "module:a.b", kind: .other)])
+            check(l.categories.map { $0.kind } == [.network, .tools, .other], "auto categories in kind order, Other last")
+            let net = l.categories[0].id
+            l.rename(net, to: "Mine")
+            l.sync([(key: "network", kind: .network), (key: "storage", kind: .tools), (key: "module:a.b", kind: .other), (key: "dpi", kind: .network)])
+            check(l.categories.count == 4 && l.categories[0].items == ["network"] && l.categories[2].kind == .network && l.categories[2].items == ["dpi"],
+                  "a renamed category is not joined; a new automatic one is made before Other")
+            l.delete(net)
+            check(l.categories.last?.items == ["module:a.b", "network"], "deleting a category moves its modules to Other")
+            let tools = l.categories[0].id
+            l.move(item: "storage", to: l.categories.last!.id, at: 0)
+            check(l.categories[0].items.isEmpty && l.categories.first?.id == tools, "a category stays when it becomes empty")
+            l.moveCategory(tools, to: l.categories.count)
+            check(l.categories.last?.id == tools, "categories move")
+            l.sync([(key: "dpi", kind: .network)])
+            check(l.categories.flatMap(\.items) == ["dpi"] && l.categories.count == 3, "removed modules leave, empty categories stay")
+            let other = l.categories.first { $0.kind == .other }!
+            check(l.canDelete(other), "empty Other can be deleted")
+        }
         check(ModuleManifest.compare("1.10", "1.9") == .orderedDescending, "version compare 1.10 > 1.9")
         check(UserModuleStore.hosts(in: "fetch('https://api.x.com/a'); 'wss://live.y.io'") == ["api.x.com", "live.y.io"], "hosts found in code")
 
