@@ -102,6 +102,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
+        if let i = args.firstIndex(of: "--fda-check"), i + 1 < args.count {   // <report>: which Full Disk Access probes open (run via open -n)
+            var out = "bundle \(Bundle.main.bundlePath)\nid \(Bundle.main.bundleIdentifier ?? "-")\n"
+            for p in PermissionCenter.fdaProbes {
+                let fd = open(p, O_RDONLY)
+                out += "\(fd >= 0 ? "OK  " : "FAIL") \(p) errno=\(fd >= 0 ? 0 : errno)\n"
+                if fd >= 0 { close(fd) }
+            }
+            out += "result \(PermissionCenter.hasFullDiskAccess())\n"
+            try? out.write(toFile: args[i + 1], atomically: true, encoding: .utf8)
+            exit(0)
+        }
         if args.contains("--self-selftest") {   // Self Control: own processes, CPU split, rating scale; no permissions
             let ok = MainActor.assumeIsolated { SelfControlSelfTest.run() }
             exit(ok ? 0 : 1)

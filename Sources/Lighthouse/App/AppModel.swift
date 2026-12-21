@@ -755,6 +755,12 @@ final class AppModel {
         default:
             break
         }
+        // While a module waits for it, Full Disk Access is read every 5 s (one open()), so a grant shows at once.
+        if permissions.fullDiskAccess == .denied && !modulesUsing(.fullDiskAccess).isEmpty && !WT.isDemo
+            && PermissionCenter.hasFullDiskAccess() {
+            permissions.fullDiskAccess = .granted
+            log(.system, String(localized: "Full Disk Access granted"), detail: String(localized: "Modules"), severity: 0)
+        }
         if permissions.fullDiskAccess == .denied && !modulesUsing(.fullDiskAccess).isEmpty {
             list.append(Insight(id: "fda", area: .system, severity: .notice, title: String(localized: "Full Disk Access not granted"),
                                 detail: String(localized: "Storage analysis, privacy permissions and some security checks stay incomplete."), symbol: "lock.open", action: .permissions, actionTitle: String(localized: "Grant Access")))
