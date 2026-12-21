@@ -207,8 +207,8 @@ extension AppModel {
             case .dpiService: if dpi.state != .notInstalled { _ = await dpi.uninstall() }
             case .replayService: if replay.state != .notInstalled { await replay.uninstall(deleteRecordings: false) }
             case .helper: if helper.isInstalled { _ = await helper.uninstall(keepInstallBackups: keep.contains("installs.reports")) }
-            // Full Disk Access is kept: no app can ask for it again (the user would have to add Lighthouse by hand), and a
-            // reset made System Settings show a stale "on" row that granted nothing (found 2026-12-21 after Remove All).
+            // Full Disk Access is kept: no app can ask for it again (the user would have to add Lighthouse by hand, and the
+            // list also holds io.lighthouse.helper, easily turned on instead: 2026-12-21 after Remove All).
             // It shows under Permissions as held but unused, where the user can turn it off.
             case .bluetooth, .systemAudio: await releasePermission(c)
             default: break

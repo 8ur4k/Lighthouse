@@ -64,9 +64,8 @@ extension AppModel {
         if p.fullDiskAccess == .denied {
             list.append(AttentionItem(id: "storage-fda", section: .storage, level: .limited, symbol: "lock.shield",
                                       title: String(localized: "Full Disk Access not granted"),
-                                      detail: String(localized: "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". If Lighthouse already looks turned on in the list, macOS kept a broken entry: press Repair, then in the list that opens remove Lighthouse with − if it is still there and drag in Lighthouse from the Finder window (or press + and choose it)."),
+                                      detail: String(localized: "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". Turn on \"Lighthouse\" itself in the list (\"io.lighthouse.helper\" is the helper service, a separate entry for Install Detective); if it is not there, press + and choose Lighthouse in Applications."),
                                       actions: [.init(title: String(localized: "Open Settings"), prominent: true) { PermissionCenter.openSettings("fda") },
-                                                .init(title: String(localized: "Repair")) { AppModel.shared.permissions.repairFullDiskAccess() },
                                                 .init(title: String(localized: "Check Again")) { AppModel.shared.permissions.refresh(); AppModel.shared.evaluate() }]))
         }
 

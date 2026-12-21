@@ -429,23 +429,6 @@ final class PermissionCenter: NSObject {
         if selfUpdateBlock != b { selfUpdateBlock = b }
     }
 
-    /// Repairs a Full Disk Access entry macOS keeps but no longer honours (after `tccutil reset` System Settings may
-    /// show Lighthouse turned on while nothing is granted, and turning it off/on does not help): removes the entry,
-    /// tries a protected file so Lighthouse is listed again, opens the pane and shows the app in Finder to drag in.
-    func repairFullDiskAccess() {
-        guard !WT.isDemo else { return }
-        Task {
-            let id = WT.appBundleID
-            _ = await Task.detached { Shell.runFull("/usr/bin/tccutil", ["reset", "SystemPolicyAllFiles", id], timeout: 20) }.value
-            _ = PermissionCenter.hasFullDiskAccess()
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            PermissionCenter.openSettings("fda")
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-            refresh()
-        }
-    }
-
     nonisolated static var fdaProbes: [String] {
         [NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db",
          NSHomeDirectory() + "/Library/Safari/Bookmarks.plist",
