@@ -38,6 +38,9 @@ It shows what is going on and why, and lets you act on it in one click.
 
 The interface is in **English** and **Turkish** (Settings › General › Language).
 
+> **2.0: Lighthouse is modular.** Out of the box it is Overview, Self Control and the Assistant; every feature below is a
+> **module** you add from the Modules screen (and remove again without leftovers). See [Modules](#-modules-only-what-you-need).
+
 > Since 1.6.9 Lighthouse uses its own identifiers everywhere (before, it kept those of its old name, Watchtower). A copy
 > older than 1.6.9 can't update itself to it: remove it (**Settings › General › Uninstall**) and install the new version.
 > The new copy also removes what an old one left behind.
@@ -207,6 +210,28 @@ sharp), or are left out entirely, and their sound stays out too. Cut, split soun
 
 A monitoring app shouldn't be what slows your Mac down. Self Control measures Lighthouse's own processes and splits the
 cost by feature. Switch everything (or one feature) to **LITE**, **ECO**, **NORMAL**, **ULTRA** or **MONSTER**.
+
+---
+
+## 🧩 Modules: only what you need
+
+Every feature is a module. Add the ones you want from the **Modules** screen (the puzzle button, or ⇧⌘M): it lists them
+by category (Security, Network, Tools, Other), says what each one may use, and asks for a permission only when you add
+the module that needs it. In the sidebar, arrange them like channel categories: drag modules and categories, rename,
+fold or delete a category with a right click.
+
+**Removing leaves nothing behind.** A module's services, settings, caches and logs go with it. If it recorded or saved
+something (clips, reports, traffic history…), Lighthouse lists it and lets you keep what you want; a module that saved
+nothing is simply removed. **Installed › Remove All Modules** does the same for every module at once.
+
+**Make your own.** A module is a small folder (`module.json` + JavaScript), drawn with Lighthouse's own controls and
+allowed only what it declares; it can have a Swift part built on your Mac. Start from a template, or let Claude build
+it in the **Studio** over the MCP connection while you watch. Each module has a **trust card** with what Lighthouse
+itself counted (data sent and where, blocked addresses, CPU, memory) and can get an AI review of its own code.
+
+**Community library.** Modules shared in [lighthouse-modules](https://github.com/8ur4k/lighthouse-modules) appear in
+Discover. Packages are checksummed, the publisher is the GitHub account that sent the module (only that account can
+change it), and every module is reviewed before it is merged.
 
 ---
 
@@ -386,7 +411,7 @@ Trash…) ask for approval inside Lighthouse every time.
 | `/Library/Logs/Lighthouse/` | Service logs |
 | `/etc/hosts` (marked section) | Blocked domains |
 
-Removing the helper in **Settings › Modules** also clears every firewall rule and domain block.
+Removing the helper in **Settings › Services** (or removing the last module that needs it) also clears every firewall rule and domain block.
 
 </details>
 
