@@ -22,6 +22,16 @@ final class UserModule: Identifiable {
     var reloads = 0
     /// The native program came prebuilt with the module (this Mac has no compiler).
     var prebuilt = false
+    /// What it did since it was added (trust card) and the last AI review of its code.
+    var trust = ModuleTrustRecord()
+    var review: ModuleReview?
+    /// Hash of its current code, to tell whether `review` still matches it.
+    var codeHash = ""
+    /// Where it came from: nil = a file or folder, "library" = the community library.
+    var source: String?
+    @ObservationIgnored var trustBase = ModuleTrustRecord()
+    @ObservationIgnored var sessionStart = Date()
+    @ObservationIgnored var trustLoaded = false
     @ObservationIgnored var runGeneration = 0
     @ObservationIgnored var runtime: ModuleRuntime?
 
@@ -45,16 +55,23 @@ final class UserModuleStore {
     private(set) var modules: [UserModule] = []
     /// The module an AI agent works on (see `ModuleStudio`); nil = the Studio is closed.
     var studio: ModuleStudio?
+    let library = ModuleLibrary()
+    /// The module shown in the install review sheet (not installed yet): Claude may be asked to review it as "pending".
+    var pendingReview: Candidate?
+    var pendingReviewResult: ModuleReview?
+    /// Modules whose code an agent received for a review in this run (only those may get a review back).
+    @ObservationIgnored var reviewsRequested: Set<String> = []
+    nonisolated static let pendingKey = "pending"
 
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var pump: Timer?
     @ObservationIgnored private var pendingReload: [String: DispatchWorkItem] = [:]
 
-    static var root: URL { WT.userDataDir.appendingPathComponent("Modules", isDirectory: true) }
-    static var dataRoot: URL { WT.userDataDir.appendingPathComponent("ModuleData", isDirectory: true) }
+    nonisolated static var root: URL { WT.userDataDir.appendingPathComponent("Modules", isDirectory: true) }
+    nonisolated static var dataRoot: URL { WT.userDataDir.appendingPathComponent("ModuleData", isDirectory: true) }
     private static var listURL: URL { root.appendingPathComponent("modules.json") }
 
-    private struct Record: Codable { var id: String; var path: String; var dev: Bool }
+    private struct Record: Codable { var id: String; var path: String; var dev: Bool; var source: String? }
 
     func module(_ id: String?) -> UserModule? { id.flatMap { i in modules.first { $0.id == i } } }
 
@@ -72,7 +89,7 @@ final class UserModuleStore {
                     modules = [real]
                     run(real)
                     pump = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-                        MainActor.assumeIsolated { AppModel.shared.userModules.pumpHostData() }
+                        MainActor.assumeIsolated { AppModel.shared.userModules.tick() }
                     }
                 }
             }
@@ -80,17 +97,40 @@ final class UserModuleStore {
         }
         try? FileManager.default.createDirectory(at: Self.root, withIntermediateDirectories: true)
         if let d = try? Data(contentsOf: Self.listURL), let recs = try? JSONDecoder().decode([Record].self, from: d) {
-            modules = recs.map { UserModule(id: $0.id, folder: URL(fileURLWithPath: $0.path), isDev: $0.dev) }
+            modules = recs.map { r in
+                let m = UserModule(id: r.id, folder: URL(fileURLWithPath: r.path), isDev: r.dev)
+                m.source = r.source
+                return m
+            }
         }
         for m in modules { run(m) }
         rewatch()
+        // Modules added from the library look for their updates there (once at start, then whenever the Modules window opens).
+        if modules.contains(where: { $0.source == "library" }) { Task { await library.refresh() } }
         pump = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { AppModel.shared.userModules.pumpHostData() }
+            MainActor.assumeIsolated { AppModel.shared.userModules.tick() }
         }
     }
 
+    @ObservationIgnored private var ticks = 0
+    private func tick() {
+        pumpHostData()
+        ticks += 1
+        if ticks % 5 == 0 {
+            for m in modules where m.trustLoaded && m.runtime != nil {
+                m.trust = m.trustBase.adding(m.counters, seconds: Date().timeIntervalSince(m.sessionStart))
+            }
+        }
+        if ticks % 60 == 0 { saveTrust() }
+    }
+
+    func saveTrust() {
+        guard !WT.isDemo else { return }
+        for m in modules where m.trustLoaded { m.trust.save(m.id) }
+    }
+
     private func save() {
-        let recs = modules.map { Record(id: $0.id, path: $0.folder.path, dev: $0.isDev) }
+        let recs = modules.map { Record(id: $0.id, path: $0.folder.path, dev: $0.isDev, source: $0.source) }
         try? FileManager.default.createDirectory(at: Self.root, withIntermediateDirectories: true)
         if let d = try? JSONEncoder().encode(recs) { try? d.write(to: Self.listURL, options: .atomic) }
     }
@@ -100,6 +140,15 @@ final class UserModuleStore {
     private func run(_ m: UserModule) {
         m.runtime?.stop()
         m.runtime = nil
+        if m.trustLoaded {
+            if !WT.isDemo { m.trust.save(m.id) }
+        } else {
+            m.trust = ModuleTrustRecord.load(m.id)
+            m.review = ModuleReview.load(m.id)
+            m.trustLoaded = true
+        }
+        m.trustBase = m.trust
+        m.sessionStart = Date()
         m.node = nil
         m.overview = nil
         switch ModuleManifest.load(folder: m.folder) {
@@ -153,7 +202,12 @@ final class UserModuleStore {
             m.logs.append(line)
             if m.logs.count > 400 { m.logs.removeFirst(m.logs.count - 400) }
         }
-        rt.onCounters = { [weak m] c in if m?.counters != c { m?.counters = c } }
+        rt.onCounters = { [weak m] c in
+            guard let m, m.counters != c else { return }
+            m.counters = c
+            m.trust = m.trustBase.adding(c, seconds: Date().timeIntervalSince(m.sessionStart))
+        }
+        m.codeHash = ModuleCode.collect(m.folder).hash
         let name = man.name, mid = man.id
         rt.onNotify = { title, body in
             Notifier.shared.send(id: "module-\(mid)-\(UUID().uuidString)", title: "\(name): \(title)", body: body, cooldown: 0)
@@ -170,7 +224,11 @@ final class UserModuleStore {
         run(m)
     }
 
-    func stopAll() { for m in modules { m.runtime?.stop() } }
+    func stopAll() {
+        for m in modules where m.trustLoaded { m.trust = m.trustBase.adding(m.counters, seconds: Date().timeIntervalSince(m.sessionStart)) }
+        saveTrust()
+        for m in modules { m.runtime?.stop() }
+    }
 
     // MARK: Figures for the modules (main thread, once a second while one may read them)
 
@@ -287,6 +345,8 @@ final class UserModuleStore {
         var hasBinary = false
         /// This Mac can build the native part from its source.
         var canBuild = false
+        /// "library" when it was downloaded from the community library.
+        var source: String?
     }
 
     /// Reads a folder, `.lhmodule` or `.zip` for the review sheet. Nothing is installed yet.
@@ -355,6 +415,7 @@ final class UserModuleStore {
         _ = Shell.runFull("/usr/bin/xattr", ["-r", "-d", "com.apple.quarantine", dest.path], timeout: 20)
         if c.isArchive { try? fm.removeItem(at: c.folder.deletingLastPathComponent()) }
         let m = UserModule(id: c.manifest.id, folder: dest, isDev: false)
+        m.source = c.source
         modules.append(m)
         save()
         run(m)

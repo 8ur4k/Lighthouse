@@ -177,6 +177,55 @@ enum ModuleSelfTest {
                 check(m.contains("main.swift") && lines.contains { $0.contains("error:") }, "build error shown: \(m.prefix(140))")
             } else { check(false, "build error reported") }
         }
+        // Received text can never become code: eval and every Function constructor throw, and the attempt is counted.
+        if let h = module("evalblock", perms: "{}", code: """
+            lh.define({
+              start() {
+                const r = [];
+                const tryIt = (k, f) => { try { f(); r.push(k + ':ran'); } catch (e) { r.push(k + ':blocked'); } };
+                tryIt('eval', () => eval('1+1'));
+                tryIt('indirect', () => (0, globalThis.eval)('1+1'));
+                tryIt('Function', () => new Function('return 1')());
+                tryIt('ctor', () => (function () {}).constructor('return 1')());
+                tryIt('async', () => (async function () {}).constructor('return 1')());
+                tryIt('gen', () => (function* () {}).constructor('yield 1')());
+                lh.state.r = r.join(' ');
+                lh.state.fn = (function () {}) instanceof Function;
+              },
+              render() { return lh.ui.text(lh.state.r + ' fn=' + lh.state.fn); }
+            });
+            """) {
+            h.wait { h.node != nil && h.counters.codeRunBlocked > 0 }
+            let t = h.node?.string("text") ?? ""
+            check(!t.contains(":ran") && t.components(separatedBy: ":blocked").count == 7, "eval / Function constructors blocked: \(t)")
+            check(t.contains("fn=true"), "instanceof Function still works")
+            check(h.counters.codeRunBlocked == 6, "code-run attempts counted (\(h.counters.codeRunBlocked))")
+            h.rt.stop()
+        }
+
+        // Trust card: a session's counts add up onto what was kept.
+        do {
+            var c = ModuleCounters()
+            c.requests = 3; c.bytesOut = 300; c.blocked = 1; c.notifications = 2
+            c.hostStats = ["api.example.com": HostStat(requests: 3, blocked: 0, bytesOut: 300, bytesIn: 9000)]
+            let a = ModuleTrustRecord().adding(c, seconds: 60)
+            let b = a.adding(c, seconds: 60)
+            check(b.requests == 6 && b.bytesOut == 600 && b.notifications == 4 && b.runSeconds == 120
+                  && b.hosts["api.example.com"]?.bytesIn == 18000, "trust record adds sessions up")
+            let r = ModuleReview.parse(#"{"risk":"medium","summary":"Sends the CPU to a server.","findings":[{"file":"main.js","line":12,"category":"send_out","severity":"medium","text":"Posts CPU usage."}]}"#,
+                                       reviewer: "Test", hash: "h")
+            check(r?.risk == .medium && r?.findings.first?.line == 12 && r?.findings.first?.category == "send_out", "AI review answer understood")
+            check(ModuleReview.parse(#"{"risk":"none"}"#, reviewer: "Test", hash: "h") == nil, "AI review with an unknown risk refused")
+            let code = ModuleCode.collect(tpl)
+            check(code.files.map(\.path).sorted() == ["main.js", "module.json"], "review sends only module.json and code (\(code.files.map(\.path)))")
+        }
+
+        // Library index: entries without a checksum or https download are dropped by the reader; the model decodes.
+        do {
+            let json = #"{"version":1,"modules":[{"id":"a.b.c","name":"A","version":"1.0","download":"https://raw.githubusercontent.com/x/y/main/p.lhmodule","sha256":"\#(String(repeating: "a", count: 64))","permissions":{"storage":true}}]}"#
+            let idx = try? JSONDecoder().decode(LibraryIndex.self, from: Data(json.utf8))
+            check(idx?.modules.first?.perms.storage == true, "library index decodes")
+        }
 
         // 3. Manifest checks.
         let bad = root.appendingPathComponent("badmanifest")

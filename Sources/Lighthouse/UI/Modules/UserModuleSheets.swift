@@ -19,7 +19,9 @@ struct UserModuleCard: View {
                     Text(module.name).font(.headline)
                     HStack(spacing: 5) {
                         if module.isDev { Pill(text: String(localized: "Development"), color: .orange, symbol: "hammer.fill") }
-                        else { Pill(text: String(localized: "Community"), color: .purple, symbol: "person.2.fill") }
+                        else if module.source == "library" { Pill(text: String(localized: "Library"), color: .purple, symbol: "books.vertical.fill") }
+                        else { Pill(text: String(localized: "From a file"), color: .purple, symbol: "doc.fill") }
+                        if let u = app.userModules.library.update(for: module) { Pill(text: String(localized: "v\(u.version) available"), color: .orange, symbol: "arrow.down.circle.fill") }
                         if let v = module.manifest?.version { Pill(text: "v" + v, color: .secondary) }
                         statusPill
                     }
@@ -218,6 +220,7 @@ struct InstallReviewSheet: View {
     let candidate: UserModuleStore.Candidate
     @Environment(\.dismiss) private var dismiss
     @ViewState private var error: String?
+    @ViewState private var review: ModuleReview?
 
     var body: some View {
         let m = candidate.manifest
@@ -268,6 +271,10 @@ struct InstallReviewSheet: View {
                     }
                 }
             }
+            ModuleReviewBox(target: ReviewTarget(candidate: candidate), review: review ?? app.userModules.pendingReviewResult,
+                            currentHash: ModuleCode.collect(candidate.folder).hash) { review = $0 }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.pink.opacity(0.06)))
             Text(String(localized: "\(candidate.files) files · \(Fmt.bytes(candidate.size))")).font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {
@@ -280,13 +287,23 @@ struct InstallReviewSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(old == nil ? String(localized: "Install") : String(localized: "Update")) {
-                    do { try app.userModules.install(candidate); dismiss() } catch { self.error = error.localizedDescription }
+                    do {
+                        try app.userModules.install(candidate)
+                        // A review of exactly this code stays with the installed module.
+                        if let r = review ?? app.userModules.pendingReviewResult, let m = app.userModules.module(candidate.manifest.id) {
+                            m.review = r
+                            if !WT.isDemo { r.save(m.id) }
+                        }
+                        dismiss()
+                    } catch { self.error = error.localizedDescription }
                 }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
         .frame(width: 560)
+        .onAppear { app.userModules.pendingReview = candidate; app.userModules.pendingReviewResult = nil }
+        .onDisappear { app.userModules.pendingReview = nil; app.userModules.pendingReviewResult = nil }
     }
 }
 

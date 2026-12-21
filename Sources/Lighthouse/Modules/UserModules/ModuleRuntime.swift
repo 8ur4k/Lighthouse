@@ -249,6 +249,12 @@ final class ModuleRuntime: @unchecked Sendable {
         set("permissions", { () -> String in permsJSON } as @convention(block) () -> String)
         set("log", { [weak self] (level: String, text: String) in self?.log(level, text) } as @convention(block) (String, String) -> Void)
         set("render", { [weak self] in self?.renderSoon() } as @convention(block) () -> Void)
+        set("codeRunBlocked", { [weak self] in
+            guard let self else { return }
+            self.counters.codeRunBlocked += 1
+            let c = self.counters
+            DispatchQueue.main.async { self.onCounters?(c) }
+        } as @convention(block) () -> Void)
         set("formatBytes", { (n: Double) -> String in Fmt.bytes(Int64(n)) } as @convention(block) (Double) -> String)
         set("formatDuration", { (s: Double) -> String in Fmt.duration(s) } as @convention(block) (Double) -> String)
         set("timer", { [weak self] (id: String, seconds: Double, repeats: Bool) in self?.addTimer(id, seconds, repeats) } as @convention(block) (String, Double, Bool) -> Void)
@@ -303,6 +309,7 @@ final class ModuleRuntime: @unchecked Sendable {
     private func notify(_ title: String, _ body: String) {
         guard Date().timeIntervalSince(lastNotify) >= 10 else { log("warn", "lh.notify ignored: at most one notification every 10 seconds."); return }
         lastNotify = Date()
+        counters.notifications += 1
         let t = String(title.prefix(120)), b = String(body.prefix(400))
         DispatchQueue.main.async { self.onNotify?(t, b) }
     }
@@ -315,12 +322,14 @@ final class ModuleRuntime: @unchecked Sendable {
         guard manifest.perms.storage == true, let d = try? Data(contentsOf: storageURL),
               let o = try? JSONDecoder().decode([String: String].self, from: d) else { return }
         storage = o
+        counters.storageBytes = Int64(o.reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count })
     }
 
     private func storageSet(_ k: String, _ v: String) -> Bool {
         let size = storage.reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count } - (storage[k]?.utf8.count ?? 0) + v.utf8.count
         guard size <= Self.storageLimit else { return false }
         storage[k] = v
+        counters.storageBytes = Int64(size)
         markStorage()
         return true
     }
@@ -352,6 +361,7 @@ final class ModuleRuntime: @unchecked Sendable {
         }
         guard manifest.perms.allowsHost(host) else {
             counters.blocked += 1
+            counters.hostStats[host.lowercased(), default: HostStat()].blocked += 1
             log("warn", "Blocked: \(host) is not in permissions.network.")
             settle(false, "lh.fetch: \(host) is not in permissions.network of module.json"); return
         }
@@ -364,10 +374,17 @@ final class ModuleRuntime: @unchecked Sendable {
         if let body = opts["body"]?.stringValue {
             guard body.utf8.count <= 1_000_000 else { settle(false, "lh.fetch: the body is larger than 1 MB"); return }
             req.httpBody = Data(body.utf8)
-            counters.bytesOut += Int64(body.utf8.count)
         }
+        // Everything the module chose to send counts as sent: the address (a query can carry data), headers, body.
+        let sent = Int64(url.absoluteString.utf8.count + (req.httpBody?.count ?? 0)
+                         + (req.allHTTPHeaderFields ?? [:]).reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count })
+        let hk = host.lowercased()
+        counters.bytesOut += sent
         counters.requests += 1
-        counters.hosts.insert(host.lowercased())
+        counters.hosts.insert(hk)
+        counters.hostStats[hk, default: HostStat()].requests += 1
+        counters.hostStats[hk, default: HostStat()].bytesOut += sent
+        counters.hostStats[hk, default: HostStat()].last = Date()
         if session == nil {
             let cfg = URLSessionConfiguration.ephemeral
             cfg.httpCookieStorage = nil
@@ -379,7 +396,10 @@ final class ModuleRuntime: @unchecked Sendable {
             if let err { settle(false, "lh.fetch: \(err.localizedDescription)"); return }
             let http = resp as? HTTPURLResponse
             let d = data ?? Data()
-            self.queue.async { self.counters.bytesIn += Int64(d.count) }
+            self.queue.async {
+                self.counters.bytesIn += Int64(d.count)
+                self.counters.hostStats[hk, default: HostStat()].bytesIn += Int64(d.count)
+            }
             guard d.count <= 5_000_000 else { settle(false, "lh.fetch: the answer is larger than 5 MB"); return }
             var headers: [String: JSONValue] = [:]
             for (k, v) in http?.allHeaderFields ?? [:] { headers[String(describing: k).lowercased()] = .string(String(describing: v)) }
@@ -414,6 +434,7 @@ final class ModuleRuntime: @unchecked Sendable {
             guard let self, let u = self.worker?.usage() else { return }
             self.counters.workerCPUNanos = u.cpu
             self.counters.workerMemory = u.memory
+            self.counters.workerPeakMemory = max(self.counters.workerPeakMemory, u.memory)
             self.counters.workerPID = self.worker?.pid
             let c = self.counters
             DispatchQueue.main.async { self.onCounters?(c) }
@@ -462,6 +483,20 @@ struct ModuleCounters: Equatable {
     var workerCPUNanos: UInt64 = 0
     var workerMemory: UInt64 = 0
     var workerPID: Int32?
+    var workerPeakMemory: UInt64 = 0
+    var notifications = 0
+    var storageBytes: Int64 = 0
+    /// eval / new Function attempts (blocked).
+    var codeRunBlocked = 0
+    var hostStats: [String: HostStat] = [:]
+}
+
+struct HostStat: Codable, Equatable {
+    var requests = 0
+    var blocked = 0
+    var bytesOut: Int64 = 0
+    var bytesIn: Int64 = 0
+    var last: Date?
 }
 
 /// Redirects are followed only to hosts the module declared.

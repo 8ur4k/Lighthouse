@@ -14,6 +14,7 @@ struct ModulesWindowView: View {
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
@@ -46,14 +47,15 @@ struct ModulesWindowView: View {
                 }
                 section(String(localized: "Community Modules"), symbol: "person.3.fill", tint: .purple,
                         subtitle: String(localized: "Shared by other people, open source.")) {
-                    ComingSoonCard(symbol: "books.vertical.fill", tint: .purple,
-                                   title: String(localized: "The community library opens soon"),
-                                   text: String(localized: "Anyone will be able to share a module here. Before one is added, Lighthouse shows what it can do, checks its code and, after adding, what it really did."))
+                    CommunityLibraryView(add: addFromLibrary)
                 }
+                .id("community")
             }
             .padding(28)
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
+        }
+        .onChange(of: DemoCaption.shared.modulesScroll) { _, a in if let a { proxy.scrollTo(a, anchor: .top) } }
         }
         .scrollContentBackground(.hidden)
         .background(ModulesBackdrop())
@@ -70,7 +72,10 @@ struct ModulesWindowView: View {
             }
             return true
         }
-        .onAppear { app.permissions.refresh() }
+        .onAppear {
+            app.permissions.refresh()
+            Task { await app.userModules.library.refresh() }
+        }
         .onReceive(timer) { _ in if !WT.isDemo { app.permissions.refresh() } }
         .environment(\.removeModule) { m in removal = app.removalPlan(m) }
     }
@@ -79,10 +84,30 @@ struct ModulesWindowView: View {
         if let url = ModuleInstallPicker.pick() { review(url) }
     }
 
-    private func review(_ url: URL) {
+    private func review(_ url: URL, source: String? = nil, expected: LibraryEntry? = nil) {
         switch app.userModules.inspect(url) {
-        case .success(let c): installError = nil; candidate = c
+        case .success(var c):
+            if let e = expected, c.manifest.id != e.id || c.manifest.version != e.version {
+                installError = String(localized: "The library file is not the module it claims to be; it was not used.")
+                return
+            }
+            c.source = source
+            installError = nil
+            candidate = c
         case .failure(let p): installError = p.message
+        }
+    }
+
+    /// Downloads a library module (checksum checked) and opens the usual review sheet.
+    private func addFromLibrary(_ e: LibraryEntry) {
+        if WT.isDemo { installError = String(localized: "Demo mode downloads nothing."); return }
+        Task {
+            do {
+                let url = try await app.userModules.library.download(e)
+                review(url, source: "library", expected: e)
+            } catch {
+                installError = error.localizedDescription
+            }
         }
     }
 
@@ -199,7 +224,7 @@ private struct CreateTile: View {
     }
 }
 
-private struct ComingSoonCard: View {
+struct ComingSoonCard: View {
     var symbol: String
     var tint: Color
     var title: String

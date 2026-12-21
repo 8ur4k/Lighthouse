@@ -516,6 +516,26 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   "Prebuilt program". Export (`.lhmodule`) keeps only the binary + stamp of `.build`, drops .git/node_modules/.DS_Store.
 - Checks: `--module-selftest` (build, skip, call, event, print, usage, crash restart, stop, build error).
 
+## Library, trust card, AI review (2.0, phase 5)
+- Community library = public repo `8ur4k/lighthouse-modules` (local copy `~/repos/lighthouse-modules`): `modules/<id>/` source,
+  `packages/<id>-<version>.lhmodule` (zip, never rebuilt for a version), `index.json` (`scripts/build-index.py`: id = folder,
+  sha256, raw.githubusercontent download). `ModuleLibrary` reads the index (cached in `Modules/library.json`, ≥ 10 min apart,
+  on Modules window open and at start when a library module is installed), downloads only from GitHub hosts, checks the
+  SHA-256 and that id + version match, then the normal review sheet. `UserModule.source == "library"` → its card shows
+  "vX available" and the library card "Update…". Demo: `DemoData.libraryEntries` (downloads nothing).
+- Trust card (`ModuleTrustRecord`, `ModuleData/<id>/trust.json`, saved every 60 s and at quit): what Lighthouse counted, never
+  what the module reports: requests/bytes per host (sent = URL + headers + body), blocked hosts, notifications, storage
+  size, eval attempts, CPU (JS + program), program peak memory, run time. Rows follow the owner's risk list (sends out,
+  runs what it receives, deletes, collects, resources); a native part is shown as not counted / not limited.
+- eval and every Function constructor (plain, async, generator) throw in the prelude and are counted (`codeRunBlocked`):
+  a module can never run code it received.
+- AI review (`ModuleReview`, `review.json`, with the code hash: "the code changed after this review"): only module.json,
+  JS and `native/*.swift` (`ModuleCode.collect`, ≤ 400 KB, numbered lines), asked every time. DeepSeek: confirmation
+  dialog → `AIService.reviewModule`. Claude: MCP `module_review_code` (approval card; module id or "pending" = the
+  install review sheet) → `module_submit_review` (refused unless the code was handed out this run). The brief stays
+  English (`ModuleCode.reviewBrief`); answers come in the interface language. Demo: `--demo-show approve` approves
+  the oldest card, `trust-card` opens it, `modules-window/community` scrolls there.
+
 ## Studio (2.0, phase 3): an AI builds a module over MCP
 - `ModuleStudio` (`userModules.studio`): ONE development module an agent may work on until the user stops it (not
   stored: a restart closes it; removing the module closes it). Opened by the user ("Connect an AI" → `StudioSheet`) or by

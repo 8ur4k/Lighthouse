@@ -275,6 +275,52 @@ enum StudioTools {
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 return status(m, logLines: 10)
             },
+            AgentTool(name: "module_review_code", title: String(localized: "Asking for a module's code to review"),
+                      description: "Security review of a user module: after the user approves inside Lighthouse, returns the module's own code (module.json, JavaScript, native Swift; numbered lines) and what to judge. Use module_id from list_user_modules, or \"pending\" for the module the user is about to install. Then call module_submit_review with your verdict.",
+                      schema: J.schema(["module_id": J.str("Module id, or \"pending\" for the one in Lighthouse's install review")], required: ["module_id"]), kind: .action) { args, ctx in
+                let store = ctx.app.userModules
+                let key = args.str("module_id") ?? ""
+                let target: ReviewTarget
+                if key == UserModuleStore.pendingKey {
+                    guard let c = store.pendingReview else { throw ToolError(message: "No module is waiting in Lighthouse's install review.") }
+                    target = ReviewTarget(candidate: c)
+                } else {
+                    guard let m = store.module(key) else { throw ToolError(message: "No module with that id. Use list_user_modules.") }
+                    target = ReviewTarget(m)
+                }
+                let code = ModuleCode.collect(target.folder)
+                let r = await ctx.approve(String(localized: "Send the code of \(target.name) to \(ctx.agentName) for a review?"),
+                                          String(localized: "\(code.files.count) files (\(Fmt.bytes(Int64(code.bytes)))): \(code.files.map(\.path).joined(separator: ", ")). Only this module's own code is sent; nothing else from your Mac."),
+                                          risk: 0, symbol: "sparkle.magnifyingglass")
+                guard r.isApproved else { return denied(r) }
+                store.reviewsRequested.insert(key)
+                return ["module_id": .string(key), "name": .string(target.name), "code_hash": .string(code.hash), "truncated": J.b(code.truncated),
+                        "what_to_judge": .string(ModuleCode.reviewBrief),
+                        "answer_with": "module_submit_review(module_id, code_hash, risk, summary, findings[{file,line,category,severity,text}]). Write summary and findings in the user's language, for a non-technical reader.",
+                        "code": .string(ModuleCode.payload(name: target.name, manifest: target.manifest, files: code.files))]
+            },
+            AgentTool(name: "module_submit_review", title: String(localized: "Handing in a module review"),
+                      description: "Stores your security review of a module whose code you got from module_review_code; Lighthouse shows it on the module's trust card (or in the install review).",
+                      schema: J.schema(["module_id": J.str("Same id as in module_review_code"), "code_hash": J.str("code_hash from module_review_code"),
+                                        "risk": J.oneOf(["low", "medium", "high"], "Overall risk"), "summary": J.str("2-4 sentences for a non-technical user"),
+                                        "findings": ["type": "array", "description": "Concrete findings with file and line",
+                                                     "items": ["type": "object", "properties": ["file": J.str("File"), "line": J.int("Line"),
+                                                                                              "category": J.oneOf(["send_out", "run_received", "delete", "accumulate", "resources", "other"], "Risk area"),
+                                                                                              "severity": J.oneOf(["low", "medium", "high"], "Severity"), "text": J.str("What and why")]]]],
+                                       required: ["module_id", "code_hash", "risk", "summary"]), kind: .ui) { args, ctx in
+                let store = ctx.app.userModules
+                let key = args.str("module_id") ?? ""
+                guard store.reviewsRequested.contains(key) else { throw ToolError(message: "Call module_review_code for this module first.") }
+                guard let review = ModuleReview.from(args, reviewer: ctx.agentName, hash: args.str("code_hash") ?? "") else { throw ToolError(message: "risk must be low, medium or high.") }
+                if key == UserModuleStore.pendingKey {
+                    store.pendingReviewResult = review
+                } else if let m = store.module(key) {
+                    m.review = review
+                    if !WT.isDemo { review.save(m.id) }
+                }
+                ctx.app.log(.ai, String(localized: "A module was reviewed by \(ctx.agentName)"), detail: review.summary, actor: ctx.agentName)
+                return ["status": "stored", "shown_on": key == UserModuleStore.pendingKey ? "install review" : "trust card"]
+            },
             AgentTool(name: "module_reload", title: String(localized: "Reloading the module"),
                       description: "Restarts the Studio's module (start() runs again; lh.storage is kept).",
                       schema: J.schema(), kind: .ui) { _, ctx in

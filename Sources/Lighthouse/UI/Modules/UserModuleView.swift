@@ -8,13 +8,18 @@ struct UserModuleView: View {
     private var app: AppModel { AppModel.shared }
     let module: UserModule
     @ViewState private var showConsole = false
+    @ViewState private var showTrust = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    UserModuleHeader(module: module, showConsole: $showConsole)
+                    UserModuleHeader(module: module, showConsole: $showConsole, showTrust: $showTrust)
                     StudioStrip(module: module)
+                    if showTrust { ModuleTrustCard(module: module) }
+                    Color.clear.frame(height: 0)
+                        .onChange(of: DemoCaption.shared.trustCard) { _, _ in showTrust = true }
+                        .onAppear { if WT.isDemo && DemoCaption.shared.trustCard > 0 { showTrust = true } }
                     content
                 }
                 .padding(24)
@@ -61,6 +66,7 @@ private struct UserModuleHeader: View {
     private var app: AppModel { AppModel.shared }
     let module: UserModule
     @Binding var showConsole: Bool
+    @Binding var showTrust: Bool
 
     var body: some View {
         let man = module.manifest
@@ -92,6 +98,10 @@ private struct UserModuleHeader: View {
                               systemImage: "terminal")
                     }
                     .tint(module.errorCount > 0 ? .orange : nil)
+                    Button { showTrust.toggle() } label: {
+                        Label("Trust Card", systemImage: module.review.map { $0.risk == .low ? "checkmark.shield.fill" : "exclamationmark.shield.fill" } ?? "shield")
+                    }
+                    .tint(module.review.map { $0.risk == .low ? Color.green : $0.risk == .medium ? .orange : .red })
                     Button { app.userModules.reload(module) } label: { Label("Reload", systemImage: "arrow.clockwise") }
                     ModuleFolderMenu(module: module)
                 }
