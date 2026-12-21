@@ -4270,3 +4270,37 @@
 "SIZE" = "BOYUT";
 "Category" = "Kategori";
 "Where it is listed, and the sidebar category it joins. It can be changed in module.json." = "Nerede listeleneceği ve kenar çubuğunda hangi kategoriye gireceği. module.json'da değiştirilebilir.";
+
+/* Module removal: vault (what a module recorded or saved) and leftovers */
+"Saved data" = "Kaydettiği veriler";
+"%lld rules" = "%lld kural";
+"Traffic history" = "Trafik geçmişi";
+"Your rules" = "Kurallarınız";
+"Quarantined files" = "Karantinadaki dosyalar";
+"Install reports and undo copies" = "Kurulum raporları ve geri alma kopyaları";
+"Analysis reports" = "Analiz raporları";
+"The virtual Mac (set up once, about 20–70 GB)" = "Sanal Mac (bir kez kurulur, yaklaşık 20–70 GB)";
+"Saved clips" = "Kaydedilen klipler";
+"They stop at once and disappear from the sidebar, Overview and the Assistant's tools." = "Hemen dururlar; kenar çubuğundan, Genel Bakış'tan ve Asistan'ın araçlarından kalkarlar.";
+"No module uses these any more, so they are taken back from Lighthouse (asked again if a module needs them later): %@." = "Bunları artık hiçbir modül kullanmıyor, Lighthouse'tan geri alınır (ileride bir modül isterse yeniden sorulur): %@.";
+"These go away with their service: %@." = "Bunlar hizmetleriyle birlikte gider: %@.";
+"Its settings, caches and logs are deleted too: nothing is left behind." = "Ayarları, önbellekleri ve günlükleri de silinir: geride hiçbir şey kalmaz.";
+"Their settings, caches and logs are deleted too: nothing is left behind." = "Ayarları, önbellekleri ve günlükleri de silinir: geride hiçbir şey kalmaz.";
+"The development folder of %@ is yours and is not touched." = "%@ modülünün geliştirme klasörü sizindir, ona dokunulmaz.";
+"%@ has its own program: Lighthouse only knows what it wrote into its data folder." = "%@ kendi programına sahip: Lighthouse yalnızca onun veri klasörüne yazdıklarını bilir.";
+"Remove %lld Modules" = "%lld Modülü Kaldır";
+"Remove all modules?" = "Tüm modüller kaldırılsın mı?";
+"Nothing recorded or saved: everything goes, there is nothing to ask." = "Kaydedilmiş bir şey yok: her şey kaldırılır, sorulacak bir şey yok.";
+"What they recorded or saved" = "Kaydettikleri";
+"Ticked ones go to the Trash with the module. Untick what you want to keep: it stays where it is." = "İşaretliler modülle birlikte Çöp Sepeti'ne gider. Saklamak istediğinin işaretini kaldır: olduğu yerde kalır.";
+"Checking what they recorded or saved…" = "Neleri kaydettiklerine bakılıyor…";
+"The helper service is no longer needed and is removed with everything it changed (asks for your Mac password)." = "Yardımcı servise artık gerek yok; değiştirdiği her şeyle birlikte kaldırılır (Mac parolanız sorulur).";
+"The DPI service is no longer needed and is removed (asks for your Mac password)." = "DPI servisine artık gerek yok ve kaldırılır (Mac parolanız sorulur).";
+"It works without recording or saving anything: removing it asks nothing." = "Hiçbir şey kaydetmeden çalışır: kaldırırken bir şey sorulmaz.";
+"Nothing recorded or saved yet." = "Henüz kaydedilmiş bir şey yok.";
+"When the module is removed you choose which of these to keep." = "Modül kaldırılırken bunlardan hangilerinin kalacağını seçersin.";
+"Remove All Modules" = "Tüm Modülleri Kaldır";
+"Vault" = "Kasa";
+"What it recorded or saved on this Mac." = "Bu Mac'te kaydettikleri.";
+"Goes" = "Silinir";
+"Stays" = "Kalır";

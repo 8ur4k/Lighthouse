@@ -229,6 +229,15 @@ final class RulesStore {
         if let i = alertRules.firstIndex(where: { $0.id == id }) { alertRules[i].lastFired = Date(); save() }
     }
 
+    /// Back to a new install: no block / limit rules, no blocked domains, the default alerts; rules.json removed.
+    func reset() {
+        netRules = []
+        blockedDomains = []
+        alertRules = [AlertRule(kind: .newNetworkApp), AlertRule(kind: .vpnBypass), AlertRule(kind: .diskFree, threshold: 15)]
+        try? FileManager.default.removeItem(at: AppPaths.rulesFile)
+        onPolicyChange?(policy)
+    }
+
     private func changed() {
         save()
         onPolicyChange?(policy)

@@ -376,6 +376,10 @@ Only what is declared exists. Calling something undeclared throws an error namin
 | `"storage": true` | `lh.storage` | 5 MB JSON store. |
 | `"network": ["api.example.com"]` | `lh.fetch(url, options)` | HTTPS only, only these hosts (+ subdomains), redirects too. |
 
+Everything the module keeps belongs in its data folder (`lh.storage`, and the working folder of its native program):
+that folder is its vault. When the user removes the module, Lighthouse asks whether to keep what is in it; a module
+that writes elsewhere leaves files the user cannot find. Keep only what the user would want back.
+
 Ask for as little as possible: users see every permission as a tag before they add a module, and **sending data to
 the internet is what they look at most**. Never send personal data anywhere the module's description does not say.
 Do not download code or instructions and act on them (no `eval`, no `new Function`): such a module is treated as unsafe.

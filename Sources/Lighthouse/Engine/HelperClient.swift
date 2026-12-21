@@ -405,14 +405,29 @@ final class HelperClient {
         return ok
     }
 
-    func uninstall() async -> Bool {
+    /// Removes the helper and everything it left as root: its rules (an empty policy first clears the /etc/hosts block
+    /// and the speed-limit pipes; the script flushes what may remain), its folder, logs and privacy grants. Install
+    /// Detective's undo copies in its folder stay only when `keepInstallBackups` (the user keeps those reports).
+    func uninstall(keepInstallBackups: Bool = false) async -> Bool {
         _ = try? await request(HelperCmd.setPolicy, ["policy": .from(NetPolicy())], timeout: 5)
+        let state = WT.helperStateDir
+        let clearState = keepInstallBackups
+            ? "[ -d '\(state)' ] && /usr/bin/find '\(state)' -mindepth 1 -maxdepth 1 ! -name install-backups -exec rm -rf {} + 2>/dev/null || true"
+            : "rm -rf '\(state)'"
         let script = """
         #!/bin/sh
         launchctl bootout system/\(WT.helperLabel) 2>/dev/null || true
         /sbin/pfctl -a '\(WT.pfAnchor)' -F all 2>/dev/null || true
+        if [ -f '\(state)/pf.token' ]; then /sbin/pfctl -X "$(/bin/cat '\(state)/pf.token')" 2>/dev/null || true; fi
+        /usr/sbin/dnctl pipe list 2>/dev/null | /usr/bin/awk -F: '/^[0-9]+:/ { n = $1 + 0; if (n >= 61001 && n <= 64992) print n }' | /usr/bin/sort -u | while read n; do /usr/sbin/dnctl pipe delete "$n" 2>/dev/null; done
+        /sbin/umount -f '\(WT.helperSocketDir)/snapshot' 2>/dev/null || true
         rm -f '\(WT.helperPlistPath)' '\(WT.helperInstallPath)'
         rm -rf '\(WT.helperSocketDir)'
+        \(clearState)
+        rm -f '\(WT.helperLogPath)' '\(WT.helperLogPath).1' /Library/Logs/Lighthouse/helper.err /Library/Logs/DiagnosticReports/LighthouseHelper* 2>/dev/null || true
+        rmdir /Library/Logs/Lighthouse 2>/dev/null || true
+        /usr/bin/tccutil reset All \(WT.helperLabel) >/dev/null 2>&1 || true
+        exit 0
         """
         let ok = await runPrivileged(script: script, prompt: String(localized: "Lighthouse wants to remove its helper service."))
         if ok { conn?.close(); conn = nil; status = .notInstalled }

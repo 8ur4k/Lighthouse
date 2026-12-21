@@ -424,16 +424,31 @@ final class UserModuleStore {
     }
 
     /// Removes a module: an installed copy goes to the Trash; a development folder stays where it is.
+    /// Removes a module and what Lighthouse keeps for it: the installed copy goes to the Trash (a development folder is
+    /// never touched), its trust card and review are deleted, its data folder (its vault) goes to the Trash unless kept.
     func remove(_ m: UserModule, deleteData: Bool) {
+        let data = Self.dataRoot.appendingPathComponent(m.id, isDirectory: true)
+        removeFromList(m)
+        if !m.isDev { try? FileManager.default.trashItem(at: m.folder, resultingItemURL: nil) }
+        if deleteData {
+            try? FileManager.default.trashItem(at: data, resultingItemURL: nil)
+        } else {
+            for f in ["trust.json", "review.json"] { try? FileManager.default.removeItem(at: data.appendingPathComponent(f)) }
+        }
+    }
+
+    /// Stops it and takes it off the list (demo: only this).
+    func removeFromList(_ m: UserModule) {
         if studio?.moduleID == m.id { stopStudio() }
         m.runtime?.stop()
         m.runtime = nil
+        m.trustLoaded = false
         modules.removeAll { $0.id == m.id }
-        if !m.isDev { try? FileManager.default.trashItem(at: m.folder, resultingItemURL: nil) }
-        if deleteData { try? FileManager.default.trashItem(at: Self.dataRoot.appendingPathComponent(m.id), resultingItemURL: nil) }
+        reviewsRequested.remove(m.id)
+        if AppModel.shared.section == .custom && AppModel.shared.userModuleID == m.id { AppModel.shared.section = .overview }
+        if WT.isDemo { return }
         save()
         rewatch()
-        if AppModel.shared.section == .custom && AppModel.shared.userModuleID == m.id { AppModel.shared.section = .overview }
     }
 
     /// A shareable `.lhmodule` file (a zip): the module's files without editor/VCS leftovers; of `.build` only the built

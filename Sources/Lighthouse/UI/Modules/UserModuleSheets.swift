@@ -2,42 +2,6 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Removing a script module (from the sidebar's menu or its page in the Modules screen): it stops, leaves the sidebar
-/// and its installed copy goes to the Trash; its saved data too unless unticked. A development folder is never touched.
-struct RemoveUserModuleSheet: View {
-    private var app: AppModel { AppModel.shared }
-    let module: UserModule
-    @Environment(\.dismiss) private var dismiss
-    @ViewState private var deleteData = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                UserModuleIcon(module: module, size: 40)
-                Text(String(localized: "Remove \(module.name)?")).font(.title2.weight(.bold))
-            }
-            Text(module.isDev
-                 ? String(localized: "It stops and leaves the sidebar. Your folder is not touched: link it again any time.")
-                 : String(localized: "It stops and its installed copy goes to the Trash."))
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
-            Toggle("Also move its saved data to the Trash", isOn: $deleteData)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Remove", role: .destructive) {
-                    let m = module, d = deleteData
-                    dismiss()
-                    if app.section == .custom && app.userModuleID == m.id { app.section = .overview }
-                    app.userModules.remove(m, deleteData: d)
-                }
-                .buttonStyle(.borderedProminent).tint(.red).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 460)
-    }
-}
-
 // MARK: - Create
 
 struct CreateModuleSheet: View {

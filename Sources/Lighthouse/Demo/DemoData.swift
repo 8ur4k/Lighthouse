@@ -150,9 +150,12 @@ enum DemoData {
                 if parts.first == "module-install", parts.count > 1 { DemoCaption.shared.moduleInstall = "/" + parts.dropFirst().joined(separator: "/"); return }
                 // modules/add/<id> and modules/remove/<id>: add or remove a module (demo; never stored).
                 if parts.first == "modules", parts.count > 2, let m = LHModule(rawValue: parts[2]) {
-                    if parts[1] == "add" { app.addModule(m) } else { Task { await app.removeModules(app.removalPlan(m), removeHelper: false, trashClips: false) } }
+                    if parts[1] == "add" { app.addModule(m) } else { Task { await app.removeModules(app.removalPlan(m)) } }
                     return
                 }
+                // remove/<key> (section name or module~id) and remove-all: the removal sheet.
+                if parts.first == "remove", parts.count > 1 { app.modulesUI.requestRemoval(parts[1].replacingOccurrences(of: "~", with: ":")); return }
+                if parts.first == "remove-all" { app.modulesUI.requestRemoveAll(); return }
                 // user-module: the module given with --demo-user-module.
                 if parts.first == "user-module" { app.userModuleID = app.userModules.modules.first?.id; app.section = .custom; return }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }
