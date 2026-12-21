@@ -521,7 +521,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   control's callback re-renders. Section `.custom` + `app.userModuleID`; the sidebar selection is a string tag
   (section rawValue or `module:<id>`).
 - `UserModuleStore` (`app.userModules`): list in `Modules/modules.json`; installed copies `Modules/<id>/` (from a folder,
-  `.lhmodule` = zip via ditto; links refused, ≤ 50 MB; review sheet shows permissions, NEW ones on update, hosts found
+  `.lhmodule` = zip via ditto; an `author` that reads as Lighthouse is refused (`ModuleManifest.claimsLighthouse`, also
+  hidden in the store; the library index refuses it too: Focus Timer once said "Lighthouse"); links refused, ≤ 50 MB; review sheet shows permissions, NEW ones on update, hosts found
   in the code); dev folders are linked in place and reloaded on save (FSEvents, 0.4 s). Removing: installed copy to
   the Trash, dev folder untouched, data only when ticked. Create = `ModuleTemplate` (example main.js, `lighthouse.d.ts`,
   `module.schema.json`, `jsconfig.json`, CLAUDE.md = AGENTS.md telling an AI it is a Lighthouse module, not a web page).

@@ -40,6 +40,15 @@ struct ModuleManifest: Codable, Equatable, Sendable {
         return .orderedSame
     }
 
+    /// An author name that would pass a module off as Lighthouse's own ("Lighthouse", "lighthouse team", "LİGHTHOUSE"…).
+    static func claimsLighthouse(_ author: String?) -> Bool {
+        guard let a = author else { return false }
+        let plain = a.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .replacingOccurrences(of: "ı", with: "i")
+            .filter { $0.isLetter }
+        return plain.contains("lighthouse") || plain.contains("lighth0use")
+    }
+
     /// Reads and checks a module folder. Errors are sentences for the module's author (and the AI writing it).
     /// `requireCategory: false` only for copies installed before categories existed (they land in "Other").
     static func load(folder: URL, requireCategory: Bool = true) -> Result<ModuleManifest, ModuleProblem> {
@@ -61,6 +70,9 @@ struct ModuleManifest: Codable, Equatable, Sendable {
         }
         if id.hasPrefix("io.lighthouse.") { return ModuleProblem(String(localized: "\"id\" may not start with io.lighthouse. (kept for official modules).")) }
         if name.trimmingCharacters(in: .whitespaces).isEmpty { return ModuleProblem(String(localized: "\"name\" is empty.")) }
+        if Self.claimsLighthouse(author) {
+            return ModuleProblem(String(localized: "\"author\" may not be Lighthouse: only official modules are made by Lighthouse. Write your own name."))
+        }
         if version.range(of: #"^\d+(\.\d+){0,3}$"#, options: .regularExpression) == nil {
             return ModuleProblem(String(localized: "\"version\" must be like 1.0.0."))
         }

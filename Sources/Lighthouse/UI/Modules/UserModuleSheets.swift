@@ -153,7 +153,7 @@ struct InstallReviewSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.name).font(.title2.weight(.bold))
-                    Text([m.kind.title, m.author, "v" + m.version, m.id].compactMap { $0 }.joined(separator: " · "))
+                    Text([m.kind.title, ModuleManifest.claimsLighthouse(m.author) ? nil : m.author, "v" + m.version, m.id].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

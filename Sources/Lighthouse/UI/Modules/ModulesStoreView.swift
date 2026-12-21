@@ -142,14 +142,16 @@ extension AppModel {
             seen.insert(e.id)
             out.append(StoreEntry(item: .script(e.id), id: e.id, name: e.name, summary: e.description ?? "",
                                   symbol: Self.symbol(e.icon), tint: ModuleColor.named(e.color), kind: m?.kind ?? e.kind,
-                                  origin: m?.isDev == true ? .development : .community, author: e.author, version: m?.manifest?.version ?? e.version,
+                                  origin: m?.isDev == true ? .development : .community,
+                                  author: ModuleManifest.claimsLighthouse(e.author) ? nil : e.author, version: m?.manifest?.version ?? e.version,
                                   size: e.size, library: e, module: m, installed: m != nil, update: newer && m?.isDev == false))
         }
         for m in userModules.modules where !seen.contains(m.id) {
             out.append(StoreEntry(item: .script(m.id), id: m.id, name: m.name, summary: m.manifest?.description ?? m.problem ?? "",
                                   symbol: m.symbol, tint: m.manifest?.tint ?? .wtAccent, kind: m.kind,
                                   origin: m.isDev ? .development : (m.source == "library" ? .community : .file),
-                                  author: m.manifest?.author, version: m.manifest?.version, module: m, installed: true, update: false))
+                                  author: ModuleManifest.claimsLighthouse(m.manifest?.author) ? nil : m.manifest?.author,
+                                  version: m.manifest?.version, module: m, installed: true, update: false))
         }
         return out
     }

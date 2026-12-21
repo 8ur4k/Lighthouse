@@ -4308,3 +4308,4 @@
 "Full Disk Access granted" = "Tam Disk Erişimi verildi";
 "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". Turn on \"Lighthouse\" itself in the list (\"io.lighthouse.helper\" is the helper service, a separate entry for Install Detective); if it is not there, press + and choose Lighthouse in Applications." = "Mail, Mesajlar, Safari ve bazı sistem klasörleri okunamıyor; boyutları \"erişilemeyen\" olarak sayılıyor. Listede \"Lighthouse\"un kendisini aç (\"io.lighthouse.helper\" yardımcı servistir, Kurulum Dedektifi için ayrı bir kayıttır); listede yoksa + ile Uygulamalar'dan Lighthouse'u seç.";
 "The default shortcut for saving a clip is now ⌘0." = "Klip kaydetmenin varsayılan kısayolu artık ⌘0.";
+"\"author\" may not be Lighthouse: only official modules are made by Lighthouse. Write your own name." = "\"author\" Lighthouse olamaz: yalnızca resmi modülleri Lighthouse yapar. Kendi adını yaz.";
