@@ -467,7 +467,14 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `requires` too: Rules needs Network), `removalPlan` (dependents go too; `released` = needs no remaining module has) and
   `removeModules` (services uninstalled; the helper only when ticked: password; FDA / Bluetooth / system audio reset with
   `tccutil reset <service> io.lighthouse.app`; what macOS refuses stays in the wallet's "held but not used" row).
-  Settings and data of a removed module are kept. Rules reach the helper only while Network is installed (`effectivePolicy`).
+  Removal leaves nothing behind (owner's wish, 2026-12-21; `Modules/ModuleFootprint.swift`): a module's vault = what it
+  recorded or saved (Network history `UsageStore.wipe`, Rules `RulesStore.reset`, Quarantine, install reports + shell
+  backups (+ helper `install-backups` kept with them), Lab runs / the VM, Replay clips (its folder only if named "Replay",
+  else only the clips it lists), a script module's `ModuleData/<id>` minus trust/review). `RemoveModulesSheet` (one sheet
+  for one, several or all modules, `RemovalRequest`) asks ONLY about vault places that hold something, ticked = Trash;
+  no vault → plain confirmation. Settings files, defaults keys, snapshots and logs (`removeLeftovers`) always go; the
+  helper uninstall also clears its state folder, logs, dummynet pipes and TCC. A new module or a new place it writes:
+  add it to `ModuleFootprint.places` / `removeLeftovers`. Demo: `--demo-show remove/<key>` / `remove-all`. Rules reach the helper only while Network is installed (`effectivePolicy`).
 - Gated by module: sidebar, Go menu, DetailRouter (`ModuleMissingView`), attention items, insights by area, health score parts,
   Overview cards, sidebar status pills, menu bar panel, mixer menu bar item, AI tools (`AgentTools.module`), `show_in_app`,
   Self Control features (`featureShown`). A new section must be added to `LHModule` with its needs.
