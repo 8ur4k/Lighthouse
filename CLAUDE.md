@@ -550,10 +550,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 
 ## Library, trust card, AI review (2.0, phase 5)
 - Community library = public repo `8ur4k/lighthouse-modules` (local copy `~/repos/lighthouse-modules`): `modules/<id>/` source,
-  `packages/<id>-<version>.lhmodule` (zip, never rebuilt for a version), `index.json` (`scripts/build-index.py`: id = folder, category required,
+  `packages/<id>-<version>.lhmodule` (zip, never rebuilt for a version), `index.json` (`scripts/build-index.py`: id = folder,
+  id must be `io.github.<GitHub username>.<module>` = the publisher (`publisher` in the index; the PR check
+  `scripts/check-owner.py` lets only that account (or the repo owner) touch it), category required,
   sha256, raw.githubusercontent download). `ModuleLibrary` reads the index (cached in `Modules/library.json`, ≥ 10 min apart,
   on Modules screen open and at start when a library module is installed), downloads only from GitHub hosts, checks the
-  SHA-256 and that id + version match, then the normal review sheet. `UserModule.source == "library"` → its card shows
+  SHA-256 and that id + version match, then the normal review sheet. The store shows a community module's maker as that GitHub name (`ModuleLibrary.githubUser`, never the free `author`),
+  clickable to the profile (`PublisherLink`). `UserModule.source == "library"` → its card shows
   "vX available" and the library card "Update…". Demo: `DemoData.libraryEntries` (downloads nothing).
 - Trust card (`ModuleTrustRecord`, `ModuleData/<id>/trust.json`, saved every 60 s and at quit): what Lighthouse counted, never
   what the module reports: requests/bytes per host (sent = URL + headers + body), blocked hosts, notifications, storage

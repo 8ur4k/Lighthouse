@@ -96,6 +96,8 @@ struct StoreEntry: Identifiable {
     var kind: ModuleKind
     var origin: Origin
     var author: String?
+    /// GitHub username of a community module's publisher (clicking it opens the profile).
+    var publisher: String?
     var version: String?
     var size: Int64?
     var official: LHModule?
@@ -107,7 +109,7 @@ struct StoreEntry: Identifiable {
     var originTitle: String {
         switch origin {
         case .official: return "Lighthouse"
-        case .community: return author.map { String(localized: "Community · \($0)") } ?? String(localized: "Community")
+        case .community: return publisher.map { String(localized: "Community · \($0)") } ?? String(localized: "Community")
         case .file: return author ?? String(localized: "From a file")
         case .development: return String(localized: "Your development folder")
         }
@@ -122,8 +124,19 @@ struct StoreEntry: Identifiable {
         }
     }
 
+    var publisherURL: URL? { origin == .community ? publisher.flatMap(ModuleLibrary.profileURL) : nil }
+
+    /// What "Made by" says: Lighthouse, the GitHub publisher, or the name a file gives.
+    var maker: String {
+        switch origin {
+        case .official: return "Lighthouse"
+        case .community: return publisher ?? "—"
+        default: return author ?? "—"
+        }
+    }
+
     func matches(_ q: String) -> Bool {
-        q.isEmpty || [name, summary, author ?? "", kind.title].contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        q.isEmpty || [name, summary, author ?? "", publisher ?? "", kind.title].contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 }
 
@@ -143,7 +156,8 @@ extension AppModel {
             out.append(StoreEntry(item: .script(e.id), id: e.id, name: e.name, summary: e.description ?? "",
                                   symbol: Self.symbol(e.icon), tint: ModuleColor.named(e.color), kind: m?.kind ?? e.kind,
                                   origin: m?.isDev == true ? .development : .community,
-                                  author: ModuleManifest.claimsLighthouse(e.author) ? nil : e.author, version: m?.manifest?.version ?? e.version,
+                                  author: ModuleManifest.claimsLighthouse(e.author) ? nil : e.author,
+                                  publisher: e.githubUser, version: m?.manifest?.version ?? e.version,
                                   size: e.size, library: e, module: m, installed: m != nil, update: newer && m?.isDev == false))
         }
         for m in userModules.modules where !seen.contains(m.id) {
@@ -151,6 +165,7 @@ extension AppModel {
                                   symbol: m.symbol, tint: m.manifest?.tint ?? .wtAccent, kind: m.kind,
                                   origin: m.isDev ? .development : (m.source == "library" ? .community : .file),
                                   author: ModuleManifest.claimsLighthouse(m.manifest?.author) ? nil : m.manifest?.author,
+                                  publisher: m.source == "library" ? ModuleLibrary.githubUser(fromID: m.id) : nil,
                                   version: m.manifest?.version, module: m, installed: true, update: false))
         }
         return out
@@ -377,12 +392,14 @@ private struct StoreRow: View {
                 Text(entry.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Text(entry.summary).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Label(entry.originTitle, systemImage: entry.originSymbol)
-                    .labelStyle(OriginLabelStyle())
-                    .font(.system(size: 11, weight: entry.origin == .official ? .semibold : .regular))
-                    .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.tertiary))
-                    .lineLimit(1)
-                    .padding(.top, 1)
+                PublisherLink(entry: entry) {
+                    Label(entry.originTitle, systemImage: entry.originSymbol)
+                        .labelStyle(OriginLabelStyle())
+                        .font(.system(size: 11, weight: entry.origin == .official ? .semibold : .regular))
+                        .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.tertiary))
+                        .lineLimit(1)
+                }
+                .padding(.top, 1)
             }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
@@ -771,9 +788,11 @@ private struct ModuleDetailPage: View {
                     ModuleGlyph(symbol: entry.symbol, tint: entry.tint, size: 116)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.name).font(.system(size: 30, weight: .bold)).tracking(-0.3)
-                        Label(entry.originTitle, systemImage: entry.originSymbol)
-                            .font(.system(size: 13, weight: entry.origin == .official ? .semibold : .regular))
-                            .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.secondary))
+                        PublisherLink(entry: entry) {
+                            Label(entry.originTitle, systemImage: entry.originSymbol)
+                                .font(.system(size: 13, weight: entry.origin == .official ? .semibold : .regular))
+                                .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.secondary))
+                        }
                         HStack(spacing: 10) {
                             StoreActionButton(entry: entry, large: true)
                             if entry.installed {
@@ -846,7 +865,9 @@ private struct InfoStrip: View {
         HStack(spacing: 0) {
             cell(String(localized: "CATEGORY"), entry.kind.title, symbol: entry.kind.symbol)
             divider
-            cell(String(localized: "MADE BY"), entry.origin == .official ? "Lighthouse" : (entry.author ?? "—"), symbol: entry.originSymbol)
+            PublisherLink(entry: entry) {
+                cell(String(localized: "MADE BY"), entry.maker, symbol: entry.originSymbol)
+            }
             divider
             cell(String(localized: "VERSION"), entry.version ?? (entry.official != nil ? UpdateManager.currentVersion : "—"), symbol: "number")
             divider
@@ -872,6 +893,33 @@ private struct InfoStrip: View {
             Text(value).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// A community module's publisher: clicking it opens their GitHub profile (other origins are plain text).
+struct PublisherLink<Content: View>: View {
+    let entry: StoreEntry
+    @ViewBuilder var content: () -> Content
+    @ViewState private var hover = false
+
+    var body: some View {
+        if let url = entry.publisherURL {
+            Button {
+                if !WT.isDemo { NSWorkspace.shared.open(url) }
+            } label: {
+                content()
+                    .underline(hover, color: .secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { h in
+                hover = h
+                if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .help(String(localized: "Open \(entry.publisher ?? "") on GitHub"))
+        } else {
+            content()
+        }
     }
 }
 

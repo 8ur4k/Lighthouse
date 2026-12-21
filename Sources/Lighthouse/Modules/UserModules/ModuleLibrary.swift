@@ -19,9 +19,16 @@ struct LibraryEntry: Codable, Identifiable, Equatable {
     var source: String?
     var updated: String?
     var category: String?
+    /// The GitHub account that published it (from the id `io.github.<username>.<module>`; the library's pull request
+    /// check only lets that account add or change it).
+    var publisher: String?
 
     var kind: ModuleKind { category.flatMap(ModuleKind.init(rawValue:)) ?? .other }
     var perms: ModulePermissions { permissions ?? ModulePermissions() }
+}
+
+extension LibraryEntry {
+    var githubUser: String? { ModuleLibrary.githubUser(fromID: id) }
 }
 
 struct LibraryIndex: Codable {
@@ -37,6 +44,18 @@ final class ModuleLibrary {
     static let indexURL = URL(string: "https://raw.githubusercontent.com/\(repo)/main/index.json")!
     static let pageURL = URL(string: "https://github.com/\(repo)")!
     static let shareURL = URL(string: "https://github.com/\(repo)/blob/main/CONTRIBUTING.md")!
+
+    /// The GitHub username in a library id (`io.github.<username>.<module>`), the only publisher name Lighthouse shows
+    /// for community modules: it cannot be made up, because the library accepts a module only from that account.
+    nonisolated static func githubUser(fromID id: String) -> String? {
+        let p = id.split(separator: ".", omittingEmptySubsequences: false)
+        guard p.count >= 4, p[0] == "io", p[1] == "github" else { return nil }
+        let u = String(p[2])
+        guard u.range(of: #"^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$"#, options: .regularExpression) != nil else { return nil }
+        return u
+    }
+
+    nonisolated static func profileURL(_ user: String) -> URL? { URL(string: "https://github.com/\(user)") }
     /// Downloads only from GitHub, over HTTPS.
     static let allowedHosts = ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "codeload.github.com"]
 
