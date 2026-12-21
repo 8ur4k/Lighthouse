@@ -100,53 +100,158 @@ struct CapabilityTag: View {
 
 // MARK: - Removal
 
-struct RemoveModuleSheet: View {
+/// What the user asked to remove: official modules (by id) and script modules (by id); `all` = every module.
+struct RemovalRequest: Identifiable {
+    let id = UUID()
+    var official: [LHModule] = []
+    var scripts: [String] = []
+    var all = false
+}
+
+/// Removing one module, several or all of them. Everything they left goes (services no other module needs,
+/// permissions, settings, caches, logs). Only what they recorded or saved (their vault) is asked about, each place
+/// ticked by default; a module that saved nothing is removed after a plain confirmation.
+struct RemoveModulesSheet: View {
     private var app: AppModel { AppModel.shared }
-    var plan: ModuleRemovalPlan
+    let request: RemovalRequest
     @Environment(\.dismiss) private var dismiss
-    @ViewState private var removeHelper = true
-    @ViewState private var trashClips = false
+    @ViewState private var vault: [ModuleVaultItem]?
+    @ViewState private var keep: Set<String> = []
 
     var body: some View {
-        let first = plan.modules.first
+        let plan = app.removalPlan(request.official)
+        let scripts = request.scripts.compactMap { app.userModules.module($0) }
+        let total = plan.modules.count + scripts.count
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                if let first { ModuleIcon(module: first, size: 40) }
-                Text(plan.modules.count == 1 ? String(localized: "Remove \(first?.title ?? "")?")
-                     : String(localized: "Remove \(plan.modules.count) modules?"))
-                    .font(.title2.weight(.bold))
+            header(plan, scripts, total)
+            VStack(alignment: .leading, spacing: 9) {
+                let extra = plan.modules.filter { !request.official.contains($0) }
+                if !extra.isEmpty && !request.all {
+                    info("link", .orange, String(localized: "These need it and are removed with it: \(extra.map(\.title).joined(separator: ", "))."))
+                }
+                info("stop.circle.fill", .secondary, total == 1
+                     ? String(localized: "It stops at once and disappears from the sidebar, Overview and the Assistant's tools.")
+                     : String(localized: "They stop at once and disappear from the sidebar, Overview and the Assistant's tools."))
+                ForEach(plan.released.filter { $0.kind == .service }, id: \.self) { c in info(c.symbol, .orange, releaseText(c)) }
+                let perms = plan.released.filter { $0.kind == .permission && !$0.belongsToService }
+                if !perms.isEmpty {
+                    info("hand.raised.fill", .orange, String(localized: "No module uses these any more, so they are taken back from Lighthouse (asked again if a module needs them later): \(perms.map(\.title).joined(separator: ", "))."))
+                }
+                let withService = plan.released.filter(\.belongsToService)
+                if !withService.isEmpty {
+                    info("person.badge.minus", .secondary, String(localized: "These go away with their service: \(withService.map(\.title).joined(separator: ", "))."))
+                }
+                info("trash.fill", .secondary, total == 1
+                     ? String(localized: "Its settings, caches and logs are deleted too: nothing is left behind.")
+                     : String(localized: "Their settings, caches and logs are deleted too: nothing is left behind."))
+                ForEach(scripts.filter(\.isDev)) { m in
+                    info("hammer.fill", .orange, String(localized: "The development folder of \(m.name) is yours and is not touched."))
+                }
+                ForEach(scripts.filter { $0.manifest?.perms.native == true }) { m in
+                    info("cpu", .orange, String(localized: "\(m.name) has its own program: Lighthouse only knows what it wrote into its data folder."))
+                }
             }
-            if plan.modules.count > 1 {
-                info("link", .orange, String(localized: "These need it and are removed with it: \(plan.modules.dropFirst().map(\.title).joined(separator: ", "))."))
-            }
-            info("stop.circle.fill", .secondary, String(localized: "It stops at once and disappears from the sidebar, Overview and the Assistant's tools."))
-            ForEach(plan.released, id: \.self) { c in
-                info(c.symbol, .orange, releaseText(c))
-            }
-            if plan.removesHelper && app.helper.isInstalled {
-                Toggle("Also remove the helper service (asks for your Mac password)", isOn: $removeHelper)
-            }
-            if plan.removesReplay {
-                Toggle("Move the saved clips to the Trash", isOn: $trashClips)
-            }
-            info("tray.full.fill", .secondary, String(localized: "Its settings and data are kept: added back, it continues where it left off."))
+            vaultPart
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Remove", role: .destructive) {
-                    let p = plan, h = removeHelper, t = trashClips
+                Button(total == 1 ? String(localized: "Remove") : String(localized: "Remove \(total) Modules"), role: .destructive) {
+                    let k = keep, s = scripts
                     dismiss()
-                    Task { await app.removeModules(p, removeHelper: h, trashClips: t) }
+                    Task { await app.removeModules(plan, scripts: s, keep: k) }
                 }
                 .buttonStyle(.borderedProminent).tint(.red)
                 .keyboardShortcut(.defaultAction)
+                .disabled(vault == nil || total == 0)
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 580)
+        .task {
+            let keys = plan.modules.map(\.section.rawValue) + scripts.map { "module:" + $0.id }
+            let v = await app.vault(of: keys)
+            withAnimation(.snappy) { vault = v }
+        }
+    }
+
+    @ViewBuilder private func header(_ plan: ModuleRemovalPlan, _ scripts: [UserModule], _ total: Int) -> some View {
+        let glyphs: [(String, Color)] = plan.modules.map { ($0.symbol, $0.tint) } + scripts.map { ($0.symbol, $0.manifest?.tint ?? .wtAccent) }
+        VStack(alignment: .leading, spacing: 12) {
+            if total > 1 {
+                HStack(spacing: -8) {
+                    ForEach(Array(glyphs.prefix(12).enumerated()), id: \.offset) { _, g in ModuleGlyph(symbol: g.0, tint: g.1, size: 34) }
+                }
+            }
+            HStack(spacing: 12) {
+                if total == 1, let g = glyphs.first { ModuleGlyph(symbol: g.0, tint: g.1, size: 42) }
+                Text(request.all ? String(localized: "Remove all modules?")
+                     : total == 1 ? String(localized: "Remove \(plan.modules.first?.title ?? scripts.first?.name ?? "")?")
+                     : String(localized: "Remove \(total) modules?"))
+                    .font(.title2.weight(.bold))
+            }
+        }
+    }
+
+    @ViewBuilder private var vaultPart: some View {
+        if let vault {
+            if vault.isEmpty {
+                Label(String(localized: "Nothing recorded or saved: everything goes, there is nothing to ask."), systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(.green)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("What they recorded or saved").font(.headline)
+                    Text("Ticked ones go to the Trash with the module. Untick what you want to keep: it stays where it is.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(Array(vault.enumerated()), id: \.element.id) { i, v in
+                                vaultRow(v)
+                                if i < vault.count - 1 { Divider().padding(.leading, 64) }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 280)
+                    .fixedSize(horizontal: false, vertical: vault.count <= 4)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.045)))
+                }
+            }
+        } else {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Checking what they recorded or saved…").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func vaultRow(_ v: ModuleVaultItem) -> some View {
+        let on = Binding(get: { !keep.contains(v.id) }, set: { if $0 { keep.remove(v.id) } else { keep.insert(v.id) } })
+        return HStack(spacing: 12) {
+            Toggle("", isOn: on).toggleStyle(.checkbox).labelsHidden()
+            ModuleGlyph(symbol: v.place.symbol, tint: on.wrappedValue ? .red : .gray, size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(v.place.title).font(.callout.weight(.semibold))
+                Text([v.place.ownerTitle, v.countText, v.size > 0 ? Fmt.bytes(v.size) : nil].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(on.wrappedValue ? String(localized: "Goes") : String(localized: "Stays"))
+                .font(.caption.weight(.semibold)).foregroundStyle(on.wrappedValue ? Color.red : Color.green)
+            if let u = v.revealURL {
+                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .contentShape(Rectangle())
+        .onTapGesture { on.wrappedValue.toggle() }
     }
 
     private func releaseText(_ c: ModuleCapability) -> String {
+        switch c {
+        case .helper: return String(localized: "The helper service is no longer needed and is removed with everything it changed (asks for your Mac password).")
+        case .dpiService: return String(localized: "The DPI service is no longer needed and is removed (asks for your Mac password).")
+        default: break
+        }
         switch c.kind {
         case .service: return String(localized: "\(c.title) is no longer used by any module and is removed.")
         default:
@@ -161,6 +266,46 @@ struct RemoveModuleSheet: View {
             Image(systemName: symbol).foregroundStyle(color).frame(width: 20)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// A module's vault on its page: what it recorded or saved, or that it keeps nothing.
+struct ModuleVaultSection: View {
+    private var app: AppModel { AppModel.shared }
+    let key: String
+    @ViewState private var items: [ModuleVaultItem]?
+
+    var body: some View {
+        let places = ModuleFootprint.places(key: key)
+        Group {
+            if places.isEmpty {
+                Label("It works without recording or saving anything: removing it asks nothing.", systemImage: "checkmark.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if let items {
+                if items.isEmpty {
+                    Label("Nothing recorded or saved yet.", systemImage: "tray").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(items) { v in
+                            HStack(spacing: 10) {
+                                ModuleGlyph(symbol: v.place.symbol, tint: .gray, size: 26)
+                                Text(v.place.title).font(.callout.weight(.semibold))
+                                Text([v.countText, v.size > 0 ? Fmt.bytes(v.size) : nil].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.callout).foregroundStyle(.secondary)
+                                if let u = v.revealURL {
+                                    Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(systemName: "magnifyingglass") }
+                                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")
+                                }
+                            }
+                        }
+                        Text("When the module is removed you choose which of these to keep.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .task(id: key) { items = await app.vault(of: [key]) }
     }
 }
 

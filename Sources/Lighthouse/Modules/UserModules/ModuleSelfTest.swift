@@ -242,6 +242,25 @@ enum ModuleSelfTest {
         if case .success(let m) = ModuleManifest.load(folder: nocat, requireCategory: false) { check(m.kind == .other, "old copy without category lands in Other") } else { check(false, "old copy without category loads") }
         check(man.kind == .tools, "template has a category (\(man.kind.rawValue))")
 
+        // Vault: only places that hold something are asked about; sizes and counts are measured.
+        do {
+            let v = root.appendingPathComponent("vault", isDirectory: true)
+            try? FileManager.default.createDirectory(at: v.appendingPathComponent("sub"), withIntermediateDirectories: true)
+            try? Data(count: 5000).write(to: v.appendingPathComponent("a.bin"))
+            try? Data(count: 10).write(to: v.appendingPathComponent("sub/b.txt"))
+            let empty = root.appendingPathComponent("vault-empty", isDirectory: true)
+            try? FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+            func place(_ id: String, _ k: ModuleVaultPlace.Kind) -> ModuleVaultPlace {
+                ModuleVaultPlace(id: id, owner: "x", ownerTitle: "X", title: id, symbol: "tray", kind: k)
+            }
+            let items = ModuleFootprint.measure([place("full", .files([v])), place("empty", .files([empty])),
+                                                 place("missing", .files([root.appendingPathComponent("nope")])),
+                                                 place("rules0", .rules)], rules: 0)
+            check(items.map(\.id) == ["full"], "only places holding something are asked (\(items.map(\.id)))")
+            check(items.first?.count == 2 && (items.first?.size ?? 0) >= 5000, "vault counts files and size")
+            check(ModuleFootprint.measure([place("r", .rules)], rules: 3).first?.count == 3, "rules count as a vault")
+        }
+
         // Sidebar categories: auto categories, rename makes it the user's own, delete moves modules to Other.
         do {
             let l = ModuleSidebarLayout(persist: false)

@@ -157,8 +157,11 @@ extension AppModel {
         permissions.refresh()
     }
 
-    func removalPlan(_ m: LHModule) -> ModuleRemovalPlan {
-        var set: Set<LHModule> = [m]
+    func removalPlan(_ m: LHModule) -> ModuleRemovalPlan { removalPlan([m]) }
+
+    /// The modules asked for, every installed module that needs one of them, and what no remaining module needs.
+    func removalPlan(_ ms: [LHModule]) -> ModuleRemovalPlan {
+        var set = Set(ms)
         // Installed modules that need one being removed go too.
         var changed = true
         while changed {
@@ -175,18 +178,23 @@ extension AppModel {
         return ModuleRemovalPlan(modules: modules, released: released)
     }
 
-    /// Removes the modules of a plan: stops them, removes services no module needs any more (the helper only when
-    /// asked: it asks for the password) and resets macOS permissions no module needs any more.
-    func removeModules(_ plan: ModuleRemovalPlan, removeHelper: Bool, trashClips: Bool) async {
+    /// Removes official and script modules and everything they left: stops them, removes the services no remaining
+    /// module needs (helper, DPI, Replay), gives back permissions, deletes their settings, caches and logs, and empties
+    /// their vault (what they recorded or saved) except the places in `keep`.
+    func removeModules(_ plan: ModuleRemovalPlan, scripts: [UserModule] = [], keep: Set<String> = []) async {
         // DPI and Replay clients stay connected until their service is uninstalled (it is told to stop first).
         for m in plan.modules {
             registry.removing.insert(m)
             if m != .dpi && m != .replay { stopModule(m) }
         }
         if let s = LHModule(section: section), plan.modules.contains(s) { section = .overview }
+        if section == .custom, let id = userModuleID, scripts.contains(where: { $0.id == id }) { section = .overview }
         defer { for m in plan.modules { registry.removing.remove(m) } }
+        // Vault places are read before anything is removed (Replay's clip list goes with its service).
+        let places = plan.modules.flatMap { ModuleFootprint.places($0) }
         if WT.isDemo {
             for m in plan.modules { registry.remove(m) }
+            for m in scripts { userModules.removeFromList(m) }
             return
         }
         defer { for m in plan.modules where m == .dpi || m == .replay { stopModule(m) } }
@@ -197,11 +205,20 @@ extension AppModel {
         for c in plan.released {
             switch c {
             case .dpiService: if dpi.state != .notInstalled { _ = await dpi.uninstall() }
-            case .replayService: if replay.state != .notInstalled { await replay.uninstall(deleteRecordings: trashClips) }
-            case .helper: if removeHelper && helper.isInstalled { _ = await helper.uninstall() }
+            case .replayService: if replay.state != .notInstalled { await replay.uninstall(deleteRecordings: false) }
+            case .helper: if helper.isInstalled { _ = await helper.uninstall(keepInstallBackups: keep.contains("installs.reports")) }
             case .fullDiskAccess, .bluetooth, .systemAudio: await releasePermission(c)
             default: break
             }
+        }
+        for p in places where !keep.contains(p.id) { await ModuleFootprint.delete(p) }
+        if plan.modules.contains(.lab), (try? FileManager.default.contentsOfDirectory(atPath: Lab.dir.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: Lab.dir)
+        }
+        for m in plan.modules { await ModuleFootprint.removeLeftovers(m) }
+        for m in scripts {
+            userModules.remove(m, deleteData: !keep.contains("module:\(m.id).data"))
+            log(.system, String(localized: "Module removed: \(m.name)"), detail: String(localized: "Modules"), severity: 0)
         }
         permissions.refresh()
     }

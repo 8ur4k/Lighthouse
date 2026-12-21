@@ -14,8 +14,7 @@ final class ModulesUI {
     /// A module's own page over the current page.
     var detail: StoreItem?
     var query = ""
-    var removal: ModuleRemovalPlan?
-    var userRemoval: UserModuleRef?
+    var removal: RemovalRequest?
     var creating = false
     var studio = false
     var candidate: UserModuleStore.Candidate?
@@ -33,12 +32,17 @@ final class ModulesUI {
 
     /// Right click → Remove Module in the sidebar (official modules: the removal sheet with what goes with them).
     func requestRemoval(_ key: String) {
-        let app = AppModel.shared
         if key.hasPrefix("module:") {
-            userRemoval = UserModuleRef(id: String(key.dropFirst(7)))
+            removal = RemovalRequest(scripts: [String(key.dropFirst(7))])
         } else if let s = AppSection(rawValue: key), let m = LHModule(section: s) {
-            removal = app.removalPlan(m)
+            removal = RemovalRequest(official: [m])
         }
+    }
+
+    /// Installed › Remove All Modules.
+    func requestRemoveAll() {
+        let app = AppModel.shared
+        removal = RemovalRequest(official: app.registry.installedOrdered, scripts: app.userModules.modules.map(\.id), all: true)
     }
 
     func pickInstall() {
@@ -72,8 +76,6 @@ final class ModulesUI {
         }
     }
 }
-
-struct UserModuleRef: Identifiable, Hashable { var id: String }
 
 /// A module listed in the Modules screen: official, or a script module (from the library, a file or a folder).
 enum StoreItem: Hashable {
@@ -246,9 +248,19 @@ private struct StorePage: View {
 
     @ViewBuilder private func installed(_ all: [StoreEntry]) -> some View {
         let list = all.filter(\.installed)
-        PageTitle(title: String(localized: "Installed"),
-                  subtitle: list.isEmpty ? String(localized: "Nothing yet. Lighthouse does only what you add.")
-                  : String(localized: "Arrange them in the sidebar: drag a module or a category, right-click to rename or delete a category."))
+        HStack(alignment: .top, spacing: 16) {
+            PageTitle(title: String(localized: "Installed"),
+                      subtitle: list.isEmpty ? String(localized: "Nothing yet. Lighthouse does only what you add.")
+                      : String(localized: "Arrange them in the sidebar: drag a module or a category, right-click to rename or delete a category."))
+            Spacer(minLength: 10)
+            if !list.isEmpty {
+                Button(role: .destructive) { app.modulesUI.requestRemoveAll() } label: {
+                    Label("Remove All Modules", systemImage: "trash")
+                }
+                .buttonBorderShape(.capsule).controlSize(.large).tint(.red)
+                .padding(.top, 4)
+            }
+        }
         let updates = list.filter(\.update)
         if !updates.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -363,11 +375,16 @@ private struct StoreRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Label(entry.originTitle, systemImage: entry.originSymbol)
                     .labelStyle(OriginLabelStyle())
-                    .font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.system(size: 11, weight: entry.origin == .official ? .semibold : .regular))
+                    .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.tertiary))
+                    .lineLimit(1)
                     .padding(.top, 1)
             }
             Spacer(minLength: 8)
-            StoreActionButton(entry: entry)
+            HStack(spacing: 6) {
+                StoreActionButton(entry: entry)
+                if entry.installed { StoreRemoveButton(entry: entry) }
+            }
         }
         .padding(.vertical, 11).padding(.horizontal, 8)
         .frame(minHeight: 82)
@@ -417,8 +434,31 @@ enum StoreActions {
 
     static func remove(_ e: StoreEntry) {
         let app = AppModel.shared
-        if let m = e.official { app.modulesUI.removal = app.removalPlan(m) }
-        else if let m = e.module { app.modulesUI.userRemoval = UserModuleRef(id: m.id) }
+        if let m = e.official { app.modulesUI.removal = RemovalRequest(official: [m]) }
+        else if let m = e.module { app.modulesUI.removal = RemovalRequest(scripts: [m.id]) }
+    }
+}
+
+/// "Remove" next to Open on an installed module's row.
+private struct StoreRemoveButton: View {
+    private var app: AppModel { AppModel.shared }
+    let entry: StoreEntry
+    @ViewState private var hover = false
+    var body: some View {
+        if let m = entry.official, app.registry.removing.contains(m) {
+            EmptyView()
+        } else {
+            Button { StoreActions.remove(entry) } label: {
+                Text("Remove")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(Color.red)
+                    .padding(.horizontal, 12).padding(.vertical, 4.5)
+                    .background(Capsule().fill(Color.red.opacity(hover ? 0.20 : 0.11)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+        }
     }
 }
 
@@ -728,7 +768,8 @@ private struct ModuleDetailPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.name).font(.system(size: 30, weight: .bold)).tracking(-0.3)
                         Label(entry.originTitle, systemImage: entry.originSymbol)
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            .font(.system(size: 13, weight: entry.origin == .official ? .semibold : .regular))
+                            .foregroundStyle(entry.origin == .official ? AnyShapeStyle(Color.wtAccent) : AnyShapeStyle(.secondary))
                         HStack(spacing: 10) {
                             StoreActionButton(entry: entry, large: true)
                             if entry.installed {
@@ -767,6 +808,13 @@ private struct ModuleDetailPage: View {
                         }
                     } else if let p = entry.module?.manifest?.perms ?? entry.library?.perms {
                         ModulePermissionTags(perms: p)
+                    }
+                }
+
+                if entry.installed {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLine(title: String(localized: "Vault"), subtitle: String(localized: "What it recorded or saved on this Mac."))
+                        ModuleVaultSection(key: entry.official.map(\.section.rawValue) ?? "module:" + entry.id)
                     }
                 }
 
@@ -832,12 +880,7 @@ struct ModuleSheetsHost: View {
     var body: some View {
         @Bindable var ui = app.modulesUI
         Color.clear
-            .sheet(item: $ui.removal) { plan in RemoveModuleSheet(plan: plan) }
-            .background {
-                Color.clear.sheet(item: $ui.userRemoval) { ref in
-                    if let m = app.userModules.module(ref.id) { RemoveUserModuleSheet(module: m) }
-                }
-            }
+            .sheet(item: $ui.removal) { r in RemoveModulesSheet(request: r) }
             .background { Color.clear.sheet(isPresented: $ui.creating) { CreateModuleSheet() } }
             .background { Color.clear.sheet(isPresented: $ui.studio) { StudioSheet() } }
             .background { Color.clear.sheet(item: $ui.candidate) { c in InstallReviewSheet(candidate: c) } }

@@ -56,6 +56,25 @@ final class UsageStore: @unchecked Sendable {
         }
     }
 
+    /// Days with recorded traffic (the Network module's vault; 0 = nothing recorded).
+    func dayCount() -> Int {
+        queue.sync {
+            guard let db, let row = db.query("SELECT COUNT(DISTINCT day) FROM usage").first, let v = row.first else { return 0 }
+            if case .int(let n) = v { return Int(n) }
+            return 0
+        }
+    }
+
+    /// Deletes the whole history (removing the Network module with its history ticked).
+    func wipe() {
+        queue.async { [self] in
+            pending.removeAll()
+            pendingHosts.removeAll()
+            guard let db else { return }
+            db.exec("DELETE FROM usage; DELETE FROM hosts; DELETE FROM seen_apps; VACUUM;")
+        }
+    }
+
     /// Writes buffered deltas (called every ~30 s and on quit).
     func flush(sync: Bool = false) {
         let work = { [self] in
