@@ -107,7 +107,14 @@ enum DemoData {
             let parts = (route.first ?? "").split(separator: "/").map(String.init)
             MainActor.assumeIsolated {
                 withAnimation(.easeOut(duration: 0.25)) { DemoCaption.shared.text = route.count > 1 && !route[1].isEmpty ? route[1] : nil }
-                if parts.first == "modules-window" { DemoCaption.shared.modulesRequest += 1; return }
+                if parts.first == "modules-window" {
+                    DemoCaption.shared.modulesRequest += 1
+                    if parts.count > 1 { let a = parts[1]; DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DemoCaption.shared.modulesScroll = a } }
+                    return
+                }
+                // approve: approves the oldest waiting approval card (demo only, for scripted agent checks).
+                if parts.first == "approve", let r = app.agent.approvals.first { app.agent.resolve(r, .approved(note: nil)); return }
+                if parts.first == "trust-card" { app.userModuleID = app.userModules.modules.first?.id; app.section = .custom; DemoCaption.shared.trustCard += 1; return }
                 // module-install/<absolute path>: the review sheet for a module file or folder.
                 if parts.first == "studio" {
                     DemoCaption.shared.modulesRequest += 1
@@ -520,6 +527,9 @@ final class DemoCaption {
     var modulesRequest = 0
     var moduleInstall: String?
     var studioRequest = 0
+    /// `modules-window/<anchor>` scrolls the Modules window (e.g. community).
+    var modulesScroll: String?
+    var trustCard = 0
 }
 
 struct DemoCaptionView: View {

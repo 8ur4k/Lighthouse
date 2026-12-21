@@ -25,6 +25,27 @@ enum ModulePrelude {
   }
   globalThis.console = consoleObj;
 
+  // A module may not turn text it got (from the internet, its storage, its program) into code: eval and every
+  // Function constructor throw. Prototypes stay, so `instanceof Function` keeps working.
+  function refuse(what) {
+    const f = function () {
+      host.codeRunBlocked();
+      throw new Error(what + ' is not allowed in Lighthouse modules: a module may not run code it receives.');
+    };
+    return f;
+  }
+  const evalBlock = refuse('eval()');
+  Object.defineProperty(globalThis, 'eval', { value: evalBlock, writable: false, configurable: false });
+  for (const sample of [function () {}, async function () {}, function* () {}, async function* () {}]) {
+    const proto = Object.getPrototypeOf(sample);
+    const blocked = refuse('new Function()');
+    blocked.prototype = proto;
+    Object.defineProperty(proto, 'constructor', { value: blocked, writable: false, configurable: false });
+    if (proto === Function.prototype) {
+      Object.defineProperty(globalThis, 'Function', { value: blocked, writable: false, configurable: false });
+    }
+  }
+
   function needs(name, key, example) {
     return function () {
       throw new Error(name + ' needs permission "' + key + '" in module.json, e.g. "permissions": { ' + example + ' }');
