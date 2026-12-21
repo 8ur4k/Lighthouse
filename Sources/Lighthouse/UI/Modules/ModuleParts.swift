@@ -133,9 +133,12 @@ struct RemoveModulesSheet: View {
                      ? String(localized: "It stops at once and disappears from the sidebar, Overview and the Assistant's tools.")
                      : String(localized: "They stop at once and disappear from the sidebar, Overview and the Assistant's tools."))
                 ForEach(plan.released.filter { $0.kind == .service }, id: \.self) { c in info(c.symbol, .orange, releaseText(c)) }
-                let perms = plan.released.filter { $0.kind == .permission && !$0.belongsToService }
+                let perms = plan.released.filter { $0.kind == .permission && !$0.belongsToService && $0 != .fullDiskAccess }
                 if !perms.isEmpty {
                     info("hand.raised.fill", .orange, String(localized: "No module uses these any more, so they are taken back from Lighthouse (asked again if a module needs them later): \(perms.map(\.title).joined(separator: ", "))."))
+                }
+                if plan.released.contains(.fullDiskAccess) {
+                    info("externaldrive.fill.badge.checkmark", .secondary, String(localized: "Full Disk Access stays with Lighthouse: macOS does not let an app ask for it again, so a module added later can use it at once. You can turn it off in Modules › Permissions."))
                 }
                 let withService = plan.released.filter(\.belongsToService)
                 if !withService.isEmpty {

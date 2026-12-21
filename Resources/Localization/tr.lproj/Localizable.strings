@@ -4304,3 +4304,5 @@
 "What it recorded or saved on this Mac." = "Bu Mac'te kaydettikleri.";
 "Goes" = "Silinir";
 "Stays" = "Kalır";
+"Full Disk Access stays with Lighthouse: macOS does not let an app ask for it again, so a module added later can use it at once. You can turn it off in Modules › Permissions." = "Tam Disk Erişimi Lighthouse'ta kalır: macOS bir uygulamanın bu izni yeniden istemesine izin vermez, böylece sonradan eklenen bir modül onu hemen kullanabilir. İstersen Modüller › İzinler'den kapatabilirsin.";
+"Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". If Lighthouse already looks turned on in the list, macOS is showing an old entry: turn it off and on again." = "Mail, Mesajlar, Safari ve bazı sistem klasörleri okunamıyor; boyutları \"erişilemeyen\" olarak sayılıyor. Listede Lighthouse zaten açık görünüyorsa macOS eski bir kaydı gösteriyordur: kapatıp yeniden aç.";

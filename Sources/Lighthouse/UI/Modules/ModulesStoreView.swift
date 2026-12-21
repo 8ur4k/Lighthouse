@@ -729,6 +729,8 @@ private struct PermissionsPage: View {
             if c.kind == .permission {
                 Button("Open Settings") { app.openPermissionSettings(c) }.controlSize(.small)
             }
+            // Full Disk Access is turned off by the user in Settings (a reset leaves a stale row there).
+            if c != .fullDiskAccess {
             Button(releasing.contains(c) ? String(localized: "Giving back…") : String(localized: "Give Back")) {
                 releasing.insert(c)
                 Task {
@@ -738,6 +740,7 @@ private struct PermissionsPage: View {
             }
             .controlSize(.small)
             .disabled(releasing.contains(c))
+            }
         }
         .buttonBorderShape(.capsule)
         .padding(.horizontal, 16).padding(.vertical, 11)

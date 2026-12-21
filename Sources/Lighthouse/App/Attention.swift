@@ -64,8 +64,9 @@ extension AppModel {
         if p.fullDiskAccess == .denied {
             list.append(AttentionItem(id: "storage-fda", section: .storage, level: .limited, symbol: "lock.shield",
                                       title: String(localized: "Full Disk Access not granted"),
-                                      detail: String(localized: "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\"."),
-                                      actions: [.init(title: String(localized: "Open Settings"), prominent: true) { PermissionCenter.openSettings("fda") }]))
+                                      detail: String(localized: "Mail, Messages, Safari and some system folders can't be read; their size is counted as \"inaccessible\". If Lighthouse already looks turned on in the list, macOS is showing an old entry: turn it off and on again."),
+                                      actions: [.init(title: String(localized: "Open Settings"), prominent: true) { PermissionCenter.openSettings("fda") },
+                                                .init(title: String(localized: "Check Again")) { AppModel.shared.permissions.refresh(); AppModel.shared.evaluate() }]))
         }
 
         if mixer.permission == .denied {

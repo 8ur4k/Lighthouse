@@ -473,6 +473,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   else only the clips it lists), a script module's `ModuleData/<id>` minus trust/review). `RemoveModulesSheet` (one sheet
   for one, several or all modules, `RemovalRequest`) asks ONLY about vault places that hold something, ticked = Trash;
   no vault → plain confirmation. Settings files, defaults keys, snapshots and logs (`removeLeftovers`) always go; the
+  Full Disk Access is never reset on removal (no app can ask for it again; after `tccutil reset` System Settings showed a
+  stale "on" row that granted nothing, 2026-12-21): it shows as held but unused, turned off by the user in Settings. The
   helper uninstall also clears its state folder, logs, dummynet pipes and TCC. A new module or a new place it writes:
   add it to `ModuleFootprint.places` / `removeLeftovers`. Demo: `--demo-show remove/<key>` / `remove-all`. Rules reach the helper only while Network is installed (`effectivePolicy`).
 - Gated by module: sidebar, Go menu, DetailRouter (`ModuleMissingView`), attention items, insights by area, health score parts,
