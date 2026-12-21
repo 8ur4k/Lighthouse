@@ -194,7 +194,7 @@ switches itself to safe mode if anything goes wrong.
 
 <sub>Made-up windows drawn for this page, not real apps or messages.</sub>
 
-The **last minutes** of your screen (and sound) are always kept ready. Press **⌥F10** (you can change it) and that moment
+The **last minutes** of your screen (and sound) are always kept ready. Press **⌘0** (you can change it) and that moment
 is saved, like "save the last 15 minutes" on a game console.<br>
 **Privacy:** the apps you choose show up **blurred, pixelated or black** in every clip (windows in front of them stay
 sharp), or are left out entirely, and their sound stays out too. Cut, split sounds and add effects in the built-in editor.
