@@ -156,6 +156,16 @@ enum DemoData {
                 // remove/<key> (section name or module~id) and remove-all: the removal sheet.
                 if parts.first == "remove", parts.count > 1 { app.modulesUI.requestRemoval(parts[1].replacingOccurrences(of: "~", with: ":")); return }
                 if parts.first == "remove-all" { app.modulesUI.requestRemoveAll(); return }
+                // sidebar-menu/<h~n | i~key>: opens the sidebar's right-click menu of category n or a module key.
+                if parts.first == "sidebar-menu", parts.count > 1 {
+                    let v = parts[1]
+                    if v.hasPrefix("h~"), let n = Int(v.dropFirst(2)), n < app.moduleSidebar.categories.count {
+                        app.modulesUI.sidebarMenu = "h:" + app.moduleSidebar.categories[n].id
+                    } else if v.hasPrefix("i~") {
+                        app.modulesUI.sidebarMenu = "i:" + v.dropFirst(2).replacingOccurrences(of: "~", with: ":")
+                    }
+                    return
+                }
                 // user-module: the module given with --demo-user-module.
                 if parts.first == "user-module" { app.userModuleID = app.userModules.modules.first?.id; app.section = .custom; return }
                 if parts.first == "not-now" { app.updater.dismiss(); app.modules.dismiss(); return }

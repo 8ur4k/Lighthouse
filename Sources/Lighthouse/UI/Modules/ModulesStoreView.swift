@@ -15,6 +15,8 @@ final class ModulesUI {
     var detail: StoreItem?
     var query = ""
     var removal: RemovalRequest?
+    /// The sidebar's open right-click menu ("h:<category>" or "i:<item key>").
+    var sidebarMenu: String?
     var creating = false
     var studio = false
     var candidate: UserModuleStore.Candidate?
