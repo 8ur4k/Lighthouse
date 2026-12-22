@@ -80,7 +80,7 @@ enum ModuleFootprint {
                     p("vm", String(localized: "The virtual Mac (set up once, about 20–70 GB)"), "macwindow", .files(vm))]
         case .replay:
             return [p("clips", String(localized: "Saved clips"), "film.stack", .files(clipLocations()))]
-        case .performance, .storage, .devices, .sound, .dpi:
+        case .performance, .storage, .devices, .sound, .wheel, .dpi:
             return []
         }
     }
@@ -184,6 +184,7 @@ enum ModuleFootprint {
         case .sound:
             files = ["mixer.json", "mic-priority.json", "mixer-pause.json"].map { data.appendingPathComponent($0) }
             keys = ["mixerMenuBar", "mixerPauseWhileShared"]
+        case .wheel: files = [WheelModel.file]
         case .installs:
             keys = ["installAutoDetect", "installFollowDays", "installRetention"]
             let snapshots = UserDefaults.standard.stringArray(forKey: "installSnapshots") ?? []

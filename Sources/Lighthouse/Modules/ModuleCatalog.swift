@@ -9,7 +9,7 @@ import LighthouseReplayKit
 /// starts nothing, shows nothing (sidebar, Overview cards, AI tools, attention marks) and gives back what only it used:
 /// its services are removed and macOS permissions no other module needs are reset.
 enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
-    case network, performance, storage, devices, sound, security, rules, installs, lab, dpi, replay
+    case network, performance, storage, devices, sound, wheel, security, rules, installs, lab, dpi, replay
     var id: String { rawValue }
 
     var section: AppSection {
@@ -19,6 +19,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return .storage
         case .devices: return .devices
         case .sound: return .sound
+        case .wheel: return .wheel
         case .security: return .security
         case .rules: return .rules
         case .installs: return .installs
@@ -44,6 +45,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return String(localized: "A ring map of the disk, previews, duplicates and safe cleanup suggestions.")
         case .devices: return String(localized: "Bluetooth devices and their batteries, nearby device radar, USB, displays, camera and microphone use.")
         case .sound: return String(localized: "A volume for every app, drawn like Control Center, and microphone priority.")
+        case .wheel: return String(localized: "One notch of the mouse wheel is always one whole step: no lost or skipped items in games, in the apps you choose.")
         case .security: return String(localized: "Suspicious startup items, browser extensions, privacy permissions and security settings.")
         case .rules: return String(localized: "Internet blocks, speed limits, domain blocks and alert rules.")
         case .installs: return String(localized: "Records what an installer really puts on the Mac and removes it without leftovers.")
@@ -69,6 +71,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return [ModuleNeed(.fullDiskAccess)]
         case .devices: return [ModuleNeed(.bluetooth)]
         case .sound: return [ModuleNeed(.systemAudio)]
+        case .wheel: return [ModuleNeed(.accessibility)]
         case .security: return [ModuleNeed(.fullDiskAccess)]
         case .rules: return [ModuleNeed(.helper)]
         case .installs: return [ModuleNeed(.helper), ModuleNeed(.helperDiskAccess)]
@@ -91,13 +94,13 @@ struct ModuleNeed: Hashable {
 /// Something a module needs. Permissions are given to Lighthouse once and shared by every module that needs them:
 /// a second module asking for the screen shows a green tag and asks nothing again.
 enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case fullDiskAccess, bluetooth, systemAudio, helper, helperDiskAccess, dpiService, replayService, replayScreen, replayMic, virtualization, largeDisk
+    case fullDiskAccess, bluetooth, systemAudio, accessibility, helper, helperDiskAccess, dpiService, replayService, replayScreen, replayMic, virtualization, largeDisk
     var id: String { rawValue }
 
     enum Kind { case permission, service, info }
     var kind: Kind {
         switch self {
-        case .fullDiskAccess, .bluetooth, .systemAudio, .helperDiskAccess, .replayScreen, .replayMic: return .permission
+        case .fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helperDiskAccess, .replayScreen, .replayMic: return .permission
         case .helper, .dpiService, .replayService: return .service
         case .virtualization, .largeDisk: return .info
         }
@@ -108,6 +111,7 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .fullDiskAccess: return String(localized: "Full Disk Access")
         case .bluetooth: return "Bluetooth"
         case .systemAudio: return String(localized: "System Audio Recording")
+        case .accessibility: return String(localized: "Accessibility")
         case .helper: return String(localized: "Helper Service")
         case .helperDiskAccess: return String(localized: "Helper Full Disk Access")
         case .dpiService: return String(localized: "DPI Service")
@@ -124,6 +128,7 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .fullDiskAccess: return "externaldrive.fill.badge.checkmark"
         case .bluetooth: return "dot.radiowaves.left.and.right"
         case .systemAudio: return "speaker.wave.2.fill"
+        case .accessibility: return "accessibility"
         case .helper: return "lock.shield.fill"
         case .helperDiskAccess: return "externaldrive.badge.person.crop"
         case .dpiService: return "globe.europe.africa.fill"
@@ -140,6 +145,7 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .fullDiskAccess: return String(localized: "macOS permission given to Lighthouse: read every folder (Mail, Safari, system settings).")
         case .bluetooth: return String(localized: "macOS permission given to Lighthouse: see Bluetooth devices.")
         case .systemAudio: return String(localized: "macOS permission given to Lighthouse: hear each app's sound to play it again at another volume.")
+        case .accessibility: return String(localized: "macOS permission given to Lighthouse: change mouse wheel movements before apps get them.")
         case .helper: return String(localized: "Lighthouse's background service with administrator rights. Installing it asks for your Mac password.")
         case .helperDiskAccess: return String(localized: "Full Disk Access for the helper service, given in System Settings.")
         case .dpiService: return String(localized: "A separate background service with administrator rights. Installing it asks for your Mac password.")
@@ -191,6 +197,7 @@ final class ModuleRegistry {
         }
         if existingUser {
             var set = Set(LHModule.allCases)
+            set.remove(.wheel)   // came after modules: nobody used it before
             let fm = FileManager.default
             if !fm.fileExists(atPath: DPI.plistPath) && !fm.fileExists(atPath: DPI.installPath) { set.remove(.dpi) }
             if !fm.fileExists(atPath: Replay.plistURL.path) && !fm.fileExists(atPath: Replay.bundleURL.path) { set.remove(.replay) }

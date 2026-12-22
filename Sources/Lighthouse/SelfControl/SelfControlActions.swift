@@ -16,6 +16,7 @@ extension AppModel {
         case .security: return security.isWatching
         case .devices: return devices.isRunning
         case .mixer: return mixer.isRunning
+        case .wheel: return wheel.config.enabled
         case .installs: return installs.autoDetect
         case .dpi: return dpi.state == .running && dpi.configLoaded ? dpi.config.enabled : nil
         case .replay: return replay.state == .running && replay.configLoaded ? replay.config.enabled : nil
@@ -58,6 +59,8 @@ extension AppModel {
         case .mixer:
             selfControl.setStoredOff(f, !on)
             on ? mixer.start() : mixer.stop()
+        case .wheel:
+            wheel.update { $0.enabled = on }
         case .installs:
             installs.autoDetect = on
         case .dpi:

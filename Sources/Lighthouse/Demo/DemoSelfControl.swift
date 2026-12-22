@@ -36,7 +36,7 @@ extension DemoData {
         let inApp: [(SelfFeature, Double, Int)] = [
             (.interface, 2.4, 1), (.system, 0.35, 2), (.processes, 1.1, 3), (.network, 0.9, 4), (.security, 0.05, 5),
             (.devices, 0.2, 6), (.mixer, 0.6, 7), (.installs, 0.02, 8), (.storage, 0, 9), (.ai, 0.01, 10),
-            (.updates, 0.005, 11), (.selfControl, 0.3, 12), (.other, 0.4, 13),
+            (.wheel, 0.01, 14), (.updates, 0.005, 11), (.selfControl, 0.3, 12), (.other, 0.4, 13),
         ]
         var snap = SelfSnapshot()
         var appCPU = 0.0

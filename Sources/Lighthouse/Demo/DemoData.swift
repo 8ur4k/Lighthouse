@@ -98,6 +98,7 @@ enum DemoData {
         if CommandLine.arguments.contains("--demo-attention") {
             app.installs.helperFullDiskAccess = false
             app.mixer.permission = .denied
+            app.wheel.permitted = false; app.wheel.active = false
             app.permissions.bluetooth = .denied
         }
         // Remote control for recording scripts: `section[/tab]`, e.g. "network/connections".

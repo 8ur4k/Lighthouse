@@ -76,6 +76,13 @@ extension AppModel {
                                       actions: [.init(title: String(localized: "Open Settings"), prominent: true) { AppModel.shared.mixer.openPrivacySettings() }]))
         }
 
+        if isInstalled(.wheel) && wheel.config.enabled && !wheel.permitted {
+            list.append(AttentionItem(id: "wheel-accessibility", section: .wheel, level: .stopped, symbol: "computermouse.fill",
+                                      title: String(localized: "Mouse Wheel is not working: Accessibility permission needed"),
+                                      detail: String(localized: "macOS lets an app change scrolling only with this permission. Turn on “Lighthouse” in System Settings › Privacy & Security › Accessibility; it starts by itself a few seconds later."),
+                                      actions: [.init(title: String(localized: "Allow…"), prominent: true) { AppModel.shared.wheel.requestPermission() }]))
+        }
+
         if p.bluetooth == .denied {
             list.append(AttentionItem(id: "devices-bluetooth", section: .devices, level: .limited, symbol: "antenna.radiowaves.left.and.right.slash",
                                       title: String(localized: "Bluetooth permission not given"),

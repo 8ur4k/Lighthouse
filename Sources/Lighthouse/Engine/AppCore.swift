@@ -358,6 +358,8 @@ final class PermissionCenter: NSObject {
     var bluetooth: State = .unknown
     /// "System audio recording" (Sound Mixer); read silently, never asked here.
     var systemAudio: State = .unknown
+    /// "Accessibility" (Mouse Wheel); read silently, never asked here.
+    var accessibility: State = .unknown
     /// "App Management": whether this copy may replace itself when updating (see `SelfUpdateCheck`).
     var appManagement: State = .unknown
     var selfUpdateBlock: SelfUpdateCheck.Block = .none
@@ -384,6 +386,8 @@ final class PermissionCenter: NSObject {
         case .unknown: sa = .notDetermined
         }
         if systemAudio != sa { systemAudio = sa }
+        let ax: State = AXIsProcessTrusted() ? .granted : .denied
+        if accessibility != ax { accessibility = ax }
         Task {
             let s = await UNUserNotificationCenter.current().notificationSettings()
             await MainActor.run {
@@ -461,6 +465,7 @@ final class PermissionCenter: NSObject {
             "filevault": "x-apple.systempreferences:com.apple.preference.security?FileVault",
             "update": "x-apple.systempreferences:com.apple.Software-Update-Settings.extension",
             "privacy": "x-apple.systempreferences:com.apple.preference.security",
+            "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
             "camera": "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
             "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         ]

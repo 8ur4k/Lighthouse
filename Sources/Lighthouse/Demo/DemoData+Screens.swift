@@ -27,6 +27,7 @@ extension DemoData {
         populateSecurity(app, now)
         populateDevices(app, now)
         populateMixer(app)
+        populateWheel(app)
         populateRules(app, now)
         populateInstalls(app, now)
         populateLab(app, now)
@@ -270,6 +271,21 @@ extension DemoData {
             MicPriorityEntry(uid: "demo-builtin-mic", name: "MacBook Pro Microphone", symbol: "laptopcomputer"),
         ])
         mx.started = true
+    }
+
+    // MARK: Mouse wheel
+
+    static let wheelApps = [
+        WheelApp(key: "/System/Applications/Chess.app", name: "Chess", bundleID: "com.apple.Chess"),
+        WheelApp(key: "/System/Applications/Maps.app", name: "Maps", bundleID: "com.apple.Maps"),
+        WheelApp(key: "/System/Applications/Preview.app", name: "Preview", bundleID: "com.apple.Preview"),
+    ]
+
+    static func populateWheel(_ app: AppModel) {
+        app.wheel.update { $0.scope = .only; $0.only = Array(wheelApps.prefix(2)) }
+        app.wheel.active = true
+        app.wheel.last = WheelNotch(received: 0.1, sent: 1, corrected: true)
+        app.wheel.seen = 12
     }
 
     // MARK: Rules & activity

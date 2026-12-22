@@ -31,6 +31,7 @@ It shows what is going on and why, and lets you act on it in one click.
 | 📡 **Devices**<br><sub>Batteries, Bluetooth radar, AirTag alert.</sub> | 🎚️ **Sound Mixer**<br><sub>A volume for every app, up to 300%.</sub> | 🛡️ **Security**<br><sub>Startup items, extensions, permissions.</sub> |
 | 🕵️ **Install Detective**<br><sub>What did an installer really do? Undo it.</sub> | 🧪 **Analysis Lab**<br><sub>Try a suspicious file in a throwaway Mac.</sub> | 🌍 **DPI Bypass**<br><sub>Open blocked sites without a VPN.</sub> |
 | 🔴 **Replay Buffer**<br><sub>The last minutes of your screen, private apps pixelated.</sub> | 🩺 **Self Control**<br><sub>What Lighthouse itself costs, feature by feature.</sub> | 🤖 **Assistant & Claude**<br><sub>Ask in plain words; nothing happens without your OK.</sub> |
+| 🖱️ **Mouse Wheel**<br><sub>One notch, one step: no lost items in games.</sub> | | |
 
 > **Your data stays on your Mac.** Lighthouse has no account and no server. If you turn on the optional AI, only
 > **names and numbers** are shared, never file contents. The AI can't do anything on its own: every action asks for
@@ -281,6 +282,7 @@ Asked only when you turn the feature on:
 | Permission | What it's for |
 |---|---|
 | **System audio recording** | Sound Mixer (to set each app's volume separately) |
+| **Accessibility** | Mouse Wheel (to change scrolling; it receives wheel movements only) |
 | **Screen recording, microphone** | Replay Buffer |
 
 Lighthouse doesn't ask for your location.

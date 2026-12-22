@@ -135,6 +135,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let ok = MainActor.assumeIsolated { FeatureSelfTests.mixer(reportPath: out) }
             exit(ok ? 0 : 1)
         }
+        if args.contains("--wheel-selftest") {   // wheel events and app matching; with Accessibility also through a real tap
+            let ok = MainActor.assumeIsolated { WheelSelfTest.run() }
+            exit(ok ? 0 : 1)
+        }
         if let i = args.firstIndex(of: "--install-selftest") {
             let out = i + 1 < args.count ? args[i + 1] : nil
             let ok = MainActor.assumeIsolated { FeatureSelfTests.installs(reportPath: out) }

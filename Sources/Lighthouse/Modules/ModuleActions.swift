@@ -41,6 +41,7 @@ extension AppModel {
         case .fullDiskAccess: return p.fullDiskAccess == .granted ? .granted : .missing
         case .bluetooth: return p.bluetooth == .granted ? .granted : .missing
         case .systemAudio: return p.systemAudio == .granted ? .granted : .missing
+        case .accessibility: return p.accessibility == .granted ? .granted : .missing
         case .helper: return helper.isConnected ? .granted : .missing
         case .helperDiskAccess: return installs.helperFullDiskAccess == true ? .granted : .missing
         case .dpiService:
@@ -70,6 +71,7 @@ extension AppModel {
             if permissions.bluetooth == .notDetermined { devices.requestBluetoothAccess() } else { PermissionCenter.openSettings("bluetooth") }
         case .systemAudio:
             if AudioCapturePermission.current() == .denied { mixer.openPrivacySettings() } else { mixer.requestPermission() }
+        case .accessibility: wheel.requestPermission()
         case .helper: Task { _ = await helper.install() }
         case .helperDiskAccess: installs.openFullDiskAccessSettings()
         case .dpiService: Task { _ = await dpi.install() }
@@ -84,7 +86,7 @@ extension AppModel {
     /// refused, or a copy that had them before modules). Shown in the permission wallet with a way to give them back.
     var unusedCapabilities: [ModuleCapability] {
         guard !WT.isDemo else { return [] }
-        let candidates: [ModuleCapability] = [.fullDiskAccess, .bluetooth, .systemAudio, .helper, .dpiService, .replayService]
+        let candidates: [ModuleCapability] = [.fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helper, .dpiService, .replayService]
         return candidates.filter { capabilityState($0) == .granted && modulesUsing($0).isEmpty }
     }
 
@@ -102,6 +104,7 @@ extension AppModel {
         case .storage: break
         case .devices: if !selfControl.storedOff(.devices) { devices.start() }
         case .sound: if !selfControl.storedOff(.mixer) { mixer.start() }
+        case .wheel: wheel.start()
         case .security:
             if registry.started.contains(.security) {
                 if !selfControl.storedOff(.security) { security.resumeWatching() }
@@ -125,6 +128,7 @@ extension AppModel {
         case .network: network.stop(); pushPolicy()
         case .devices: devices.stop()
         case .sound: mixer.stop()
+        case .wheel: wheel.stop()
         case .security: security.pauseWatching(); scheduleSecurityAudit()
         case .rules: pushPolicy()
         case .installs: installs.suspend()
@@ -210,7 +214,7 @@ extension AppModel {
             // Full Disk Access is kept: no app can ask for it again (the user would have to add Lighthouse by hand, and the
             // list also holds io.lighthouse.helper, easily turned on instead: 2026-12-21 after Remove All).
             // It shows under Permissions as held but unused, where the user can turn it off.
-            case .bluetooth, .systemAudio: await releasePermission(c)
+            case .bluetooth, .systemAudio, .accessibility: await releasePermission(c)
             default: break
             }
         }
@@ -234,6 +238,7 @@ extension AppModel {
         case .fullDiskAccess: service = "SystemPolicyAllFiles"
         case .bluetooth: service = "BluetoothAlways"
         case .systemAudio: service = "AudioCapture"
+        case .accessibility: service = "Accessibility"
         case .helper:
             if helper.isInstalled { _ = await helper.uninstall() }
             return
@@ -256,6 +261,7 @@ extension AppModel {
         case .fullDiskAccess: PermissionCenter.openSettings("fda")
         case .bluetooth: PermissionCenter.openSettings("bluetooth")
         case .systemAudio: mixer.openPrivacySettings()
+        case .accessibility: PermissionCenter.openSettings("accessibility")
         default: break
         }
     }
@@ -269,6 +275,7 @@ extension AppModel {
         case .security: return .security
         case .devices: return .devices
         case .mixer: return .sound
+        case .wheel: return .wheel
         case .installs: return .installs
         case .storage: return .storage
         case .dpi: return .dpi

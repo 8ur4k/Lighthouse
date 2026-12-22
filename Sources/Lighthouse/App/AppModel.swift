@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
+    case overview, network, performance, storage, devices, sound, wheel, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
     /// A script module (`AppModel.userModuleID` says which).
     case custom
     /// The Modules screen: add, remove and make modules (takes over the sidebar like the Assistant).
@@ -17,6 +17,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .storage: return String(localized: "Storage")
         case .devices: return String(localized: "Devices")
         case .sound: return String(localized: "Sound Mixer")
+        case .wheel: return String(localized: "Mouse Wheel")
         case .installs: return String(localized: "Install Detective")
         case .lab: return String(localized: "Analysis Lab")
         case .security: return String(localized: "Security")
@@ -38,6 +39,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .storage: return "internaldrive.fill"
         case .devices: return "cable.connector"
         case .sound: return "slider.vertical.3"
+        case .wheel: return "computermouse.fill"
         case .installs: return "shippingbox.and.arrow.backward.fill"
         case .lab: return "testtube.2"
         case .security: return "lock.shield.fill"
@@ -59,6 +61,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .storage: return .purple
         case .devices: return .cyan
         case .sound: return .pink
+        case .wheel: return .green
         case .installs: return .brown
         case .lab: return .teal
         case .security: return .red
@@ -166,6 +169,7 @@ final class AppModel {
     let dpi = DPIClient()
     let replay = ReplayClient()
     let mixer = AudioMixer()
+    let wheel = WheelModel()
     let installs = InstallDetective()
     let lab = LabModel()
     let selfControl = SelfMonitor()
@@ -314,6 +318,7 @@ final class AppModel {
         exitPrepared = true
         network.stop()
         mixer.stop()
+        wheel.stop()
         installs.prepareForExit()
         userModules.stopAll()
         agentServer?.stop()

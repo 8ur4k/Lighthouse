@@ -357,6 +357,19 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   AirPods a moment after they appear, so a one-shot set would lose. Outside the window a hand-picked mic is left alone;
   picking one in the app closes the window. None of the list connected → the system input is not touched.
 
+## Mouse Wheel (2.0.1) notes
+- `Wheel/WheelTap`: a CGEvent tap (scroll events only) at the annotated session tap, where the event already carries the
+  receiving pid (`eventTargetUnixProcessID`), so the per-app choice follows the window under the pointer. Every event of a
+  notched wheel (not continuous, no phases) becomes ±`step` lines; trackpad / Magic Mouse events pass unchanged. Measured
+  2026-12-23: a slow notch is line 0 / fixed 0.1 / NSEvent.scrollingDeltaY 0.1 (GLFW games act on whole lines); setting the
+  line field rewrites the fixed and point fields, so it is set first. One event counts as one notch.
+- `WheelModel`: settings `wheel.json` (scope everywhere / except / only with a list each, step), permission polled every 3 s
+  (macOS announces no change); the tap is taken down when the permission goes. Needs Accessibility
+  (`ModuleCapability.accessibility`). Minecraft's game is a bare `java`: matched by its responsible app, or by the
+  launcher's folder when the launcher is chosen (`WheelTap.matches`).
+- `Lighthouse --wheel-selftest`: arithmetic and matching; with Accessibility (granted to the terminal it runs from) also
+  notches posted to its own small window through a real tap.
+
 ## Install Detective (1.5) notes
 - `Installs/InstallDetective`: auto triggers cost nothing (NSWorkspace mount / launch notifications, a vnode watch on
   /Applications and ~/Applications; disk images checked with DiskArbitration, model "Disk Image"). A recording turns on the

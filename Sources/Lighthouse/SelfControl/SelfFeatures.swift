@@ -37,7 +37,7 @@ enum LoadMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// One feature of Lighthouse as Self Control shows it: what it costs, whether it can be turned off, which modes it has.
 enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
-    case interface, system, processes, network, security, devices, mixer, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, modules, other
+    case interface, system, processes, network, security, devices, mixer, wheel, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, modules, other
     var id: String { rawValue }
 
     var title: String {
@@ -49,6 +49,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return String(localized: "Security watch")
         case .devices: return String(localized: "Device watch")
         case .mixer: return String(localized: "Sound Mixer")
+        case .wheel: return String(localized: "Mouse Wheel")
         case .installs: return String(localized: "Install Detective")
         case .storage: return String(localized: "Storage scans")
         case .helper: return String(localized: "Helper service (root)")
@@ -72,6 +73,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return "lock.shield.fill"
         case .devices: return "cable.connector"
         case .mixer: return "slider.vertical.3"
+        case .wheel: return "computermouse.fill"
         case .installs: return "shippingbox.and.arrow.backward.fill"
         case .storage: return "internaldrive.fill"
         case .helper: return "gearshape.2.fill"
@@ -95,6 +97,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return .red
         case .devices: return .purple
         case .mixer: return .cyan
+        case .wheel: return .green
         case .installs: return .brown
         case .storage: return .pink
         case .helper: return .gray
@@ -131,6 +134,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return String(localized: "Watches startup items and checks running processes for risks.")
         case .devices: return String(localized: "Watches Bluetooth, USB, displays and camera/microphone use.")
         case .mixer: return String(localized: "Per-app volume, mute and output, and microphone priority (Core Audio).")
+        case .wheel: return String(localized: "Turns every notch of the mouse wheel into one whole step. Works only while something scrolls.")
         case .installs: return String(localized: "Notices installs and records what they put on the Mac; heavy only while a recording runs. After a report it follows the app's files for a few days (light file notices).")
         case .storage: return String(localized: "Disk scans, cleanup and duplicate search. Runs only when you start it.")
         case .helper: return String(localized: "Firewall rules, speed limits, packet capture and file activity (fs_usage). Needed by Network, Rules and Install Detective.")
@@ -148,7 +152,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Can be switched off from Self Control.
     var canToggle: Bool {
         switch self {
-        case .system, .processes, .network, .security, .devices, .mixer, .installs, .dpi, .replay, .ai, .updates: return true
+        case .system, .processes, .network, .security, .devices, .mixer, .wheel, .installs, .dpi, .replay, .ai, .updates: return true
         default: return false
         }
     }
@@ -169,6 +173,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return .security
         case .devices: return .devices
         case .mixer: return .sound
+        case .wheel: return .wheel
         case .installs: return .installs
         case .storage: return .storage
         case .dpi: return .dpi
@@ -186,6 +191,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return String(localized: "Runs only when you start a scan; there is nothing to tune in between.")
         case .helper: return String(localized: "Does only what other features ask of it; their modes decide its load.")
         case .dpi: return String(localized: "Works only while apps connect; it has no refresh rate to tune.")
+        case .wheel: return String(localized: "Works only while something scrolls; it has no refresh rate to tune.")
         case .installs: return String(localized: "Waits for system notifications at no cost; a recording needs full detail to be complete.")
         case .lab: return String(localized: "Runs only while you use the lab; close its window to stop it.")
         case .ai: return String(localized: "Works only when you or an AI app ask something.")
@@ -261,6 +267,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .security: return String(localized: "New startup items are no longer reported and the process audit stops. The Security screen keeps the last scan.")
         case .devices: return String(localized: "Device lists freeze; new USB devices, Bluetooth connections and camera or microphone use are no longer reported.")
         case .mixer: return String(localized: "Per-app volume, mute and output stop (apps play at their own volume) and microphone priority is off.")
+        case .wheel: return String(localized: "The wheel scrolls macOS's own way again: slow notches may be lost in games, fast ones skip items.")
         case .installs: return String(localized: "Installs are no longer noticed automatically; you can still start a recording by hand.")
         case .dpi: return String(localized: "The relay stops: blocked sites may not open. The service stays installed.")
         case .replay: return String(localized: "Recording stops and the buffer is deleted; nothing can be saved until it is on again.")
