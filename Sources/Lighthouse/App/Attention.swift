@@ -99,6 +99,22 @@ extension AppModel {
                                       actions: [.init(title: String(localized: "Allow…"), prominent: true) { AppModel.shared.connect.send(.permission) }]))
         }
 
+        if connect.needsSound {
+            let update = connect.soundUpdateAvailable
+            list.append(AttentionItem(id: "connect-sound", section: .connect, level: .stopped, symbol: "hifispeaker.fill",
+                                      title: update ? String(localized: "Shared sound needs an update") : String(localized: "Shared sound is not set up yet"),
+                                      detail: String(localized: "The speakers and microphones of your other computers can only be used on this Mac once this is done. macOS asks for your password, and sound stops for a moment."),
+                                      actions: [.init(title: update ? String(localized: "Update…") : String(localized: "Set Up…"), prominent: true) { Task { await AppModel.shared.connect.installSound() } }]
+                                        + (update ? [] : [.init(title: String(localized: "Don't Use")) { AppModel.shared.connect.soundDeclined = true }])))
+        }
+        if connect.needsMicrophone {
+            list.append(AttentionItem(id: "connect-microphone", section: .connect, level: .stopped, symbol: "mic.slash.fill",
+                                      title: String(localized: "This Mac's microphone cannot be shared: permission needed"),
+                                      detail: String(localized: "macOS does not let “Lighthouse Connect” use the microphone yet. It is only used while an app on a connected computer listens."),
+                                      actions: [.init(title: String(localized: "Allow…"), prominent: true) { AppModel.shared.connect.send(.hearing) },
+                                                .init(title: String(localized: "Don't Share Microphone")) { AppModel.shared.connect.send(.microphone, on: false) }]))
+        }
+
         if dpi.status.safeMode {
             list.append(AttentionItem(id: "dpi-safe", section: .dpi, level: .stopped, symbol: "shield.slash.fill",
                                       title: String(localized: "DPI Bypass is in safe mode"),

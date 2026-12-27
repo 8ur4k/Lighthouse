@@ -90,7 +90,7 @@ struct ConnectView: View {
                 }
             }
         }
-        if let speaker = s.speaker, let microphone = s.microphone, let follow = s.follow { sound(speaker, microphone, follow, s.hearing ?? false) }
+        if let speaker = s.speaker, let microphone = s.microphone, let follow = s.follow { sound(speaker, microphone, follow) }
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 option(String(localized: "Share Clipboard"), String(localized: "What is copied on one computer can be pasted on the other: text, pictures and files."),
@@ -110,7 +110,7 @@ struct ConnectView: View {
         }
     }
 
-    private func sound(_ speaker: Bool, _ microphone: Bool, _ follow: Bool, _ hearing: Bool) -> some View {
+    private func sound(_ speaker: Bool, _ microphone: Bool, _ follow: Bool) -> some View {
         let c = app.connect
         return Card {
             VStack(alignment: .leading, spacing: 12) {
@@ -135,13 +135,6 @@ struct ConnectView: View {
                 option(String(localized: "Share Speakers"), String(localized: "The other computers can play their sound on this Mac."), speaker, .speaker)
                 Divider()
                 option(String(localized: "Share Microphone"), String(localized: "Apps on the other computers can use the microphone of this Mac, except while it is locked."), microphone, .microphone)
-                if microphone && !hearing {
-                    HStack {
-                        Label("macOS does not let the service use the microphone yet.", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
-                        Spacer()
-                        Button("Allow…") { c.send(.hearing) }
-                    }
-                }
             }
         }
     }

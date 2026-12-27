@@ -40,6 +40,13 @@ final class ConnectClient {
     /// The devices of the other computers in Core Audio: nil when they are not set up. Read again after every change.
     private(set) var soundBuild = ConnectClient.installedSound()
     var settingUpSound = false
+    /// Sharing sound was turned down ("Don't Use") or taken away again: then nothing asks for it any more.
+    var soundDeclined = UserDefaults.standard.bool(forKey: "connect.soundDeclined") {
+        didSet { if !WT.isDemo { UserDefaults.standard.set(soundDeclined, forKey: "connect.soundDeclined") } }
+    }
+    /// The devices are missing, or an older build of them is there, and nobody said that they are not wanted.
+    var needsSound: Bool { isRunning && status.enabled && status.speaker != nil && !settingUpSound && (soundBuild == nil ? !soundDeclined : soundUpdateAvailable) }
+    var needsMicrophone: Bool { isRunning && status.enabled && status.microphone == true && status.hearing == false }
     var soundUpdateAvailable: Bool { soundBuild.map { $0 < Connect.soundBuild } ?? false }
 
     // MARK: Connection
@@ -126,6 +133,8 @@ final class ConnectClient {
         conn?.send(json: ["do": .string(ConnectRequest.mark.rawValue), "id": .string(id), "side": .string(side.rawValue), "offset": .num(offset)])
     }
 
+    func demoWithoutSound() { soundBuild = nil; status.hearing = false }
+
     private func demo(_ r: ConnectRequest, _ id: String, on: Bool) {
         switch r {
         case .enable: status.enabled = on
@@ -189,6 +198,7 @@ final class ConnectClient {
         let r = await AppModel.shared.helper.runPrivilegedResult(script: script, prompt: prompt)
         settingUpSound = false
         soundBuild = Self.installedSound()
+        if r.status == 0 { soundDeclined = soundBuild == nil }
         // -128: the person did not want to.
         actionError = r.status == 0 || r.err.contains("-128") ? nil : String(localized: "The sound devices could not be changed: \(r.err)")
     }

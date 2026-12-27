@@ -4405,7 +4405,13 @@
 "The other computers can play their sound on this Mac." = "Diğer bilgisayarlar seslerini bu Mac'te çalabilir.";
 "Share Microphone" = "Mikrofonu Paylaş";
 "Apps on the other computers can use the microphone of this Mac, except while it is locked." = "Diğer bilgisayarlardaki uygulamalar bu Mac'in mikrofonunu kullanabilir; Mac kilitliyken kullanamaz.";
-"macOS does not let the service use the microphone yet." = "macOS, servisin mikrofonu kullanmasına henüz izin vermiyor.";
+"Shared sound is not set up yet" = "Ortak ses henüz kurulmadı";
+"Shared sound needs an update" = "Ortak sesin güncellenmesi gerekiyor";
+"The speakers and microphones of your other computers can only be used on this Mac once this is done. macOS asks for your password, and sound stops for a moment." = "Diğer bilgisayarlarının hoparlörleri ve mikrofonları bu Mac'te ancak bundan sonra kullanılabilir. macOS parolanı sorar, ses bir an kesilir.";
+"Don't Use" = "Kullanma";
+"This Mac's microphone cannot be shared: permission needed" = "Bu Mac'in mikrofonu paylaşılamıyor: izin gerekiyor";
+"macOS does not let “Lighthouse Connect” use the microphone yet. It is only used while an app on a connected computer listens." = "macOS, “Lighthouse Connect”in mikrofonu kullanmasına henüz izin vermiyor. Mikrofon yalnızca bağlı bir bilgisayardaki uygulama dinlerken kullanılır.";
+"Don't Share Microphone" = "Mikrofonu Paylaşma";
 "Lighthouse wants to add the speakers and microphones of your other computers to this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'e eklemek istiyor. Ses kısa bir an kesilir.";
 "Lighthouse wants to remove the speakers and microphones of your other computers from this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'ten kaldırmak istiyor. Ses kısa bir an kesilir.";
 "The sound devices could not be changed: %@" = "Ses aygıtları değiştirilemedi: %@";

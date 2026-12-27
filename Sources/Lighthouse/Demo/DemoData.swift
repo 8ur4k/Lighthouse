@@ -100,6 +100,7 @@ enum DemoData {
             app.mixer.permission = .denied
             app.wheel.permitted = false; app.wheel.active = false
             app.permissions.bluetooth = .denied
+            app.connect.demoWithoutSound()
         }
         // Remote control for recording scripts: `section[/tab]`, e.g. "network/connections".
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("io.lighthouse.demo.show"), object: nil, queue: .main) { n in
