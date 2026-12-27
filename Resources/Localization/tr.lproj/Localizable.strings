@@ -2635,7 +2635,6 @@
 "This macOS version doesn't let apps forget a device; remove it in System Settings › Bluetooth." = "Bu macOS sürümü aygıtı unutturmaya izin vermiyor; Sistem Ayarları › Bluetooth'tan kaldırın.";
 "This method is not applied to the listed sites." = "Listedeki sitelere bu yöntem uygulanmaz.";
 "This name was guessed from reverse DNS; if the rule doesn't hold, choose the IP address scope." = "Bu ad ters DNS'ten tahmin edildi; kural tutmazsa IP adresi kapsamını seçin.";
-"This output's volume can't be changed here (e.g. HDMI); set its volume on the device itself." = "Bu çıkışın sesi buradan değiştirilemiyor (ör. HDMI); sesini aygıtın kendisinden ayarlayın.";
 "This packet's content was not received (the helper service may be an old version). Only the header summary is shown: %@" = "Bu paketin içeriği alınmadı (yardımcı servis eski sürüm olabilir). Yalnızca başlık özeti görünüyor: %@";
 "This part is muted" = "Bu bölüm sessize alınır";
 "This part was removed from the video" = "Bu bölüm videodan çıkarıldı";
@@ -4421,3 +4420,7 @@
 "Lighthouse wants to remove the speakers and microphones of your other computers from this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'ten kaldırmak istiyor. Ses kısa bir an kesilir.";
 "The sound devices could not be changed: %@" = "Ses aygıtları değiştirilemedi: %@";
 "Sound" = "Ses";
+"System Microphone" = "Sistem Mikrofonu";
+"System Sound and Microphone" = "Sistem Sesi ve Mikrofonu";
+"The system sound and the system microphone always belong to the devices chosen in macOS: choose another output and the boost goes with it. The microphone's level is that of the input itself, so it ends at 100%; macOS lets no app raise it further." = "Sistem sesi ve sistem mikrofonu her zaman macOS'te seçili aygıtlara aittir: başka bir çıkış seçerseniz yükseltme onunla birlikte sürer. Mikrofonun seviyesi girişin kendi seviyesidir, bu yüzden %100'de biter; macOS hiçbir uygulamanın bunu aşmasına izin vermez.";
+"This microphone has no level that can be changed." = "Bu mikrofonun değiştirilebilen bir seviyesi yok.";

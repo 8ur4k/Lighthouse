@@ -29,23 +29,10 @@ struct SoundView: View {
     }
 
     private var systemCard: some View {
-        let m = app.mixer
-        let out = m.outputs.first { $0.uid == m.defaultOutputUID }
-        return Card {
+        Card {
             VStack(alignment: .leading, spacing: 10) {
-                CardHeader(title: String(localized: "System Sound"), symbol: "speaker.wave.3.fill", tint: .pink)
-                HStack(spacing: 12) {
-                    Button { m.setMasterMuted(!m.masterMuted) } label: {
-                        Image(systemName: m.masterMuted ? "speaker.slash.fill" : (out?.symbol ?? "speaker.wave.2.fill"))
-                            .font(.title3).frame(width: 28)
-                    }.buttonStyle(.plain).help(m.masterMuted ? String(localized: "Unmute") : String(localized: "Mute"))
-                    CCSlider(value: m.masterMuted ? 0 : m.masterVolume, dimmed: !m.masterSettable, height: 8) { m.setMasterVolume($0) }
-                    Text(m.masterMuted ? String(localized: "Muted") : percentText(m.masterVolume)).font(.callout.monospacedDigit()).frame(width: 56, alignment: .trailing)
-                }
-                if !m.masterSettable {
-                    Text("This output's volume can't be changed here (e.g. HDMI); set its volume on the device itself.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                CardHeader(title: String(localized: "System Sound and Microphone"), symbol: "speaker.wave.3.fill", tint: .pink)
+                SystemLevels()
             }
         }
     }
@@ -160,6 +147,7 @@ struct SoundView: View {
             VStack(alignment: .leading, spacing: 8) {
                 CardHeader(title: String(localized: "How does it work?"), symbol: "info.circle.fill", tint: .gray)
                 Text("The sound of an app whose volume you change is taken from macOS and played again by Lighthouse at the level and on the output you chose. Apps left at 100% on the system output are not touched at all. Above 100% a soft limiter keeps the sound from crackling.")
+                Text("The system sound and the system microphone always belong to the devices chosen in macOS: choose another output and the boost goes with it. The microphone's level is that of the input itself, so it ends at 100%; macOS lets no app raise it further.")
                 Text("Settings are remembered per app: it plays at the same level even after you quit and reopen it. If Lighthouse quits, all sounds go back to normal automatically.")
                 Text("Choosing a microphone per app isn't possible right now: macOS doesn't let others change which microphone an app uses. That would need Lighthouse to install a virtual audio driver.")
                     .foregroundStyle(.secondary)

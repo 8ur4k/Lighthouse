@@ -56,13 +56,13 @@ enum FeatureSelfTests {
 
         func measure(_ gain: Float) -> Float? {
             do {
-                let r = try AppAudioRoute(key: "test", processObjects: [object], deviceUID: uid, gain: gain, muteOnly: false)
+                let r = try AppAudioRoute(sources: [.init(key: "test", processObjects: [object], gain: gain)], deviceUID: uid)
                 r.setActive(true)
                 check(String(localized: "route works (\(percentText(gain)))"), r.running)
                 usleep(400_000)
-                _ = r.takePeak()
+                _ = r.takePeaks()
                 usleep(1_000_000)
-                let peak = r.takePeak()
+                let peak = r.takePeaks()["test"]
                 r.teardown()
                 return peak
             } catch {
@@ -75,9 +75,36 @@ enum FeatureSelfTests {
         if let half { check("50% level ≈ 0.025", half > 0.018 && half < 0.032, String(format: "%.4f", half)) }
         if let double { check("200% level ≈ 0.1", double > 0.075 && double < 0.12, String(format: "%.4f", double)) }
         if let half, let double, half > 0 { check("ratio ≈ 4", abs(double / half - 4) < 0.6, String(format: "%.2f", double / half)) }
+        // The boosted system output: everything in one route, our tone once as "everything else" and once as an app of its own.
+        var a = CAProp.addr(kAudioHardwarePropertyTranslatePIDToProcessObject), pid = getpid(), own = AudioObjectID(0), size = UInt32(4)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &own)
+        check("own audio process found", own != 0)
+        // Whatever else plays right now is left alone.
+        let others = CAProp.objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).filter {
+            $0 != object && $0 != own && (CAProp.get($0, kAudioProcessPropertyIsRunningOutput, UInt32(0)) ?? 0) != 0
+        }
+        if own != 0 {
+            for apart in [false, true] {
+                do {
+                    let rest = AppAudioRoute.Source(key: nil, processObjects: (others + [own] + (apart ? [object] : [])).sorted(), gain: 2)
+                    let r = try AppAudioRoute(sources: [rest] + (apart ? [.init(key: "test", processObjects: [object], gain: 1)] : []), deviceUID: uid)
+                    r.setActive(true)
+                    usleep(300_000)
+                    _ = r.takePeaks()
+                    usleep(600_000)
+                    let peaks = r.takePeaks()
+                    r.teardown()
+                    let all = peaks[nil] ?? 0, one = peaks["test"] ?? 0
+                    check(apart ? "system output with an app of its own level ≈ 0.05" : "system output at 200% ≈ 0.1",
+                          apart ? all < 0.001 && one > 0.036 && one < 0.064 : all > 0.075 && all < 0.12, String(format: "%.4f / %.4f", all, one))
+                } catch {
+                    check("system output route", false, "\(error)")
+                }
+            }
+        }
         do {
-            let m = try AppAudioRoute(key: "mute", processObjects: [object], deviceUID: uid, gain: 0, muteOnly: true)
-            check("mute route set up", m.tapID != 0)
+            let m = try AppAudioRoute(sources: [.init(key: "mute", processObjects: [object], gain: 0)], deviceUID: uid, muteOnly: true)
+            check("mute route set up", !m.running)
             usleep(300_000)
             m.teardown()
         } catch {

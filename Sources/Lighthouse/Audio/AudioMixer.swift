@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import CoreAudio
 import AudioToolbox
+import LighthouseFlow
 import LighthouseKit
 
 /// What the user chose for one app (kept by app key: bundle path, or executable path for a bare tool).
@@ -70,7 +71,8 @@ struct MixerApp: Identifiable, Equatable, Sendable {
     let isSystem: Bool
 }
 
-/// Per-app volume (0–300 %), mute and output device, on top of Core Audio process taps (see `AppAudioRoute`).
+/// Per-app volume (0–300 %), mute and output device, on top of Core Audio process taps (see `AppAudioRoute`), the same
+/// 0–300 % for the system output, whatever device it is, and the system microphone's own level.
 /// Lives in the app: when Lighthouse quits every app's sound goes back to normal.
 @MainActor
 @Observable
@@ -86,6 +88,15 @@ final class AudioMixer {
     var masterVolume: Float = 0
     var masterMuted = false
     var masterSettable = false
+    /// The system microphone's own level (macOS's input volume).
+    var micVolume: Float = 0
+    var micMuted = false
+    var micSettable = false
+    /// What Lighthouse does on top of the output's own volume, 0–3. It belongs to "the system output", not to a device, so
+    /// it stays when another one is chosen.
+    private(set) var outputBoost: Float = WT.isDemo ? 1 : max(0, min(3, UserDefaults.standard.object(forKey: "mixerOutputBoost") as? Float ?? 1))
+    /// Level key of everything on the system output.
+    static let systemKey = "*"
     var routeErrors: [String: String] = [:]
     /// Keys of apps whose sound currently goes through Lighthouse.
     var routedKeys: Set<String> = []
@@ -119,7 +130,6 @@ final class AudioMixer {
     /// connected Bluetooth mic a moment after it appears, so the window outlasts that); outside it a hand-picked
     /// microphone is left alone until the next connect/disconnect.
     @ObservationIgnored private var micEnforceUntil = Date.distantPast
-
     var showsMenuBarItem: Bool = UserDefaults.standard.object(forKey: "mixerMenuBar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsMenuBarItem, forKey: "mixerMenuBar") }
     }
@@ -138,9 +148,9 @@ final class AudioMixer {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.apply(scan) } }
         }
         engine.setPauseEnabled(pauseWhileShared)
-        engine.start(settings: settings, allowed: permission != .denied)
+        engine.start(settings: settings, output: outputBoost, allowed: permission != .denied)
         // Asks once at start only when the user already set something up (an earlier install had it granted).
-        if permission == .unknown && settings.values.contains(where: { !$0.isDefault }) { requestPermission() }
+        if permission == .unknown && (settings.values.contains(where: { !$0.isDefault }) || outputBoost != 1) { requestPermission() }
     }
 
     func stop() {
@@ -277,19 +287,24 @@ final class AudioMixer {
     func resetAll() {
         settings.removeAll()
         save()
-        engine.update(settings: settings, allowed: permission != .denied)
+        pushToEngine()
+    }
+
+    private func pushToEngine() { engine.update(settings: settings, output: outputBoost, allowed: permission != .denied) }
+
+    private func askOnce() {
+        guard permission != .granted && !permissionAsked else { return }
+        permissionAsked = true
+        permission = AudioCapturePermission.current()
+        if permission == .unknown { requestPermission() }
     }
 
     private func update(_ key: String, _ s: MixerAppSetting) {
         if s.isDefault { settings.removeValue(forKey: key) } else { settings[key] = s }
         save()
-        if !s.isDefault && permission != .granted && !permissionAsked {
-            permissionAsked = true
-            permission = AudioCapturePermission.current()
-            if permission == .unknown { requestPermission() }
-        }
+        if !s.isDefault { askOnce() }
         // A pure volume change goes straight to the running route (no rebuild, no gap).
-        engine.update(settings: settings, allowed: permission != .denied)
+        pushToEngine()
     }
 
     func requestPermission() {
@@ -299,7 +314,7 @@ final class AudioMixer {
                     let m = AppModel.shared.mixer
                     m.permission = ok ? .granted : AudioCapturePermission.current()
                     if m.permission == .unknown && ok { m.permission = .granted }
-                    m.engine.update(settings: m.settings, allowed: m.permission != .denied)
+                    m.pushToEngine()
                 }
             }
         }
@@ -329,6 +344,69 @@ final class AudioMixer {
         if let v, abs(v - masterVolume) > 0.002 { masterVolume = v }
         if (m != 0) != masterMuted { masterMuted = m != 0 }
         if settable != masterSettable { masterSettable = settable }
+        readMicrophone()
+    }
+
+    private func readMicrophone() {
+        let dev = CAProp.defaultInput
+        guard dev != 0 else { return }
+        let scope = kAudioObjectPropertyScopeInput
+        let v: Float32? = CAProp.get(dev, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, scope: scope, Float32(0))
+            ?? CAProp.get(dev, kAudioDevicePropertyVolumeScalar, scope: scope, element: 1, Float32(0))
+        let m: UInt32 = CAProp.get(dev, kAudioDevicePropertyMute, scope: scope, UInt32(0)) ?? 0
+        let settable = CAProp.isSettable(dev, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, scope: scope)
+            || CAProp.isSettable(dev, kAudioDevicePropertyVolumeScalar, scope: scope, element: 1)
+        if let v, abs(v - micVolume) > 0.002 { micVolume = v }
+        if (m != 0) != micMuted { micMuted = m != 0 }
+        if settable != micSettable { micSettable = settable }
+    }
+
+    // MARK: 0–300 % of the system output, 0–100 % of the system microphone
+
+    /// How loud the output is in all: the device's own volume times ours. The volume keys change the first one.
+    var outputLevel: Float { masterSettable ? masterVolume * max(1, outputBoost) : outputBoost }
+
+    /// Up to 100 % the device does it itself, above that Lighthouse adds the rest (a device without a volume: everything).
+    func setOutputLevel(_ v: Float) {
+        let v = max(0, min(3, v)), boost = masterSettable ? max(1, v) : v
+        if masterSettable { setMasterVolume(v) }
+        guard boost != outputBoost else { return }
+        outputBoost = boost
+        guard !WT.isDemo else { return }
+        UserDefaults.standard.set(boost, forKey: "mixerOutputBoost")
+        if boost != 1 { askOnce() }
+        pushToEngine()
+    }
+
+    /// The input's own level. macOS lets nobody raise what a microphone gives to other apps beyond that, short of a made-up
+    /// microphone in its place, which the owner does not want (2026-12-28).
+    func setMicVolume(_ v: Float) {
+        let v = Float32(max(0, min(1, v))), scope = kAudioObjectPropertyScopeInput
+        micVolume = v
+        if v > 0, micMuted { setMicMuted(false) }
+        guard !WT.isDemo else { return }
+        let dev = CAProp.defaultInput
+        if !CAProp.set(dev, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, scope: scope, v) {
+            CAProp.set(dev, kAudioDevicePropertyVolumeScalar, scope: scope, element: 1, v)
+            CAProp.set(dev, kAudioDevicePropertyVolumeScalar, scope: scope, element: 2, v)
+        }
+    }
+
+    /// A microphone without a mute switch is turned down to nothing, and back to where it was.
+    func toggleMicMute() {
+        if micMuted { setMicMuted(false) }
+        else if !setMicMuted(true), micSettable {
+            if micVolume < 0.001 { setMicVolume(micBeforeMute) } else { micBeforeMute = micVolume; setMicVolume(0) }
+        }
+    }
+    @ObservationIgnored private var micBeforeMute: Float = 1
+
+    @discardableResult
+    private func setMicMuted(_ on: Bool) -> Bool {
+        guard !WT.isDemo else { micMuted = on; return true }
+        guard CAProp.set(CAProp.defaultInput, kAudioDevicePropertyMute, scope: kAudioObjectPropertyScopeInput, UInt32(on ? 1 : 0)) else { return false }
+        micMuted = on
+        return true
     }
 
     func setMasterVolume(_ v: Float) {
@@ -426,6 +504,8 @@ final class MixerEngine: @unchecked Sendable {
     private let queue = DispatchQueue(label: "wt.mixer", qos: .userInitiated)
     private var settings: [String: MixerAppSetting] = [:]
     private var allowed = true
+    /// Our part of the system output's volume (`AudioMixer.outputBoost`).
+    private var output: Float = 1
     private var routes: [String: AppAudioRoute] = [:]
     private var errors: [String: String] = [:]
     /// Failed route signatures are not retried until something changes (no rebuild loop).
@@ -464,10 +544,11 @@ final class MixerEngine: @unchecked Sendable {
         }
     }
 
-    func start(settings: [String: MixerAppSetting], allowed: Bool) {
+    func start(settings: [String: MixerAppSetting], output: Float, allowed: Bool) {
         queue.async {
             self.stopped = false
             self.settings = settings
+            self.output = output
             self.allowed = allowed
             let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.schedule(delay: 0.03) }
             self.listener = block
@@ -477,6 +558,9 @@ final class MixerEngine: @unchecked Sendable {
                 var a = CAProp.addr(sel)
                 AudioObjectAddPropertyListenerBlock(sys, &a, self.queue, block)
             }
+            // Core Audio began anew: nothing we made is there any more.
+            var again = CAProp.addr(kAudioHardwarePropertyServiceRestarted)
+            AudioObjectAddPropertyListenerBlock(sys, &again, self.queue, self.restarted)
             // Safety net for anything the listeners miss (and the idle timers of routes).
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             t.schedule(deadline: .now() + self.scanInterval, repeating: self.scanInterval)
@@ -489,13 +573,14 @@ final class MixerEngine: @unchecked Sendable {
 
     /// New settings: a running route takes a volume change at once; the rest (new routes, devices) follows in a
     /// coalesced rescan, so dragging a slider does not rescan Core Audio for every step.
-    func update(settings: [String: MixerAppSetting], allowed: Bool) {
+    func update(settings: [String: MixerAppSetting], output: Float, allowed: Bool) {
         queue.async {
-            let structural = self.allowed != allowed || self.settings.keys != settings.keys
+            let structural = self.allowed != allowed || (self.output == 1) != (output == 1) || self.settings.keys != settings.keys
                 || settings.contains { k, v in let o = self.settings[k]; return o?.muted != v.muted || o?.outputUID != v.outputUID }
             self.settings = settings
+            self.output = output
             self.allowed = allowed
-            for (k, r) in self.routes { if let s = settings[k] { r.gain = s.volume } }
+            for r in self.routes.values { r.setGains(r.sources.map(self.withGain)) }
             if structural { self.failedSignatures.removeAll() }
             self.schedule(delay: structural ? 0.03 : 0.25)
         }
@@ -520,6 +605,8 @@ final class MixerEngine: @unchecked Sendable {
                     }
                 }
             }
+            var again = CAProp.addr(kAudioHardwarePropertyServiceRestarted)
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &again, queue, restarted)
             listener = nil
             watchedProcesses.removeAll()
             for r in routes.values { r.teardown() }
@@ -527,10 +614,21 @@ final class MixerEngine: @unchecked Sendable {
         }
     }
 
+    private lazy var restarted: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        guard let self else { return }
+        for r in self.routes.values { r.teardown() }
+        self.routes.removeAll()
+        self.failedSignatures.removeAll()
+        self.watchedProcesses.removeAll()
+        self.schedule(delay: 0.5)
+    }
+
     func peaks() -> [String: Float] {
         queue.sync {
             var out: [String: Float] = [:]
-            for (k, r) in routes where r.running { out[k] = r.takePeak() }
+            for r in routes.values where r.running { for (k, p) in r.takePeaks() { out[k ?? AudioMixer.systemKey] = p } }
+            // The system's level is that of the loudest thing on it.
+            if routes[AudioMixer.systemKey] != nil { out[AudioMixer.systemKey] = out.values.max() }
             return out
         }
     }
@@ -618,62 +716,98 @@ final class MixerEngine: @unchecked Sendable {
                      isSystem: g.system)
         }
 
-        reconcile(apps: apps, outputs: outputs, defaultUID: defOutUID, shared: shared)
+        reconcile(apps: apps, outputs: outputs, defaultOutput: defOut, defaultUID: defOutUID, anyPlaying: procs.contains(where: \.running), shared: shared)
         onScan?(Scan(apps: apps, outputs: outputs, inputs: inputs, defaultOutputUID: defOutUID, defaultInputUID: defInUID,
                      errors: errors, routed: Set(routes.filter { $0.value.running || $0.value.muteOnly }.keys),
                      paused: paused))
     }
 
-    private func reconcile(apps: [MixerApp], outputs: [MixerDevice], defaultUID: String, shared: Bool) {
+    /// The gain a source has now; on the boosted system output that is the app's own times ours.
+    private func withGain(_ s: AppAudioRoute.Source) -> AppAudioRoute.Source {
+        var s = s
+        let own = s.key.flatMap { settings[$0]?.volume } ?? 1
+        s.gain = s.onSystem ? own * systemGain : own
+        return s
+    }
+    /// An output with a volume of its own does everything up to 100 % itself.
+    private var systemGain: Float { outputHasVolume ? max(1, output) : output }
+    private var outputHasVolume = true
+
+    private func reconcile(apps: [MixerApp], outputs: [MixerDevice], defaultOutput: AudioObjectID, defaultUID: String, anyPlaying: Bool, shared: Bool) {
         let byKey = Dictionary(uniqueKeysWithValues: apps.map { ($0.key, $0) })
-        var wanted: Set<String> = []
         let now = Date()
         if pauseEnabled && shared { sharedSeen = now }
         if let t = sharedSeen, now.timeIntervalSince(t) >= shareHold { sharedSeen = nil }
         // The screen's sound is captured (a share, a recording): it gets the apps' original sound before our mute, so
         // every copy we play would go in on top; the whole mixer steps aside until it ends.
         paused = sharedSeen != nil
+
+        // What each route carries, and whether something of it plays.
+        var wanted: [String: (sources: [AppAudioRoute.Source], device: String, mute: Bool, playing: Bool)] = [:]
         if allowed && !paused && !defaultUID.isEmpty {
-            for (key, s) in settings where !s.isDefault {
+            outputHasVolume = CAProp.isSettable(defaultOutput, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, scope: kAudioObjectPropertyScopeOutput)
+                || CAProp.isSettable(defaultOutput, kAudioDevicePropertyVolumeScalar, scope: kAudioObjectPropertyScopeOutput, element: 1)
+            let own = ownProcess
+            let boosted = abs(systemGain - 1) >= 0.005 && own != nil
+            var together: [AppAudioRoute.Source] = [], apart: [AudioObjectID] = []
+            for (key, s) in settings.sorted(by: { $0.key < $1.key }) where !s.isDefault {
                 guard let app = byKey[key], !app.processObjects.isEmpty else { continue }
                 let routedUID = s.outputUID.flatMap { u in outputs.contains { $0.uid == u } ? u : nil }
                 let device = routedUID ?? defaultUID
                 // Full volume on the system output needs nothing.
                 if !s.muted && abs(s.volume - 1) < 0.005 && device == defaultUID { continue }
-                wanted.insert(key)
-                let signature = "\(app.processObjects)|\(device)|\(s.muted)"
-                if let r = routes[key], "\(r.processObjects)|\(r.deviceUID)|\(r.muteOnly)" == signature {
-                    r.gain = s.volume
-                } else {
-                    if let old = routes.removeValue(forKey: key) { old.teardown() }
-                    guard failedSignatures[key] != signature else { continue }
-                    do {
-                        routes[key] = try AppAudioRoute(key: key, processObjects: app.processObjects, deviceUID: device,
-                                                        gain: s.volume, muteOnly: s.muted)
-                        errors.removeValue(forKey: key)
-                        failedSignatures.removeValue(forKey: key)
-                    } catch {
-                        errors[key] = "\(error)"
-                        failedSignatures[key] = signature
-                        continue
-                    }
-                }
-                // Copy only while the app plays; stop 3 s after it goes quiet (pauses between tracks keep running).
-                guard let r = routes[key] else { continue }
-                if app.playing {
-                    idleSince.removeValue(forKey: key)
-                    r.setActive(true)
-                } else if r.running {
-                    let since = idleSince[key] ?? Date()
-                    idleSince[key] = since
-                    if Date().timeIntervalSince(since) > 3 { r.setActive(false) }
-                }
+                apart += app.processObjects
+                let onSystem = boosted && !s.muted && device == defaultUID && together.count < Int(BlendTaps) - 1
+                let source = withGain(.init(key: key, processObjects: app.processObjects, gain: 1, onSystem: onSystem))
+                if onSystem { together.append(source) } else { wanted[key] = ([source], device, s.muted, app.playing) }
+            }
+            if boosted, let own {
+                // Never our own copies: they would come back louder each time.
+                let rest = withGain(.init(key: nil, processObjects: (apart + [own]).sorted(), gain: 1, onSystem: true))
+                wanted[AudioMixer.systemKey] = ([rest] + together, defaultUID, false, anyPlaying)
             }
         }
-        for key in routes.keys where !wanted.contains(key) {
-            routes.removeValue(forKey: key)?.teardown()
+
+        // Old routes go first: two of them must not play the same app.
+        for (key, r) in routes where wanted[key].map({ AppAudioRoute.signature($0.sources, deviceUID: $0.device, muteOnly: $0.mute) }) != r.signature {
+            r.teardown()
+            routes.removeValue(forKey: key)
             idleSince.removeValue(forKey: key)
         }
-        for key in errors.keys where !wanted.contains(key) { errors.removeValue(forKey: key) }
+        for key in errors.keys where wanted[key] == nil { errors.removeValue(forKey: key) }
+        for (key, w) in wanted {
+            if let r = routes[key] {
+                r.setGains(w.sources)
+            } else {
+                let signature = AppAudioRoute.signature(w.sources, deviceUID: w.device, muteOnly: w.mute)
+                guard failedSignatures[key] != signature else { continue }
+                do {
+                    routes[key] = try AppAudioRoute(sources: w.sources, deviceUID: w.device, muteOnly: w.mute)
+                    errors.removeValue(forKey: key)
+                    failedSignatures.removeValue(forKey: key)
+                } catch {
+                    errors[key] = "\(error)"
+                    failedSignatures[key] = signature
+                    continue
+                }
+            }
+            // Copy only while something plays; stop 3 s after it goes quiet (pauses between tracks keep running).
+            guard let r = routes[key] else { continue }
+            if w.playing {
+                idleSince.removeValue(forKey: key)
+                r.setActive(true)
+            } else if r.running {
+                let since = idleSince[key] ?? now
+                idleSince[key] = since
+                if now.timeIntervalSince(since) > 3 { r.setActive(false) }
+            }
+        }
+    }
+
+    /// Core Audio's object for this program; nil until it has one, and then nothing is boosted.
+    private var ownProcess: AudioObjectID? {
+        var a = CAProp.addr(kAudioHardwarePropertyTranslatePIDToProcessObject), pid = ownPid, object = AudioObjectID(0), size = UInt32(4)
+        let r = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
+        return r == noErr && object != 0 ? object : nil
     }
 }

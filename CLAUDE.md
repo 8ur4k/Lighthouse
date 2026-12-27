@@ -344,10 +344,18 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 
 ## Sound Mixer (1.5) notes
 - `Audio/AppAudioRoute`: per app a Core Audio process tap (`CATapDescription`, `mutedWhenTapped`) + private aggregate device
-  (chosen output as main sub-device, tap with drift compensation) + IOProc copying tap → output with gain 0–3 (soft limit
-  above 0.8). Muted = tap with `.muted`, no IO. The IOProc runs only while the app plays (stopped 3 s after it goes quiet).
+  (chosen output as main sub-device, taps with drift compensation; a headset's microphone streams stay off) + the IOProc
+  `blend_io` (`LighthouseFlow/Loud.c`): taps → output with gain 0–3 through a limiter that looks 5 ms ahead (measured
+  2026-12-28 at ×3 of a 0.8 sine: 0.001 % distortion, the old tanh knee had 27 %). Muted = tap with `.muted`, no IO. The IOProc runs only while the app plays (stopped 3 s after it goes quiet).
   `Audio/AudioMixer` (`MixerEngine` on its own queue: Core Audio can stall) groups audio processes by `IdentityCache` group,
   listens to process/device changes; apps at 100 % on the system output are never tapped. Settings: `mixer.json`.
+- System output 0–300 % (`AudioMixer.setOutputLevel`, 2026-12-28): up to 100 % the device's own volume, above it
+  `outputBoost` (kept in the defaults, belongs to whatever output macOS has, stays when it changes; an output without a volume,
+  e.g. HDMI, gets everything from us). While boosted ONE route `AudioMixer.systemKey` carries all of it: a tap of "everything
+  on this device except our own process and the apps with a level of their own" plus one tap for each of those apps, so
+  the sum goes through one limiter. Without our own process object nothing is boosted (else a feedback loop).
+- System microphone row: only the input's own level (0–100 %) and mute. More would need a virtual microphone in its
+  place; the owner declined that on 2026-12-28. Don't bring it back unasked. An iPhone microphone has no level at all ("—").
 - Needs the "system audio recording" TCC permission (`NSAudioCaptureUsageDescription`; private TCCAccessPreflight/Request,
   `AudioCapturePermission`). `Lighthouse --mixer-selftest <report>` (run the bundle with `open -n … --args`) plays a quiet
   tone with afplay and measures it through routes at 50 %/200 % (measured 2026-12-14: 0.0250 / 0.1000).

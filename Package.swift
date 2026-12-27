@@ -23,7 +23,7 @@ let package = Package(
         // The SwiftUI application
         .executableTarget(
             name: "Lighthouse",
-            dependencies: ["LighthouseKit", "LighthouseReplayKit"],
+            dependencies: ["LighthouseKit", "LighthouseReplayKit", "LighthouseFlow"],
             path: "Sources/Lighthouse",
             linkerSettings: [
                 .linkedFramework("IOKit"),
@@ -74,7 +74,7 @@ let package = Package(
         // screen on disk and saves them on a hotkey. Installed, disabled and removed on its own; starts at login.
         .executableTarget(
             name: "LighthouseReplay",
-            dependencies: ["LighthouseKit", "LighthouseReplayKit"],
+            dependencies: ["LighthouseKit", "LighthouseReplayKit", "LighthouseFlow"],
             path: "Sources/LighthouseReplay",
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"), .linkedFramework("AVFoundation"), .linkedFramework("CoreImage"),
@@ -91,7 +91,7 @@ let package = Package(
             path: "Sources/LighthouseConnect",
             linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Carbon"), .linkedFramework("Network"), .linkedFramework("AVFoundation")]
         ),
-        // The part of its sound that is written in C; Drivers/ConnectAudio.c (the devices of the other computers) uses flow.h too.
+        // The part of its sound that is written in C, and of the Sound Mixer (Loud.c); Drivers/ConnectAudio.c (the devices of the other computers) uses flow.h too.
         .target(name: "LighthouseFlow", path: "Sources/LighthouseFlow", linkerSettings: [.linkedFramework("CoreAudio"), .linkedFramework("AudioToolbox")]),
 
         // Analysis Lab ("Lighthouse Lab.app"): a throwaway macOS virtual machine with its own made-up home network and

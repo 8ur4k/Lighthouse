@@ -254,6 +254,9 @@ extension DemoData {
         mx.defaultInputUID = "demo-usbmic"
         mx.masterVolume = 0.62
         mx.masterSettable = true
+        mx.micVolume = 0.8
+        mx.micSettable = true
+        mx.setOutputLevel(1.8)
         let list: [(String, String, Bool, Float, Bool)] = [
             ("Music", "/System/Applications/Music.app", true, 0.55, false),
             ("FaceTime", "/System/Applications/FaceTime.app", true, 1.6, false),

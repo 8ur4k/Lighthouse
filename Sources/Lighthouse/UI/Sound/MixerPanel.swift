@@ -51,7 +51,7 @@ struct CCSlider: View {
             let unity = Self.unityPoint * w
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.16))
-                if boost && f > unity {
+                if boost && f > Self.unityPoint {
                     Capsule().fill(Color.orange.gradient).frame(width: max(h, f * w))
                 }
                 Capsule().fill(Color.white.opacity(dimmed ? 0.35 : 0.95))
@@ -226,14 +226,7 @@ struct MixerPanel: View {
         CCModule {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Audio").font(.system(size: 13, weight: .semibold))
-                HStack(spacing: 8) {
-                    Button { m.setMasterMuted(!m.masterMuted) } label: {
-                        Image(systemName: m.masterMuted || m.masterVolume < 0.001 ? "speaker.slash.fill" : (out?.symbol ?? "speaker.wave.2.fill"))
-                            .font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 18)
-                    }.buttonStyle(.plain)
-                    CCSlider(value: m.masterMuted ? 0 : m.masterVolume, dimmed: !m.masterSettable) { m.setMasterVolume($0) }
-                    CCRoundButton(symbol: "airplayaudio", active: true) { expanded = "out" }
-                }
+                SystemLevels(compact: true) { expanded = $0 }
             }
         }
         appsModule
@@ -295,6 +288,64 @@ struct MixerPanel: View {
                 if devices.isEmpty {
                     Text("Device not found").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
+            }
+        }
+    }
+}
+
+/// The system output (0–300 %) and, below it, the system microphone (0–100 %, the level of the input itself): always the
+/// devices macOS has chosen right now.
+struct SystemLevels: View {
+    private var app: AppModel { AppModel.shared }
+    var compact = false
+    /// Opens the device list ("out" / "in") in the menu bar panel.
+    var openDevices: ((String) -> Void)?
+
+    var body: some View {
+        let m = app.mixer
+        let out = m.outputs.first { $0.uid == m.defaultOutputUID }
+        let mic = m.inputs.first { $0.uid == m.defaultInputUID }
+        VStack(alignment: .leading, spacing: compact ? 4 : 10) {
+            row(title: String(localized: "System Sound"), device: out?.name, symbol: out?.symbol ?? "speaker.wave.2.fill", off: "speaker.slash.fill",
+                value: m.outputLevel, muted: m.masterMuted, level: m.levels[AudioMixer.systemKey],
+                button: "airplayaudio", devices: "out", mute: { m.setMasterMuted(!m.masterMuted) }, set: m.setOutputLevel)
+            if let err = m.routeErrors[AudioMixer.systemKey] { note(err) }
+            if mic != nil {
+                row(title: String(localized: "System Microphone"), device: mic?.name, symbol: "mic.fill", off: "mic.slash.fill",
+                    value: m.micSettable ? m.micVolume : nil, muted: m.micMuted, level: nil, boost: false,
+                    button: mic?.symbol ?? "mic", devices: "in", mute: m.toggleMicMute, set: m.setMicVolume)
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: compact ? 10 : 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(title: String, device: String?, symbol: String, off: String, value: Float?, muted: Bool, level: Float?, boost: Bool = true, button: String, devices: String,
+                     mute: @escaping () -> Void, set: @escaping (Float) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: compact ? 11 : 12, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+                if !compact, let device { Text(device).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1) }
+                Spacer(minLength: 4)
+                Text(muted ? String(localized: "Muted") : value.map(percentText) ?? "—")
+                    .font(.system(size: compact ? 11 : 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(muted ? Color.red : (value ?? 0 > 1.001 ? Color.orange : Color.secondary))
+            }
+            .padding(.leading, compact ? 26 : 38)
+            HStack(spacing: compact ? 8 : 12) {
+                Button(action: mute) {
+                    Image(systemName: muted || value.map { $0 < 0.001 } == true ? off : symbol)
+                        .font(compact ? .system(size: 12) : .title3).foregroundStyle(compact ? Color.secondary : Color.primary).frame(width: compact ? 18 : 26)
+                }
+                .buttonStyle(.plain)
+                .help(muted ? String(localized: "Unmute") : String(localized: "Mute"))
+                CCSlider(value: muted ? 0 : value ?? 1, boost: boost, dimmed: muted || value == nil, level: level, height: compact ? 6 : 8, onChange: set)
+                    .accessibilityLabel(title)
+                    .disabled(value == nil)
+                    .help(value == nil ? String(localized: "This microphone has no level that can be changed.") : "")
+                if let openDevices { CCRoundButton(symbol: button, active: true) { openDevices(devices) } }
             }
         }
     }

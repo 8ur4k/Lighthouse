@@ -4,6 +4,7 @@
 #define LIGHTHOUSE_FLOW_H
 #include <CoreAudio/CoreAudio.h>
 #include <dispatch/dispatch.h>
+#include "Loud.h"
 
 /// Bytes of one block of sound; every packet carries two, the newer one first.
 enum { FlowBlockBytes = 640, FlowSkippedBlocks = 300 };
