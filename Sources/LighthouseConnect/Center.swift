@@ -18,7 +18,27 @@ final class Peer {
     /// Not 0: linked, the pointer goes over the edge without resistance.
     var session: UInt64 = 0
     var line: Line?
+    /// It has linked us, so its speakers and microphone are meant to be ours too.
+    var leads = false
+    /// Where its part for sound listens (0: nobody is logged in there), what its keys are made with, what others may use.
+    var sharePort: UInt16 = 0, shareSalt = Data(), gives = Gives()
     init(id: Data, name: String, kind: String) { self.id = id; self.name = name; self.kind = kind }
+}
+
+/// The devices of a computer that others may use; the numbers go over the wire.
+struct Gives: OptionSet, Equatable {
+    let rawValue: Int
+    static let speaker = Gives(rawValue: 1), microphone = Gives(rawValue: 2), camera = Gives(rawValue: 4)
+}
+
+/// A linked computer, as `Sound` needs to know it.
+struct Share: Equatable {
+    var id: Data
+    var name: String
+    var address: UInt32, port: UInt16
+    var send: SymmetricKey, receive: SymmetricKey
+    var gives: Gives
+    var leads: Bool
 }
 
 /// What the other computer sends: files that wait for somebody to take them.
@@ -44,6 +64,9 @@ final class Center {
         var clipboard = true
         /// A portable Mac beside another computer goes to sleep first; a desktop decides for itself.
         var awake = Power.hasBattery
+        /// The devices the others may not use, and whether a computer that links this Mac brings its own along.
+        var keeps: Int?
+        var follow: Bool?
         var known: [Known] = []
         var blocked: [Blocked] = []
     }
@@ -91,6 +114,12 @@ final class Center {
     /// The guest has gone home and taken these files along: the drag here has to end. None: they were its own.
     var tookFiles: (([URL], Peer) -> Void)?
     private var picture = (token: "", png: Data())
+    /// Who is linked, for the sound, and which of our devices they may use now.
+    var shared: (([Share], Gives) -> Void)?
+    /// Where our part for sound listens, and what its keys are made with.
+    private var media = (port: UInt16(0), salt: Data())
+    /// Which devices there are; a locked Mac lends only its speakers.
+    private var has = Gives(), locked = false
 
     init(hands: Hands, name: String) {
         self.hands = hands
@@ -118,8 +147,8 @@ final class Center {
     }
 
     private static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
-    private static func data(_ hex: String) -> Data? {
-        guard hex.count == 64 else { return nil }
+    private static func data(_ hex: String, _ bytes: Int = 32) -> Data? {
+        guard hex.count == 2 * bytes else { return nil }
         var out = Data(), rest = Substring(hex)
         while !rest.isEmpty {
             guard let b = UInt8(rest.prefix(2), radix: 16) else { return nil }
@@ -144,6 +173,7 @@ final class Center {
         s.enabled = settings.enabled
         s.clipboard = settings.clipboard
         s.awake = settings.awake
+        s.speaker = !keeps.contains(.speaker); s.microphone = !keeps.contains(.microphone); s.follow = settings.follow ?? true
         s.real = peers.allSatisfy { $0.turns % 2 == 0 }
         s.declined = declined
         s.unreachable = unreachable
@@ -164,7 +194,7 @@ final class Center {
         }
         return s
     }
-    func tell() { changed?(status()) }
+    func tell() { tellSound(); changed?(status()) }
 
     // MARK: On and off
 
@@ -339,6 +369,7 @@ final class Center {
         p.line = l
         if let old, old !== l { old.end() }
         p.address = Net.farEnd(l.fd)
+        p.sharePort = 0
         Net.set(l.fd, SOL_SOCKET, SO_KEEPALIVE, 1)
         Net.set(l.fd, IPPROTO_TCP, TCP_KEEPALIVE, 20)
         Net.set(l.fd, IPPROTO_TCP, TCP_KEEPINTVL, 5)
@@ -351,6 +382,7 @@ final class Center {
     private func greet(_ p: Peer) {
         p.line?.send(.hello, "mac \(width) \(height) \(String(format: "%016llx", p.session)) \(name)")
         sendSize(p)
+        sendShare(p)
     }
     private func sendSize(_ p: Peer) { p.line?.send(.size, "\(metre(p)) \(p.turns)") }
 
@@ -439,7 +471,7 @@ final class Center {
         case .push: if let side, let place = int(1), let strength = int(2) { pushed?(side, place, strength) }
         case .link:
             guard w.count == 3, let session = UInt64(w[0], radix: 16), session != 0, let side = ConnectSide(rawValue: String(w[1])), let offset = int(2) else { return }
-            p.session = session; p.side = side; p.offset = offset
+            p.session = session; p.side = side; p.offset = offset; p.leads = true
             save()
         case .unlink: unlink(p); tell()
         case .place: if let side, let offset = int(1) { p.side = side; p.offset = offset; save() }
@@ -447,6 +479,10 @@ final class Center {
         case .picture:
             let d = text.split(separator: " ")
             if d.count == 2, let png = Data(base64Encoded: String(d[1])) { picture = (String(d[0]), png) }
+        case .share:
+            guard w.count == 3, let port = UInt16(w[0]), let salt = port == 0 ? Data() : Self.data(String(w[1]), 16), let gives = int(2) else { return }
+            p.sharePort = port; p.shareSalt = salt; p.gives = Gives(rawValue: gives)
+            tellSound()
         case .forget: remove(p)
         case .data:
             let d = text.split(separator: " ", maxSplits: 4)
@@ -609,6 +645,7 @@ final class Center {
 
     private func link(_ p: Peer, _ side: ConnectSide, _ offset: Int) {
         p.session = UInt64.random(in: 1...UInt64.max)
+        p.leads = false
         p.side = side
         p.offset = offset
         p.line?.send(.link, "\(String(format: "%016llx", p.session)) \(side.opposite.rawValue) \(theirs(p, -offset))")
@@ -663,6 +700,31 @@ final class Center {
         tell()
     }
 
+    // MARK: Sound
+
+    private var keeps: Gives { Gives(rawValue: settings.keeps ?? 0) }
+    private var gives: Gives { has.subtracting(keeps).intersection(locked ? .speaker : [.speaker, .microphone, .camera]) }
+
+    private func sendShare(_ p: Peer) {
+        p.line?.send(.share, "\(media.port) \(media.port == 0 ? "0" : Self.hex(media.salt)) \(gives.rawValue)")
+    }
+    private func shareAll() {
+        for p in peers { sendShare(p) }
+        tellSound()
+    }
+    private func tellSound() {
+        guard media.port != 0 else { return }
+        shared?(peers.compactMap { p in
+            guard p.session != 0, p.sharePort != 0, let l = p.line else { return nil }
+            let keys = l.noise.shareKeys(mine: media.salt, theirs: p.shareSalt)
+            return Share(id: p.id, name: p.name, address: p.address.s_addr, port: p.sharePort, send: keys.send, receive: keys.receive, gives: p.gives, leads: p.leads && settings.follow ?? true)
+        }, gives)
+    }
+
+    func listens(port: UInt16, salt: Data) { media = (port, salt); shareAll() }
+    func there(_ devices: Gives) { if has != devices { has = devices; shareAll() } }
+    func lock(_ on: Bool) { if locked != on { locked = on; shareAll() } }
+
     // MARK: Files
 
     /// Sends files to everybody that is linked, or to one; answers with the token.
@@ -702,11 +764,17 @@ final class Center {
             near.removeAll { $0.id == id }
         }
         switch r {
-        case .status, .permission, .quit: break
+        case .status, .permission, .hearing, .quit: break
         case .find: near = []; declined = ""; unreachable = false; search(); tell()
         case .enable: settings.enabled = on; save(); turn()
         case .clipboard: settings.clipboard = on; save()
         case .awake: settings.awake = on; save()
+        case .speaker, .microphone:
+            let d: Gives = r == .speaker ? .speaker : .microphone
+            settings.keeps = (on ? keeps.subtracting(d) : keeps.union(d)).rawValue
+            save()
+            shareAll()
+        case .follow: settings.follow = on; save()
         case .real:
             for p in peers where (p.turns % 2 == 0) != on { measure(p, p.density, p.turns + 1) }
             save()

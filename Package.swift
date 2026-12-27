@@ -87,10 +87,12 @@ let package = Package(
         // with a computer beside this Mac that runs PharOS. Installed and removed on its own; starts at login.
         .executableTarget(
             name: "LighthouseConnect",
-            dependencies: ["LighthouseKit"],
+            dependencies: ["LighthouseKit", "LighthouseFlow"],
             path: "Sources/LighthouseConnect",
-            linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Carbon"), .linkedFramework("Network")]
+            linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Carbon"), .linkedFramework("Network"), .linkedFramework("AVFoundation")]
         ),
+        // The part of its sound that is written in C; Drivers/ConnectAudio.c (the devices of the other computers) uses flow.h too.
+        .target(name: "LighthouseFlow", path: "Sources/LighthouseFlow", linkerSettings: [.linkedFramework("CoreAudio"), .linkedFramework("AudioToolbox")]),
 
         // Analysis Lab ("Lighthouse Lab.app"): a throwaway macOS virtual machine with its own made-up home network and
         // internet (mediated or fake, HTTPS read in the middle), started by the app for one suspicious file at a time.

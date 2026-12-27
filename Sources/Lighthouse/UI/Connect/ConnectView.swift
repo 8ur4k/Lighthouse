@@ -90,6 +90,7 @@ struct ConnectView: View {
                 }
             }
         }
+        if let speaker = s.speaker, let microphone = s.microphone, let follow = s.follow { sound(speaker, microphone, follow, s.hearing ?? false) }
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 option(String(localized: "Share Clipboard"), String(localized: "What is copied on one computer can be pasted on the other: text, pictures and files."),
@@ -104,6 +105,42 @@ struct ConnectView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     CardHeader(title: String(localized: "Blocked Computers"), symbol: "hand.raised.fill", tint: .red, subtitle: String(localized: "They can no longer send requests."))
                     ForEach(s.blocked) { d in row(d) { Button("Unblock") { app.connect.send(.unblock, d.id) } } }
+                }
+            }
+        }
+    }
+
+    private func sound(_ speaker: Bool, _ microphone: Bool, _ follow: Bool, _ hearing: Bool) -> some View {
+        let c = app.connect
+        return Card {
+            VStack(alignment: .leading, spacing: 12) {
+                CardHeader(title: String(localized: "Sound"), symbol: "hifispeaker.fill", tint: .pink,
+                           subtitle: String(localized: "While they are connected, the speakers and microphones of the other computers appear in the sound settings of this Mac.")) {
+                    if c.settingUpSound {
+                        ProgressView().controlSize(.small)
+                    } else if c.soundBuild == nil {
+                        Button("Set Up…") { Task { await c.installSound() } }.buttonStyle(.borderedProminent)
+                    } else if c.soundUpdateAvailable {
+                        Button("Update…") { Task { await c.installSound() } }.buttonStyle(.borderedProminent)
+                    } else {
+                        Menu { Button("Remove…", role: .destructive) { Task { await c.removeSound() } } } label: { Image(systemName: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    }
+                }
+                if c.soundBuild != nil {
+                    option(String(localized: "Use the Main Computer's Sound"),
+                           String(localized: "When another computer connects to this Mac, sound plays on its speakers and apps hear its microphone. Another device can be chosen at any time."), follow, .follow)
+                    Divider()
+                }
+                option(String(localized: "Share Speakers"), String(localized: "The other computers can play their sound on this Mac."), speaker, .speaker)
+                Divider()
+                option(String(localized: "Share Microphone"), String(localized: "Apps on the other computers can use the microphone of this Mac, except while it is locked."), microphone, .microphone)
+                if microphone && !hearing {
+                    HStack {
+                        Label("macOS does not let the service use the microphone yet.", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                        Spacer()
+                        Button("Allow…") { c.send(.hearing) }
+                    }
                 }
             }
         }

@@ -37,6 +37,11 @@ final class ConnectClient {
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored var onEvent: ((String, String) -> Void)?
 
+    /// The devices of the other computers in Core Audio: nil when they are not set up. Read again after every change.
+    private(set) var soundBuild = ConnectClient.installedSound()
+    var settingUpSound = false
+    var soundUpdateAvailable: Bool { soundBuild.map { $0 < Connect.soundBuild } ?? false }
+
     // MARK: Connection
 
     func start() {
@@ -127,10 +132,65 @@ final class ConnectClient {
         case .clipboard: status.clipboard = on
         case .awake: status.awake = on
         case .real: status.real = on
+        case .speaker: status.speaker = on
+        case .microphone: status.microphone = on
+        case .follow: status.follow = on
         case .link, .unlink: if let i = status.known.firstIndex(where: { $0.id == id }) { status.known[i].linked = r == .link }
         case .unblock: status.blocked.removeAll { $0.id == id }
         default: break
         }
+    }
+
+    // MARK: Sound
+
+    private static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    private static func installedSound() -> Int? {
+        if WT.isDemo { return Connect.soundBuild }
+        guard let d = NSDictionary(contentsOfFile: Connect.soundPath + "/Contents/Info.plist") else { return nil }
+        return (d["CFBundleVersion"] as? String).flatMap(Int.init) ?? 0
+    }
+
+    /// Core Audio loads plug-ins only from a folder of the system, and only when it starts; both need the administrator.
+    func installSound() async {
+        guard !settingUpSound, !WT.isDemo else { return }
+        let src = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Lighthouse Connect Audio.driver").path
+        guard let leaf = CodeSign.ownLeafCertificateHash() else {
+            actionError = String(localized: "The service's signature could not be verified.")
+            return
+        }
+        // Copied to a folder only root can write to, checked there, and only then put in its place.
+        await changeSound("""
+        #!/bin/sh
+        set -e
+        T="$(/usr/bin/mktemp -d /private/var/root/lighthouse.XXXXXX)"
+        trap '/bin/rm -rf "$T"' EXIT
+        /usr/bin/ditto \(Self.quoted(src)) "$T/new.driver"
+        /usr/sbin/chown -R root:wheel "$T/new.driver"
+        /bin/chmod -R go-w "$T/new.driver"
+        /usr/bin/codesign --verify --strict -R='identifier "\(Connect.soundID)" and certificate leaf = H"\(leaf)"' "$T/new.driver"
+        /bin/mkdir -p /Library/Audio/Plug-Ins/HAL
+        /bin/rm -rf \(Self.quoted(Connect.soundPath))
+        /bin/mv "$T/new.driver" \(Self.quoted(Connect.soundPath))
+        /usr/bin/killall coreaudiod
+        """, String(localized: "Lighthouse wants to add the speakers and microphones of your other computers to this Mac. Sound stops for a moment."))
+    }
+
+    func removeSound() async {
+        await changeSound("""
+        #!/bin/sh
+        /bin/rm -rf \(Self.quoted(Connect.soundPath))
+        /usr/bin/killall coreaudiod
+        """, String(localized: "Lighthouse wants to remove the speakers and microphones of your other computers from this Mac. Sound stops for a moment."))
+    }
+
+    private func changeSound(_ script: String, _ prompt: String) async {
+        settingUpSound = true
+        let r = await AppModel.shared.helper.runPrivilegedResult(script: script, prompt: prompt)
+        settingUpSound = false
+        soundBuild = Self.installedSound()
+        // -128: the person did not want to.
+        actionError = r.status == 0 || r.err.contains("-128") ? nil : String(localized: "The sound devices could not be changed: \(r.err)")
     }
 
     // MARK: Install / update / remove
@@ -217,6 +277,7 @@ final class ConnectClient {
         // The others forget this Mac too: its key is gone afterwards.
         for d in status.known where d.online { send(.forget, d.id) }
         send(.quit)
+        if soundBuild != nil { await removeSound() }
         state = .installing
         await Task.detached {
             let fm = FileManager.default

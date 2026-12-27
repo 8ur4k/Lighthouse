@@ -94,7 +94,7 @@ import LighthouseReplayKit
 
     private var rootPaths: [String] {
         [WT.helperInstallPath, WT.helperPlistPath, WT.helperSocketDir, WT.helperStateDir,
-         DPI.installPath, DPI.plistPath, DPI.socketDir, DPI.stateDir, "/Library/Logs/Lighthouse"]
+         DPI.installPath, DPI.plistPath, DPI.socketDir, DPI.stateDir, Connect.soundPath, "/Library/Logs/Lighthouse"]
     }
 
     var rootTracesExist: Bool {
@@ -132,6 +132,7 @@ import LighthouseReplayKit
           /bin/rm -f /private/etc/hosts.lighthouse-tmp
         fi
         /sbin/umount -f \(q(WT.helperSocketDir + "/snapshot")) 2>/dev/null
+        if [ -e \(q(Connect.soundPath)) ]; then /bin/rm -rf \(q(Connect.soundPath)); /usr/bin/killall coreaudiod 2>/dev/null; fi
         /bin/rm -rf \(rootPaths.map(q).joined(separator: " "))
         /bin/rm -f /Library/Logs/DiagnosticReports/LighthouseHelper* /Library/Logs/DiagnosticReports/LighthouseDPI* /Library/Logs/DiagnosticReports/io.lighthouse.*
         for id in \(WT.appBundleID) \(WT.helperLabel) \(DPI.label) \(Replay.label) \(Lab.bundleID); do /usr/bin/tccutil reset All "$id" >/dev/null 2>&1; done

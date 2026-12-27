@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Carbon.HIToolbox
 import IOKit.pwr_mgt
 import LighthouseKit
@@ -12,6 +13,7 @@ final class Agent: NSObject, NSMenuDelegate {
     private let edges: Edges
     private let clip: Clip
     private let drop: Drop
+    private let sound: Sound
     private let sink = Sink()
     private let strip = Strip(), farStrip = Strip(), ruler = Ruler()
     private let power = Power()
@@ -32,6 +34,7 @@ final class Agent: NSObject, NSMenuDelegate {
         edges = Edges(center: center)
         clip = Clip(center: center)
         drop = Drop(center: center, isHeld: { [edges] in edges.isHeld })
+        sound = Sound(center: center)
         super.init()
     }
 
@@ -89,8 +92,13 @@ final class Agent: NSObject, NSMenuDelegate {
             asked = ""
             show(status)
         }
+        // Whoever cannot see the screen of this Mac must not hear through it either.
+        for (word, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            DistributedNotificationCenter.default().addObserver(forName: .init(word), object: nil, queue: .main) { [center] _ in center.queue.async { center.lock(on) } }
+        }
         _ = edges.start()
         serve()
+        sound.start()
         center.queue.async { [center] in center.turn(); center.tell() }
     }
 
@@ -138,7 +146,8 @@ final class Agent: NSObject, NSMenuDelegate {
     private func show(_ s: ConnectStatus) {
         let before = Set(linked.map(\.id))
         status = s
-        for g in guests.values { g.send(json: .from(s)) }
+        status.hearing = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        for g in guests.values { g.send(json: .from(status)) }
         clip.watch(s.clipboard && !linked.isEmpty)
         power.hold(s.enabled && s.awake && s.known.contains(where: \.online))
         if !Set(linked.map(\.id)).isSubset(of: before) {
@@ -234,6 +243,15 @@ final class Agent: NSObject, NSMenuDelegate {
         center.queue.async { [center] in center.handle(r, id: id, on: on, side: side, offset: offset) }
     }
 
+    /// The microphone for the other computers: macOS asks once, afterwards only System Settings can change it.
+    private func hearing() {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        } else {
+            AVCaptureDevice.requestAccess(for: .audio) { [sound, center] _ in sound.look(); center.queue.async { center.tell() } }
+        }
+    }
+
     // MARK: Control socket
 
     private func serve() {
@@ -250,6 +268,7 @@ final class Agent: NSObject, NSMenuDelegate {
                     case .quit: NSApp.terminate(nil)
                     // Shows Apple's own window, with the way to System Settings.
                     case .permission: _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+                    case .hearing: hearing()
                     default: wish(r, m["id"]?.stringValue ?? "", on: m["on"]?.boolValue ?? false, side: m["side"]?.stringValue.flatMap(ConnectSide.init), offset: m["offset"]?.intValue ?? 0)
                     }
                 }
@@ -263,6 +282,7 @@ final class Agent: NSObject, NSMenuDelegate {
     func shutDown() {
         // Our mouse comes home and nothing stays pressed over there or here.
         center.queue.sync { center.close() }
+        sound.close()
         server.stop()
         try? FileManager.default.removeItem(at: Connect.stagingDir)
     }

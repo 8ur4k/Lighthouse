@@ -35,6 +35,13 @@ cp "$BIN/LighthouseConnect" "$CAPP/Contents/MacOS/LighthouseConnect"
 cp Resources/AppIcon.icns "$CAPP/Contents/Resources/AppIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/ConnectInfo.plist > "$CAPP/Contents/Info.plist"
 printf "APPL????" > "$CAPP/Contents/PkgInfo"
+# Its plug-in for Core Audio, the devices of the other computers; the app installs it when somebody wants them.
+SAPP="$APP/Contents/Helpers/Lighthouse Connect Audio.driver"
+SOUND="$(sed -n 's/.*soundBuild = \([0-9]*\).*/\1/p' Sources/LighthouseKit/ConnectShared.swift)"
+mkdir -p "$SAPP/Contents/MacOS"
+clang -bundle -arch arm64 -arch x86_64 -O2 -Wall -Wextra -Wno-four-char-constants -fvisibility=hidden -mmacosx-version-min=26.0 \
+  -o "$SAPP/Contents/MacOS/ConnectAudio" Drivers/ConnectAudio.c -framework CoreAudio -framework CoreFoundation
+sed -e "s|__VERSION__|$VERSION|g" -e "s|__SOUND__|$SOUND|g" Resources/ConnectAudioInfo.plist > "$SAPP/Contents/Info.plist"
 # Analysis Lab: its own app bundle (the virtual machine window; needs the virtualization entitlement).
 LAPP="$APP/Contents/Helpers/Lighthouse Lab.app"
 mkdir -p "$LAPP/Contents/MacOS" "$LAPP/Contents/Resources"
@@ -66,7 +73,8 @@ fi
 "${SIGN[@]}" -i io.lighthouse.dpi "$APP/Contents/Helpers/LighthouseDPI"
 "${SIGN[@]}" -i io.lighthouse.mcp "$APP/Contents/Helpers/lighthouse-mcp"
 "${SIGN[@]}" --entitlements Resources/Replay.entitlements "$RAPP"
-"${SIGN[@]}" "$CAPP"
+"${SIGN[@]}" "$SAPP"
+"${SIGN[@]}" --entitlements Resources/Connect.entitlements "$CAPP"
 "${SIGN[@]}" --entitlements Resources/Lab.entitlements "$LAPP"
 "${SIGN[@]}" --entitlements Resources/Lighthouse.entitlements "$APP"
 codesign --verify --deep --strict "$APP"

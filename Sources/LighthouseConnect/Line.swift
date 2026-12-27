@@ -6,13 +6,13 @@ enum Word: UInt8 {
     case hello = 1, ask, commit, nonce, reveal, yes, no, bulk
     case enter = 16, move, button, scroll, key, leave, back
     case push = 32, link, unlink, place, data, drop, forget, size, picture, mark
-    case ping = 47
+    case ping = 47, share
 }
 
 enum Net {
     static let port: UInt16 = 47815
 
-    static func address(_ ip: in_addr) -> sockaddr_in {
+    static func address(_ ip: in_addr, _ port: UInt16 = port) -> sockaddr_in {
         var a = sockaddr_in()
         a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         a.sin_family = sa_family_t(AF_INET)

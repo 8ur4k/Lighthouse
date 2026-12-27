@@ -4379,7 +4379,6 @@
 "The PharOS Connect service could not be installed" = "PharOS Connect servisi kurulamadı";
 "PharOS Connect service" = "PharOS Connect servisi";
 "Shares mouse, keyboard, clipboard and files with the computers beside this Mac." = "Mouse, klavye, pano ve dosyaları bu Mac'in yanındaki bilgisayarlarla paylaşır.";
-"Files dragged across keep their picture, are let go when you let go, and can be dragged back; the windows stay where they are." = "Karşıya sürüklenen dosyalar kendi görüntüsünü koruyor, bıraktığınız anda bırakılıyor ve geri de sürüklenebiliyor; pencereler yerinde kalıyor.";
 "Removing PharOS Connect…" = "PharOS Connect kaldırılıyor…";
 "PharOS Connect is not working: Accessibility permission needed" = "PharOS Connect çalışmıyor: Erişilebilirlik izni gerekli";
 "macOS lets a program share mouse and keyboard only with this permission. Turn on “Lighthouse Connect” in System Settings › Privacy & Security › Accessibility; it starts by itself a moment later." = "macOS, mouse ve klavyenin paylaşılmasına yalnızca bu izinle izin verir. Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik'te “Lighthouse Connect”i aç; biraz sonra kendiliğinden çalışmaya başlar.";
@@ -4395,3 +4394,19 @@
 "“%@” wants to connect" = "“%@” bağlanmak istiyor";
 "Both computers would share mouse, keyboard, clipboard and files." = "İki bilgisayar mouse, klavye, pano ve dosyaları paylaşır.";
 "Accept only if the other computer shows the same code." = "Yalnızca diğer bilgisayar aynı kodu gösteriyorsa kabul et.";
+"%@ Speakers" = "%@ Hoparlörü";
+"%@ Microphone" = "%@ Mikrofonu";
+"Connected computers can use each other's speakers and microphones." = "Bağlı bilgisayarlar birbirinin hoparlörünü ve mikrofonunu kullanabilir.";
+"While they are connected, the speakers and microphones of the other computers appear in the sound settings of this Mac." = "Bağlı oldukları sürece diğer bilgisayarların hoparlörleri ve mikrofonları bu Mac'in ses ayarlarında görünür.";
+"Set Up…" = "Kur…";
+"Use the Main Computer's Sound" = "Ana Bilgisayarın Sesini Kullan";
+"When another computer connects to this Mac, sound plays on its speakers and apps hear its microphone. Another device can be chosen at any time." = "Bu Mac'e başka bir bilgisayardan bağlanıldığında ses onun hoparlöründen çıkar, uygulamalar onun mikrofonunu duyar. İstediğin an başka bir aygıt seçilebilir.";
+"Share Speakers" = "Hoparlörü Paylaş";
+"The other computers can play their sound on this Mac." = "Diğer bilgisayarlar seslerini bu Mac'te çalabilir.";
+"Share Microphone" = "Mikrofonu Paylaş";
+"Apps on the other computers can use the microphone of this Mac, except while it is locked." = "Diğer bilgisayarlardaki uygulamalar bu Mac'in mikrofonunu kullanabilir; Mac kilitliyken kullanamaz.";
+"macOS does not let the service use the microphone yet." = "macOS, servisin mikrofonu kullanmasına henüz izin vermiyor.";
+"Lighthouse wants to add the speakers and microphones of your other computers to this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'e eklemek istiyor. Ses kısa bir an kesilir.";
+"Lighthouse wants to remove the speakers and microphones of your other computers from this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'ten kaldırmak istiyor. Ses kısa bir an kesilir.";
+"The sound devices could not be changed: %@" = "Ses aygıtları değiştirilemedi: %@";
+"Sound" = "Ses";

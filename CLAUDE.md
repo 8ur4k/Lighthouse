@@ -295,6 +295,13 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   over `Connect.socketPath`: one JSON line per wish, every answer is the whole `ConnectStatus` (`ConnectShared.swift`).
   Raise `Connect.serviceBuild` when the service changes. Its permission is Accessibility, of its own; asked in Attention.
 - "Stay awake" is on by default only on Macs with a battery, else two computers would keep each other awake for ever.
+- Sound (service build 8): `Sound.swift` in the service sends and gets it as UDP straight between the computers (packets: `share.c` in
+  PharOS); `Sources/LighthouseFlow` plays and records in C, its `flow.h` is the same file as in PharOS, change both together.
+  The devices of the others are made by a Core Audio plug-in, `Drivers/ConnectAudio.c` (`Connect.soundPath`, no kernel, no paid
+  membership), compiled by `build.sh`, installed with the password from the page (`ConnectClient.installSound`). It decides nothing:
+  the service tells it a port of 127.0.0.1 and it calls there; when that line ends its devices are gone at once. Raise
+  `Connect.soundBuild` with every change of it. Without the plug-in this Mac still lends its own speakers and microphone.
+  A locked Mac lends only its speakers. The camera of another computer cannot come to a Mac without a paid membership: left out.
 - NEVER run the agent with a linked computer while the user is at the Mac without asking: it takes the real mouse.
 
 ## Launch animation notes

@@ -88,9 +88,15 @@ struct Noise {
         return try ChaChaPoly.open(.init(nonce: Self.nonce(received), ciphertext: sealed.dropLast(16), tag: sealed.suffix(16)), using: receiveKey)
     }
 
+    /// The keys of the sound that goes past this line: for what we send, made with our salt, and for what the other sends.
+    func shareKeys(mine: Data, theirs: Data) -> (send: SymmetricKey, receive: SymmetricKey) {
+        func made(_ key: SymmetricKey, _ salt: Data) -> SymmetricKey { SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data("pharos-connect-share ".utf8) + salt, using: key))) }
+        return (made(sendKey, mine), made(receiveKey, theirs))
+    }
+
     // MARK: Inside
 
-    private static func nonce(_ n: UInt64) throws -> ChaChaPoly.Nonce {
+    static func nonce(_ n: UInt64) throws -> ChaChaPoly.Nonce {
         try ChaChaPoly.Nonce(data: Data(count: 4) + withUnsafeBytes(of: n.littleEndian) { Data($0) })
     }
 
