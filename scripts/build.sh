@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds and signs dist/Lighthouse.app (app + root helper + DPI bypass service + Replay Buffer service + Analysis Lab + MCP bridge). Usage: scripts/build.sh [release|debug]
+# Builds and signs dist/Lighthouse.app (app + root helper + DPI bypass service + Replay Buffer service + PharOS Connect service + Analysis Lab + MCP bridge). Usage: scripts/build.sh [release|debug]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
@@ -8,11 +8,11 @@ BUILD="$(tr -d '[:space:]' < BUILD_NUMBER)"
 ROOT="$(pwd)"
 
 echo "▸ Building ($CONFIG) — version $VERSION ($BUILD)"
-for P in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseLab lighthouse-mcp; do
+for P in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseConnect LighthouseLab lighthouse-mcp; do
   swift build --build-system native -c "$CONFIG" --product "$P" 2>&1 | grep -E "error:|warning: unre|Compiling|Build of" | grep -v "Swift 6 language mode" || true
 done
 BIN="$(swift build --build-system native -c "$CONFIG" --show-bin-path 2>/dev/null)"
-for f in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseLab lighthouse-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
+for f in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseConnect LighthouseLab lighthouse-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
 
 APP="$ROOT/dist/Lighthouse.app"
 rm -rf "$APP"
@@ -28,6 +28,13 @@ cp "$BIN/LighthouseReplay" "$RAPP/Contents/MacOS/LighthouseReplay"
 cp Resources/ReplayIcon.icns "$RAPP/Contents/Resources/ReplayIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/ReplayInfo.plist > "$RAPP/Contents/Info.plist"
 printf "APPL????" > "$RAPP/Contents/PkgInfo"
+# PharOS Connect service: its own small app bundle (menu bar item, Accessibility and Local Network permissions of its own).
+CAPP="$APP/Contents/Helpers/Lighthouse Connect.app"
+mkdir -p "$CAPP/Contents/MacOS" "$CAPP/Contents/Resources"
+cp "$BIN/LighthouseConnect" "$CAPP/Contents/MacOS/LighthouseConnect"
+cp Resources/AppIcon.icns "$CAPP/Contents/Resources/AppIcon.icns"
+sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/ConnectInfo.plist > "$CAPP/Contents/Info.plist"
+printf "APPL????" > "$CAPP/Contents/PkgInfo"
 # Analysis Lab: its own app bundle (the virtual machine window; needs the virtualization entitlement).
 LAPP="$APP/Contents/Helpers/Lighthouse Lab.app"
 mkdir -p "$LAPP/Contents/MacOS" "$LAPP/Contents/Resources"
@@ -38,12 +45,13 @@ printf "APPL????" > "$LAPP/Contents/PkgInfo"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUILD__|$BUILD|g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf "APPL????" > "$APP/Contents/PkgInfo"
-# Interface languages: English is in the code; Turkish comes from tr.lproj (both bundles read the same table).
-for B in "$APP" "$RAPP" "$LAPP"; do
+# Interface languages: English is in the code; Turkish comes from tr.lproj (every bundle reads the same table).
+for B in "$APP" "$RAPP" "$CAPP" "$LAPP"; do
   cp -R Resources/Localization/en.lproj Resources/Localization/tr.lproj "$B/Contents/Resources/"
 done
 # Replay asks for its own permissions: its prompts must not show the app's (Sound Mixer) text.
 cp Resources/Localization/replay/InfoPlist.tr.strings "$RAPP/Contents/Resources/tr.lproj/InfoPlist.strings"
+cp Resources/Localization/connect/InfoPlist.tr.strings "$CAPP/Contents/Resources/tr.lproj/InfoPlist.strings"
 
 KC="$HOME/.lighthouse-signing/lighthouse-signing.keychain-db"
 ID="Lighthouse Local Code Signing"
@@ -58,6 +66,7 @@ fi
 "${SIGN[@]}" -i io.lighthouse.dpi "$APP/Contents/Helpers/LighthouseDPI"
 "${SIGN[@]}" -i io.lighthouse.mcp "$APP/Contents/Helpers/lighthouse-mcp"
 "${SIGN[@]}" --entitlements Resources/Replay.entitlements "$RAPP"
+"${SIGN[@]}" "$CAPP"
 "${SIGN[@]}" --entitlements Resources/Lab.entitlements "$LAPP"
 "${SIGN[@]}" --entitlements Resources/Lighthouse.entitlements "$APP"
 codesign --verify --deep --strict "$APP"

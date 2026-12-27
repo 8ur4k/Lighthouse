@@ -9,7 +9,7 @@ import LighthouseReplayKit
 ///
 /// Order: the root part first (helper, DPI Bypass, firewall rules, speed-limit pipes, the /etc/hosts block, root folders,
 /// logs, system privacy grants) in ONE administrator prompt; if that is cancelled nothing else is touched. Then the user
-/// part (Replay agent, running Lab / editor copies, Install Detective snapshots, login item, MCP entries in Claude's
+/// part (Replay and Connect agents, running Lab / editor copies, Install Detective snapshots, login item, MCP entries in Claude's
 /// settings, privacy grants, Launch Services). Files the app itself may still write while quitting (data folder,
 /// preferences, caches, logs) and the app bundle are deleted by a small script that waits until the app has exited.
 /// Replay clips are the user's own videos: kept, or moved to the Trash when asked.
@@ -22,7 +22,7 @@ import LighthouseReplayKit
 
     private var fm: FileManager { .default }
     private var home: URL { fm.homeDirectoryForCurrentUser }
-    private let ids = [WT.appBundleID, Replay.label, Lab.bundleID]
+    private let ids = [WT.appBundleID, Replay.label, Connect.label, Lab.bundleID]
 
     func run(trashClips: Bool) async {
         guard !running, !WT.isDemo else { return }
@@ -56,6 +56,11 @@ import LighthouseReplayKit
             for d in Set(clipDirs.map(\.standardizedFileURL)) where fm.fileExists(atPath: d.path) { try? fm.trashItem(at: d, resultingItemURL: nil) }
         }
 
+        if app.connect.isInstalled {
+            step = String(localized: "Removing PharOS Connect…")
+            await app.connect.uninstall()
+        }
+
         // 3. Everything else that runs or is registered outside the bundle.
         step = String(localized: "Removing traces…")
         for id in [Lab.bundleID, Replay.label] {
@@ -71,7 +76,7 @@ import LighthouseReplayKit
             for id in ids { _ = Shell.runFull("/usr/bin/tccutil", ["reset", "All", id], timeout: 20) }
             _ = Shell.runFull("/bin/launchctl", ["unsetenv", "WT_LAB_DEV"], timeout: 10)
             let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-            for b in [bundle, bundle + "/Contents/Helpers/Lighthouse Replay.app", bundle + "/Contents/Helpers/Lighthouse Lab.app"] {
+            for b in [bundle, bundle + "/Contents/Helpers/Lighthouse Replay.app", bundle + "/Contents/Helpers/Lighthouse Connect.app", bundle + "/Contents/Helpers/Lighthouse Lab.app"] {
                 _ = Shell.runFull(lsregister, ["-u", b], timeout: 20)
             }
         }.value
@@ -201,6 +206,8 @@ import LighthouseReplayKit
             lib.appendingPathComponent("Application Support/Lighthouse"),
             Replay.supportDir,
             Replay.plistURL,
+            Connect.supportDir,
+            Connect.plistURL,
             lib.appendingPathComponent("Logs/Lighthouse"),
             URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Lighthouse Demo"),
         ]

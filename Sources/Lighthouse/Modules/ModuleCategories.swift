@@ -49,7 +49,7 @@ extension LHModule {
         switch self {
         case .security, .installs, .lab: return .security
         case .network, .rules, .dpi: return .network
-        case .performance, .storage, .devices, .sound, .wheel, .replay: return .tools
+        case .performance, .storage, .devices, .sound, .wheel, .replay, .connect: return .tools
         }
     }
 }

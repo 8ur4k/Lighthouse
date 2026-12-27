@@ -53,6 +53,10 @@ extension AppModel {
             switch replay.state { case .notInstalled, .installing: return .missing; default: return .granted }
         case .replayScreen: return replay.isRunning && replay.status.screenPermission && replay.status.state != "noPermission" ? .granted : .missing
         case .replayMic: return replay.status.micPermission == "granted" ? .granted : .missing
+        case .connectService:
+            guard isInstalled(.connect) else { return FileManager.default.fileExists(atPath: Connect.plistURL.path) ? .granted : .missing }
+            switch connect.state { case .notInstalled, .installing: return .missing; default: return .granted }
+        case .connectAccess: return connect.isRunning && connect.status.accessibility ? .granted : .missing
         case .virtualization, .largeDisk: return .info
         }
     }
@@ -78,6 +82,8 @@ extension AppModel {
         case .replayService: Task { _ = await replay.install() }
         case .replayScreen, .replayMic:
             if replay.isRunning { replay.requestPermissions() } else { section = .replay }
+        case .connectService: Task { await connect.install() }
+        case .connectAccess: connect.send(.permission)
         case .virtualization, .largeDisk: break
         }
     }
@@ -86,7 +92,7 @@ extension AppModel {
     /// refused, or a copy that had them before modules). Shown in the permission wallet with a way to give them back.
     var unusedCapabilities: [ModuleCapability] {
         guard !WT.isDemo else { return [] }
-        let candidates: [ModuleCapability] = [.fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helper, .dpiService, .replayService]
+        let candidates: [ModuleCapability] = [.fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helper, .dpiService, .replayService, .connectService]
         return candidates.filter { capabilityState($0) == .granted && modulesUsing($0).isEmpty }
     }
 
@@ -118,6 +124,7 @@ extension AppModel {
         case .lab: break
         case .dpi: dpi.start()
         case .replay: replay.start()
+        case .connect: connect.start()
         }
     }
 
@@ -134,6 +141,7 @@ extension AppModel {
         case .installs: installs.suspend()
         case .dpi: dpi.stop()
         case .replay: replay.stop()
+        case .connect: connect.stop()
         case .performance, .storage, .lab: break
         }
     }
@@ -151,6 +159,8 @@ extension AppModel {
         for x in all {
             registry.insert(x)
             startModule(x)
+            // Needs no password and is on from the start.
+            if x == .connect, !WT.isDemo { Task { await connect.install() } }
             log(.system, String(localized: "Module added: \(x.title)"), detail: String(localized: "Modules"), severity: 0)
         }
         if all.count > 1 {
@@ -186,10 +196,10 @@ extension AppModel {
     /// module needs (helper, DPI, Replay), gives back permissions, deletes their settings, caches and logs, and empties
     /// their vault (what they recorded or saved) except the places in `keep`.
     func removeModules(_ plan: ModuleRemovalPlan, scripts: [UserModule] = [], keep: Set<String> = []) async {
-        // DPI and Replay clients stay connected until their service is uninstalled (it is told to stop first).
+        // DPI, Replay and Connect clients stay connected until their service is uninstalled (it is told to stop first).
         for m in plan.modules {
             registry.removing.insert(m)
-            if m != .dpi && m != .replay { stopModule(m) }
+            if ![.dpi, .replay, .connect].contains(m) { stopModule(m) }
         }
         if let s = LHModule(section: section), plan.modules.contains(s) { section = .overview }
         if section == .custom, let id = userModuleID, scripts.contains(where: { $0.id == id }) { section = .overview }
@@ -201,7 +211,7 @@ extension AppModel {
             for m in scripts { userModules.removeFromList(m) }
             return
         }
-        defer { for m in plan.modules where m == .dpi || m == .replay { stopModule(m) } }
+        defer { for m in plan.modules where [.dpi, .replay, .connect].contains(m) { stopModule(m) } }
         for m in plan.modules {
             registry.remove(m)
             log(.system, String(localized: "Module removed: \(m.title)"), detail: String(localized: "Modules"), severity: 0)
@@ -210,6 +220,7 @@ extension AppModel {
             switch c {
             case .dpiService: if dpi.state != .notInstalled { _ = await dpi.uninstall() }
             case .replayService: if replay.state != .notInstalled { await replay.uninstall(deleteRecordings: false) }
+            case .connectService: if connect.state != .notInstalled { await connect.uninstall() }
             case .helper: if helper.isInstalled { _ = await helper.uninstall(keepInstallBackups: keep.contains("installs.reports")) }
             // Full Disk Access is kept: no app can ask for it again (the user would have to add Lighthouse by hand, and the
             // list also holds io.lighthouse.helper, easily turned on instead: 2026-12-21 after Remove All).
@@ -244,6 +255,7 @@ extension AppModel {
             return
         case .dpiService: _ = await dpi.uninstall(); return
         case .replayService: await replay.uninstall(deleteRecordings: false); return
+        case .connectService: await connect.uninstall(); return
         default: return
         }
         let id = WT.appBundleID
@@ -280,6 +292,7 @@ extension AppModel {
         case .storage: return .storage
         case .dpi: return .dpi
         case .replay: return .replay
+        case .connect: return .connect
         case .lab: return .lab
         default: return nil
         }

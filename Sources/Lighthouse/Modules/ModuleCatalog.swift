@@ -9,7 +9,7 @@ import LighthouseReplayKit
 /// starts nothing, shows nothing (sidebar, Overview cards, AI tools, attention marks) and gives back what only it used:
 /// its services are removed and macOS permissions no other module needs are reset.
 enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
-    case network, performance, storage, devices, sound, wheel, security, rules, installs, lab, dpi, replay
+    case network, performance, storage, devices, sound, wheel, security, rules, installs, lab, dpi, replay, connect
     var id: String { rawValue }
 
     var section: AppSection {
@@ -26,6 +26,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .lab: return .lab
         case .dpi: return .dpi
         case .replay: return .replay
+        case .connect: return .connect
         }
     }
 
@@ -52,6 +53,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .lab: return String(localized: "Opens a file in a throwaway virtual Mac and reports what it did there.")
         case .dpi: return String(localized: "Opens sites your internet provider filters, without a VPN.")
         case .replay: return String(localized: "Keeps the last minutes of the screen, so a moment can be saved after it happened.")
+        case .connect: return String(localized: "One mouse, one keyboard and one clipboard for this Mac and the computers beside it, with PharOS or Lighthouse.")
         }
     }
 
@@ -78,6 +80,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .lab: return [ModuleNeed(.virtualization), ModuleNeed(.largeDisk)]
         case .dpi: return [ModuleNeed(.dpiService)]
         case .replay: return [ModuleNeed(.replayService), ModuleNeed(.replayScreen), ModuleNeed(.replayMic, optional: true)]
+        case .connect: return [ModuleNeed(.connectService), ModuleNeed(.connectAccess)]
         }
     }
 
@@ -94,14 +97,14 @@ struct ModuleNeed: Hashable {
 /// Something a module needs. Permissions are given to Lighthouse once and shared by every module that needs them:
 /// a second module asking for the screen shows a green tag and asks nothing again.
 enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case fullDiskAccess, bluetooth, systemAudio, accessibility, helper, helperDiskAccess, dpiService, replayService, replayScreen, replayMic, virtualization, largeDisk
+    case fullDiskAccess, bluetooth, systemAudio, accessibility, helper, helperDiskAccess, dpiService, replayService, replayScreen, replayMic, connectService, connectAccess, virtualization, largeDisk
     var id: String { rawValue }
 
     enum Kind { case permission, service, info }
     var kind: Kind {
         switch self {
-        case .fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helperDiskAccess, .replayScreen, .replayMic: return .permission
-        case .helper, .dpiService, .replayService: return .service
+        case .fullDiskAccess, .bluetooth, .systemAudio, .accessibility, .helperDiskAccess, .replayScreen, .replayMic, .connectAccess: return .permission
+        case .helper, .dpiService, .replayService, .connectService: return .service
         case .virtualization, .largeDisk: return .info
         }
     }
@@ -118,6 +121,8 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .replayService: return String(localized: "Replay Service")
         case .replayScreen: return String(localized: "Screen Recording")
         case .replayMic: return String(localized: "Microphone")
+        case .connectService: return String(localized: "Connect Service")
+        case .connectAccess: return String(localized: "Accessibility")
         case .virtualization: return String(localized: "Virtual Machine")
         case .largeDisk: return String(localized: "~100 GB Disk")
         }
@@ -135,6 +140,8 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .replayService: return "record.circle"
         case .replayScreen: return "rectangle.dashed.badge.record"
         case .replayMic: return "mic.fill"
+        case .connectService: return "desktopcomputer.and.macbook"
+        case .connectAccess: return "accessibility"
         case .virtualization: return "macwindow.on.rectangle"
         case .largeDisk: return "internaldrive"
         }
@@ -152,13 +159,15 @@ enum ModuleCapability: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .replayService: return String(localized: "A background service that keeps recording while Lighthouse is closed. Its permissions belong to it, not to Lighthouse.")
         case .replayScreen: return String(localized: "Screen recording permission of the Replay service.")
         case .replayMic: return String(localized: "Microphone permission of the Replay service (only when the microphone is recorded).")
+        case .connectService: return String(localized: "A background service that starts when you log in and works while Lighthouse is closed. Its permission belongs to it, not to Lighthouse.")
+        case .connectAccess: return String(localized: "Accessibility permission of the Connect service: move the pointer, press keys, and take mouse and keyboard along to the other computer.")
         case .virtualization: return String(localized: "Runs a virtual Mac. Needs no permission.")
         case .largeDisk: return String(localized: "The virtual Mac takes about 100 GB of free space.")
         }
     }
 
     /// The tag belongs to a background service, so its permission is granted to that service, not to Lighthouse.
-    var belongsToService: Bool { self == .replayScreen || self == .replayMic || self == .helperDiskAccess }
+    var belongsToService: Bool { self == .replayScreen || self == .replayMic || self == .connectAccess || self == .helperDiskAccess }
 }
 
 /// The set of installed modules, kept in UserDefaults (`installedModules`).
@@ -197,7 +206,7 @@ final class ModuleRegistry {
         }
         if existingUser {
             var set = Set(LHModule.allCases)
-            set.remove(.wheel)   // came after modules: nobody used it before
+            set.subtract([.wheel, .connect])   // came after modules: nobody used them before
             let fm = FileManager.default
             if !fm.fileExists(atPath: DPI.plistPath) && !fm.fileExists(atPath: DPI.installPath) { set.remove(.dpi) }
             if !fm.fileExists(atPath: Replay.plistURL.path) && !fm.fileExists(atPath: Replay.bundleURL.path) { set.remove(.replay) }

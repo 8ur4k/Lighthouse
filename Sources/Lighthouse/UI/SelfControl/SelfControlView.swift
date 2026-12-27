@@ -129,7 +129,7 @@ struct SelfSummaryCard: View {
                     if let w = rated.worst, rated.level > .none, let r = rated.ratings[w] {
                         Label(r.reason, systemImage: w.symbol).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("App, helper service, DPI, Replay Buffer, MCP bridge and the tools they start (\(String(sc.snapshot.processes.count)) processes).")
+                    Text("App, helper service, DPI, Replay Buffer, PharOS Connect, MCP bridge and the tools they start (\(String(sc.snapshot.processes.count)) processes).")
                         .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(width: 250, alignment: .leading)

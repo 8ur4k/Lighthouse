@@ -80,7 +80,7 @@ enum ModuleFootprint {
                     p("vm", String(localized: "The virtual Mac (set up once, about 20–70 GB)"), "macwindow", .files(vm))]
         case .replay:
             return [p("clips", String(localized: "Saved clips"), "film.stack", .files(clipLocations()))]
-        case .performance, .storage, .devices, .sound, .wheel, .dpi:
+        case .performance, .storage, .devices, .sound, .wheel, .dpi, .connect:
             return []
         }
     }
@@ -192,7 +192,7 @@ enum ModuleFootprint {
             keys.append("installSnapshots")
         case .lab:
             for a in NSRunningApplication.runningApplications(withBundleIdentifier: Lab.bundleID) { a.forceTerminate() }
-        case .performance, .devices, .security, .rules, .dpi, .replay:
+        case .performance, .devices, .security, .rules, .dpi, .replay, .connect:
             break
         }
         for f in files { try? FileManager.default.removeItem(at: f) }

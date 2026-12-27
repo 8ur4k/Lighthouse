@@ -284,6 +284,19 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Cmd+Tab switcher, a window in front; cost) → voice isolation on synthetic data. Measure costs with
   the release build (`swift build -c release`); debug Swift is ~30× slower.
 
+## PharOS Connect notes
+- `Sources/LighthouseConnect` is a user-level launchd agent `io.lighthouse.connect`, bundle `Lighthouse Connect.app` in
+  Application Support/Lighthouse Connect (NOT root). It shares mouse, keyboard, clipboard and files with computers beside this
+  one: PharOS (`~/repos/PharOS/src/system/connect/pharos-connect.c`, where the protocol is described) or another Mac with
+  Lighthouse. Port 47815, UDP to find each other, TCP encrypted (Noise). Change both sides together.
+- Nobody connects by pushing before both sides agreed once (request, same code on both, accept). Blocked ones get no answer.
+  Bluetooth is left out on purpose: it cannot tell left from right; the side is the edge that was pushed, or the arrangement.
+- Adding the module installs the service without a password and it is on from the start (user's wish). The app talks to it
+  over `Connect.socketPath`: one JSON line per wish, every answer is the whole `ConnectStatus` (`ConnectShared.swift`).
+  Raise `Connect.serviceBuild` when the service changes. Its permission is Accessibility, of its own; asked in Attention.
+- "Stay awake" is on by default only on Macs with a battery, else two computers would keep each other awake for ever.
+- NEVER run the agent with a linked computer while the user is at the Mac without asking: it takes the real mouse.
+
 ## Launch animation notes
 - `UI/Launch/LaunchIntro.swift`: a click-through borderless window at `.screenSaver` level over the whole screen (one
   `Canvas` in a `TimelineView`, `drawingGroup`). Dark falls, a tower rises, two beams turn calmly (4.5 s a turn; the first front pass after the lamp lights only sweeps the dark) until
@@ -692,7 +705,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `AppLanguage` (Settings › General › Language): a new install starts in English; a copy set up before 1.6 (Turkish only
   back then, `onboardingDone` already true) keeps Turkish. The choice is stored as `appLanguage` and written to `AppleLanguages` for
   the app domain and `io.lighthouse.replay` in `LighthouseApp.init`, before any text loads (so it applies in that same
-  launch). A change applies at once, no restart (1.6.3): `LighthouseReplayKit/LiveLanguage` gives `Bundle.main` a subclass
+  launch). A change applies at once, no restart (1.6.3): `LighthouseKit/LiveLanguage` gives `Bundle.main` a subclass
   that answers `String(localized:)` (private `_localizedStringForKey:value:table:localizations:`, called with nil) and
   `NSLocalizedString` from the chosen lproj; SwiftUI `Text` looks up with the environment locale, so every window root
   has `.liveLanguage()` (sets `\.locale`, `.id(code)` rebuilds the content). Model texts are made again

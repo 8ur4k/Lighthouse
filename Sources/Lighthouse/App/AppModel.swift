@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, wheel, security, rules, activity, installs, lab, dpi, replay, selfControl, assistant
+    case overview, network, performance, storage, devices, sound, wheel, security, rules, activity, installs, lab, dpi, replay, connect, selfControl, assistant
     /// A script module (`AppModel.userModuleID` says which).
     case custom
     /// The Modules screen: add, remove and make modules (takes over the sidebar like the Assistant).
@@ -25,6 +25,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return String(localized: "Activity")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
+        case .connect: return "PharOS Connect"
         case .selfControl: return String(localized: "Self Control")
         case .assistant: return String(localized: "Assistant")
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.name } ?? String(localized: "Module")
@@ -47,6 +48,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return "clock.arrow.circlepath"
         case .dpi: return "globe.europe.africa.fill"
         case .replay: return "record.circle"
+        case .connect: return "desktopcomputer.and.macbook"
         case .selfControl: return "waveform.path.ecg"
         case .assistant: return "sparkles"
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.symbol } ?? "puzzlepiece.fill"
@@ -69,6 +71,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .activity: return .gray
         case .dpi: return .mint
         case .replay: return .red
+        case .connect: return .pharos
         case .selfControl: return .cyan
         case .assistant: return .pink
         case .custom: return MainActor.assumeIsolated { AppModel.shared.userModules.module(AppModel.shared.userModuleID)?.manifest?.tint } ?? .wtAccent
@@ -168,6 +171,7 @@ final class AppModel {
     let assistant = AssistantModel()
     let dpi = DPIClient()
     let replay = ReplayClient()
+    let connect = ConnectClient()
     let mixer = AudioMixer()
     let wheel = WheelModel()
     let installs = InstallDetective()
@@ -252,6 +256,7 @@ final class AppModel {
         helper.start()
         dpi.onEvent = { [weak self] title, detail in self?.log(.network, title, detail: detail, severity: 1) }
         replay.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
+        connect.onEvent = { [weak self] title, detail in self?.log(.system, title, detail: detail, severity: 0) }
         rules.onPolicyChange = { [weak self] _ in
             guard let self else { return }
             let p = self.effectivePolicy

@@ -2,7 +2,7 @@ import SwiftUI
 import LighthouseKit
 import LighthouseReplayKit
 
-/// Settings › Modules: the services Lighthouse installs next to itself (helper, DPI Bypass, Replay Buffer), what each
+/// Settings › Modules: the services Lighthouse installs next to itself (helper, DPI Bypass, Replay Buffer, PharOS Connect), what each
 /// is for, its state and build, and Install / Update / Remove for each.
 struct ModulesSettings: View {
     private var app: AppModel { AppModel.shared }
@@ -34,6 +34,7 @@ struct ModulesSettings: View {
             case .replay:
                 Button("Remove, Keep Clips", role: .destructive) { Task { await app.replay.uninstall(deleteRecordings: false) } }
                 Button("Remove and Move Clips to Trash", role: .destructive) { Task { await app.replay.uninstall(deleteRecordings: true) } }
+            case .connect: Button("Remove", role: .destructive) { Task { await app.connect.uninstall() } }
             case nil: EmptyView()
             }
         } message: {
@@ -94,6 +95,7 @@ struct ModulesSettings: View {
         case .helper: return app.helper.isInstalled
         case .dpi: return app.dpi.isInstalled
         case .replay: return app.replay.isInstalled
+        case .connect: return app.connect.isInstalled
         }
     }
 
@@ -103,6 +105,7 @@ struct ModulesSettings: View {
         case .helper: return app.helper.status == .installing
         case .dpi: return app.dpi.busy
         case .replay: return app.replay.busy
+        case .connect: return app.connect.busy
         }
     }
 
@@ -112,6 +115,7 @@ struct ModulesSettings: View {
             case .helper: _ = await app.helper.install()
             case .dpi: _ = await app.dpi.install()
             case .replay: _ = await app.replay.install()
+            case .connect: await app.connect.install()
             }
         }
     }
@@ -121,6 +125,7 @@ struct ModulesSettings: View {
         case .helper: return "lock.shield"
         case .dpi: return "globe.europe.africa"
         case .replay: return "record.circle"
+        case .connect: return "desktopcomputer.and.macbook"
         }
     }
 
@@ -129,6 +134,7 @@ struct ModulesSettings: View {
         case .helper: return String(localized: "Per-app internet blocking and speed limits, which app connects where (even behind a VPN), system process management and live file activity.")
         case .dpi: return String(localized: "Gets around DPI-based internet blocks without a VPN. Works even when Lighthouse is closed.")
         case .replay: return String(localized: "Keeps the last minutes of your screen ready and saves them with a shortcut. Runs in the background.")
+        case .connect: return String(localized: "Shares mouse, keyboard, clipboard and files with the computers beside this Mac. Works even when Lighthouse is closed.")
         }
     }
 
@@ -139,6 +145,7 @@ struct ModulesSettings: View {
         case .helper: return app.helper.isConnected ? String(localized: "Running") : app.helper.status.title
         case .dpi: return app.dpi.state.title
         case .replay: return app.replay.state.title
+        case .connect: return app.connect.state.title
         }
     }
 
@@ -149,6 +156,7 @@ struct ModulesSettings: View {
         case .helper: return app.helper.isConnected ? .green : .orange
         case .dpi: return app.dpi.state == .running ? .green : (app.dpi.state == .disabled ? .secondary : .orange)
         case .replay: return app.replay.state == .running ? .green : (app.replay.state == .disabled ? .secondary : .orange)
+        case .connect: return app.connect.isRunning ? .green : .orange
         }
     }
 
@@ -160,6 +168,7 @@ struct ModulesSettings: View {
         case .helper: installed = app.helper.isConnected ? (app.helper.helperBuild ?? 1) : nil; bundled = WT.helperBuild
         case .dpi: installed = app.dpi.installedBuild > 0 ? app.dpi.installedBuild : nil; bundled = DPI.serviceBuild
         case .replay: installed = app.replay.installedBuild > 0 ? app.replay.installedBuild : nil; bundled = Replay.serviceBuild
+        case .connect: installed = app.connect.isRunning ? app.connect.status.build : nil; bundled = Connect.serviceBuild
         }
         guard let installed else { return nil }
         return installed < bundled
@@ -172,6 +181,7 @@ struct ModulesSettings: View {
         case .helper: return app.helper.installError.map { String(localized: "The last installation could not be completed: \($0)") }
         case .dpi: return app.dpi.actionError
         case .replay: return app.replay.actionError
+        case .connect: return app.connect.actionError
         }
     }
 
@@ -180,6 +190,7 @@ struct ModulesSettings: View {
         case .helper: return String(localized: "Remove the helper service?")
         case .dpi: return String(localized: "Remove the DPI Bypass service?")
         case .replay: return String(localized: "Remove Replay Buffer?")
+        case .connect: return String(localized: "Remove PharOS Connect?")
         case nil: return ""
         }
     }
@@ -189,6 +200,7 @@ struct ModulesSettings: View {
         case .helper: return String(localized: "All internet rules and domain blocks stop working.")
         case .dpi: return String(localized: "The service, its settings and firewall rules are deleted from the system. You can reinstall it at any time.")
         case .replay: return String(localized: "These are deleted from the system: the service program, its login item, settings, buffer, logs and the screen recording / microphone permissions in macOS.")
+        case .connect: return String(localized: "The service, its settings, the known computers and its permission in macOS are deleted. The other computers have to be asked again.")
         case nil: return ""
         }
     }

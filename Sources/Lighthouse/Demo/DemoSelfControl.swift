@@ -72,6 +72,7 @@ extension DemoData {
         service(312, "io.lighthouse.helper", .helper, root: true, cpu: 0.4, memMB: 21, seed: 20)
         service(318, "io.lighthouse.dpi", .dpi, root: true, cpu: 0.3, memMB: 14, seed: 30)
         service(4230, "Lighthouse Replay", .replay, root: false, cpu: 7.5, memMB: 260, gpu: 4.5, disk: 2_600_000, seed: 40)
+        service(4236, "Lighthouse Connect", .connect, root: false, cpu: 0.3, memMB: 38, seed: 45)
         service(4215, "nettop", .network, root: false, cpu: 1.4, memMB: 9, kind: .tool, seed: 50)
         service(5120, "lighthouse-mcp", .ai, root: false, cpu: 0.02, memMB: 6, seed: 60)
         for p in procs where p.kind != .app {

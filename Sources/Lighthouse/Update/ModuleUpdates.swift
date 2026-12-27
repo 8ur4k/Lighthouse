@@ -13,7 +13,7 @@ import LighthouseReplayKit
 @MainActor @Observable
 final class ModuleUpdates {
     enum Module: String, CaseIterable, Identifiable {
-        case helper, dpi, replay
+        case helper, dpi, replay, connect
         var id: String { rawValue }
 
         var title: String {
@@ -21,6 +21,7 @@ final class ModuleUpdates {
             case .helper: return String(localized: "Helper service")
             case .dpi: return String(localized: "DPI Bypass service")
             case .replay: return String(localized: "Replay Buffer service")
+            case .connect: return String(localized: "PharOS Connect service")
             }
         }
 
@@ -30,6 +31,7 @@ final class ModuleUpdates {
             case .helper: return [.network, .rules, .installs]
             case .dpi: return [.dpi]
             case .replay: return [.replay]
+            case .connect: return [.connect]
             }
         }
 
@@ -39,11 +41,12 @@ final class ModuleUpdates {
             case .helper: return "helper:\(WT.helperVersion).\(WT.helperBuild)"
             case .dpi: return "dpi:\(DPI.version).\(DPI.serviceBuild)"
             case .replay: return "replay:\(Replay.serviceBuild)"
+            case .connect: return "connect:\(Connect.serviceBuild)"
             }
         }
 
         /// What the newest bundled build brings. Update this text whenever `WT.helperBuild`/`helperVersion`,
-        /// `DPI.serviceBuild` or `Replay.serviceBuild` is raised.
+        /// `DPI.serviceBuild`, `Replay.serviceBuild` or `Connect.serviceBuild` is raised.
         var notes: String {
             switch self {
             case .helper:
@@ -52,6 +55,8 @@ final class ModuleUpdates {
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:
                 return String(localized: "The default shortcut for saving a clip is now ⌘0.")
+            case .connect:
+                return String(localized: "Shares mouse, keyboard, clipboard and files with the computers beside this Mac.")
             }
         }
     }
@@ -89,6 +94,7 @@ final class ModuleUpdates {
         if d.state == .outdated || d.updateAvailable { out.append(.dpi) }
         let r = app.replay
         if r.state == .outdated || r.updateAvailable { out.append(.replay) }
+        if app.connect.updateAvailable { out.append(.connect) }
         return out
     }
 
@@ -98,6 +104,7 @@ final class ModuleUpdates {
         case .helper: return app.helper.status == .outdated
         case .dpi: return app.dpi.state == .outdated
         case .replay: return app.replay.state == .outdated
+        case .connect: return false
         }
     }
 
@@ -115,12 +122,12 @@ final class ModuleUpdates {
 
     /// Some service is being installed, by this strip or from its own screen (Settings, DPI, Replay).
     var anyBusy: Bool {
-        running || app.helper.status == .installing || app.dpi.busy || app.replay.busy
+        running || app.helper.status == .installing || app.dpi.busy || app.replay.busy || app.connect.busy
     }
 
-    var needsPassword: Bool { pending.contains { $0 != .replay } }
+    var needsPassword: Bool { pending.contains { $0 == .helper || $0 == .dpi } }
 
-    /// Installs every pending module: the root services through one administrator prompt, then the Replay agent.
+    /// Installs every pending module: the root services through one administrator prompt, then the user's own agents.
     func installAll() {
         guard !anyBusy, !appUpdateBusy else { return }
         let list = pending
@@ -162,7 +169,7 @@ final class ModuleUpdates {
                         _ = await app.helper.finishInstall(status: failed ? (cancelled ? result.status : 1) : 0, err: result.err)
                     case .dpi:
                         _ = await app.dpi.finishInstall(ok: !failed)
-                    case .replay: break
+                    case .replay, .connect: break
                     }
                     if failed && !cancelled { errors.append(String(localized: "\(m.title) could not be installed")) }
                 }
@@ -173,6 +180,10 @@ final class ModuleUpdates {
             if list.contains(.replay) {
                 current = .replay
                 if !(await app.replay.install()) { errors.append(app.replay.actionError ?? String(localized: "The Replay service could not be installed")) }
+            }
+            if list.contains(.connect) {
+                current = .connect
+                if !(await app.connect.install()) { errors.append(app.connect.actionError ?? String(localized: "The PharOS Connect service could not be installed")) }
             }
             lastError = errors.isEmpty ? nil : errors.joined(separator: " · ")
             if errors.isEmpty {

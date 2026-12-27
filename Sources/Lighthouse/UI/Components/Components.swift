@@ -6,6 +6,8 @@ import Quartz
 
 extension Color {
     static let wtAccent = Color(red: 0.24, green: 0.86, blue: 0.90)
+    /// The purple of PharOS.
+    static let pharos = Color(red: 0.52, green: 0.42, blue: 1)
     static let wtDown = Color(red: 0.25, green: 0.62, blue: 1.0)
     static let wtUp = Color(red: 1.0, green: 0.55, blue: 0.25)
     static let cardFill = Color.white.opacity(0.045)

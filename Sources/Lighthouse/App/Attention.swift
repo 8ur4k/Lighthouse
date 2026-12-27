@@ -92,6 +92,13 @@ extension AppModel {
 
         list += replayAttention
 
+        if connect.needsPermission {
+            list.append(AttentionItem(id: "connect-accessibility", section: .connect, level: .stopped, symbol: AppSection.connect.symbol,
+                                      title: String(localized: "PharOS Connect is not working: Accessibility permission needed"),
+                                      detail: String(localized: "macOS lets a program share mouse and keyboard only with this permission. Turn on “Lighthouse Connect” in System Settings › Privacy & Security › Accessibility; it starts by itself a moment later."),
+                                      actions: [.init(title: String(localized: "Allow…"), prominent: true) { AppModel.shared.connect.send(.permission) }]))
+        }
+
         if dpi.status.safeMode {
             list.append(AttentionItem(id: "dpi-safe", section: .dpi, level: .stopped, symbol: "shield.slash.fill",
                                       title: String(localized: "DPI Bypass is in safe mode"),

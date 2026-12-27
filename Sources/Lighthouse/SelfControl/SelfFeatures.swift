@@ -37,7 +37,7 @@ enum LoadMode: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// One feature of Lighthouse as Self Control shows it: what it costs, whether it can be turned off, which modes it has.
 enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
-    case interface, system, processes, network, security, devices, mixer, wheel, installs, storage, helper, dpi, replay, lab, ai, updates, selfControl, modules, other
+    case interface, system, processes, network, security, devices, mixer, wheel, installs, storage, helper, dpi, replay, connect, lab, ai, updates, selfControl, modules, other
     var id: String { rawValue }
 
     var title: String {
@@ -55,6 +55,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Helper service (root)")
         case .dpi: return "DPI Bypass"
         case .replay: return "Replay Buffer"
+        case .connect: return "PharOS Connect"
         case .lab: return String(localized: "Analysis Lab")
         case .ai: return String(localized: "AI & MCP")
         case .updates: return String(localized: "Update checks")
@@ -79,6 +80,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return "gearshape.2.fill"
         case .dpi: return "globe.europe.africa.fill"
         case .replay: return "record.circle"
+        case .connect: return "desktopcomputer.and.macbook"
         case .lab: return "testtube.2"
         case .ai: return "sparkles"
         case .updates: return "arrow.down.circle"
@@ -103,6 +105,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return .gray
         case .dpi: return .mint
         case .replay: return Color(red: 1, green: 0.35, blue: 0.35)
+        case .connect: return .pharos
         case .lab: return .orange
         case .ai: return .indigo
         case .updates: return .green
@@ -118,6 +121,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Own process, runs as root")
         case .dpi: return String(localized: "Own process, runs as root")
         case .replay: return String(localized: "Own process (Lighthouse Replay)")
+        case .connect: return String(localized: "Own process (Lighthouse Connect)")
         case .lab: return String(localized: "Own process (Lighthouse Lab) and its virtual machine")
         case .interface: return String(localized: "Main thread of the app")
         case .modules: return String(localized: "Inside the app, and native modules' own programs")
@@ -140,6 +144,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Firewall rules, speed limits, packet capture and file activity (fs_usage). Needed by Network, Rules and Install Detective.")
         case .dpi: return String(localized: "Relays web traffic to get around DPI blocks. The traffic it carries belongs to other apps and is not counted here.")
         case .replay: return String(localized: "Records the screen and sound into a rolling buffer so you can save the last minutes.")
+        case .connect: return String(localized: "Shares mouse, keyboard, clipboard and files with the computers beside this Mac.")
         case .lab: return String(localized: "Runs a throwaway virtual Mac for an analysis. Heavy while a lab window is open, nothing otherwise.")
         case .ai: return String(localized: "The assistant's requests to DeepSeek and the MCP connection for AI apps.")
         case .updates: return String(localized: "Reads the update feed on GitHub every 10 minutes, on wake and when the app comes to the front.")
@@ -152,7 +157,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Can be switched off from Self Control.
     var canToggle: Bool {
         switch self {
-        case .system, .processes, .network, .security, .devices, .mixer, .wheel, .installs, .dpi, .replay, .ai, .updates: return true
+        case .system, .processes, .network, .security, .devices, .mixer, .wheel, .installs, .dpi, .replay, .connect, .ai, .updates: return true
         default: return false
         }
     }
@@ -178,6 +183,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .storage: return .storage
         case .dpi: return .dpi
         case .replay: return .replay
+        case .connect: return .connect
         case .lab: return .lab
         case .ai: return .assistant
         default: return nil
@@ -192,6 +198,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .helper: return String(localized: "Does only what other features ask of it; their modes decide its load.")
         case .dpi: return String(localized: "Works only while apps connect; it has no refresh rate to tune.")
         case .wheel: return String(localized: "Works only while something scrolls; it has no refresh rate to tune.")
+        case .connect: return String(localized: "Works only while a connected computer is on; it has no refresh rate to tune.")
         case .installs: return String(localized: "Waits for system notifications at no cost; a recording needs full detail to be complete.")
         case .lab: return String(localized: "Runs only while you use the lab; close its window to stop it.")
         case .ai: return String(localized: "Works only when you or an AI app ask something.")
@@ -271,6 +278,7 @@ enum SelfFeature: String, CaseIterable, Identifiable, Codable, Sendable {
         case .installs: return String(localized: "Installs are no longer noticed automatically; you can still start a recording by hand.")
         case .dpi: return String(localized: "The relay stops: blocked sites may not open. The service stays installed.")
         case .replay: return String(localized: "Recording stops and the buffer is deleted; nothing can be saved until it is on again.")
+        case .connect: return String(localized: "The other computers can no longer reach this Mac, and the pointer stops at the edge of the screen.")
         case .ai: return String(localized: "AI apps can no longer connect over MCP. The in-app assistant keeps working.")
         case .updates: return String(localized: "New versions are no longer looked for; check by hand in Settings › Updates.")
         default: return ""

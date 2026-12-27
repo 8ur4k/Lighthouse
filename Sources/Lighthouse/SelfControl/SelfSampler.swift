@@ -129,6 +129,7 @@ final class SelfSampler: @unchecked Sendable {
                 if path == WT.helperInstallPath { feature = .helper; name = "io.lighthouse.helper" }
                 else if path == DPI.installPath { feature = .dpi; name = "io.lighthouse.dpi" }
                 else if path.contains("/Lighthouse Replay.app/") { feature = .replay; name = "Lighthouse Replay" }
+                else if path.contains("/Lighthouse Connect.app/") { feature = .connect; name = "Lighthouse Connect" }
                 else if path.hasSuffix("/lighthouse-mcp") { feature = .ai; name = "lighthouse-mcp" }
                 else if path.contains("/Lighthouse Lab.app/") { feature = .lab; name = "Lighthouse Lab" }
                 else if path.hasSuffix("/.build/lighthouse-worker"), e.ppid == me {

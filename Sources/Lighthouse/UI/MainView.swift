@@ -410,6 +410,7 @@ struct DetailRouter: View {
             case .activity: ActivityView()
             case .dpi: DPIView()
             case .replay: ReplayView()
+            case .connect: ConnectView()
             case .selfControl: SelfControlView()
             case .assistant: AssistantView()
             case .custom: EmptyView()

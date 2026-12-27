@@ -64,7 +64,7 @@ struct UninstallSection: View {
                 Image(systemName: "trash.circle").font(.title2).foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Remove Lighthouse from this Mac").font(.callout.weight(.semibold))
-                    Text("Removes the app, every module (helper, DPI Bypass, Replay Buffer, Analysis Lab) and everything they left behind: settings, data, logs, rules and permissions.")
+                    Text("Removes the app, every module (helper, DPI Bypass, Replay Buffer, PharOS Connect, Analysis Lab) and everything they left behind: settings, data, logs, rules and permissions.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -94,6 +94,7 @@ struct SelfUninstallSheet: View {
                 item("lock.shield", String(localized: "The helper service: internet rules, speed limits, domain blocks in /etc/hosts, firewall rules"))
                 item("globe.europe.africa", String(localized: "The DPI Bypass service, its settings and firewall rules"))
                 item("record.circle", String(localized: "Replay Buffer: the service, its buffer and settings"))
+                item("desktopcomputer.and.macbook", String(localized: "PharOS Connect: the service and the known computers"))
                 item("shippingbox", String(localized: "Analysis Lab: the virtual Mac and its reports"))
                 item("folder", String(localized: "All data: usage history, activity log, Install Detective reports and undo copies, the AI key"))
                 item("doc.text", String(localized: "Logs, caches, preferences and crash reports"))

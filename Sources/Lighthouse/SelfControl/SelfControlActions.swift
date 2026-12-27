@@ -20,6 +20,7 @@ extension AppModel {
         case .installs: return installs.autoDetect
         case .dpi: return dpi.state == .running && dpi.configLoaded ? dpi.config.enabled : nil
         case .replay: return replay.state == .running && replay.configLoaded ? replay.config.enabled : nil
+        case .connect: return connect.isRunning ? connect.status.enabled : nil
         case .ai: return prefs.mcpEnabled
         case .updates: return prefs.autoCheckUpdates
         default: return true
@@ -33,6 +34,8 @@ extension AppModel {
             return dpi.state == .notInstalled ? String(localized: "Not installed.") : String(localized: "The service is not running: open its screen.")
         case .replay where featureOn(.replay) == nil:
             return replay.state == .notInstalled ? String(localized: "Not installed.") : String(localized: "The service is not running: open its screen.")
+        case .connect where featureOn(.connect) == nil:
+            return connect.state == .notInstalled ? String(localized: "Not installed.") : String(localized: "The service is not running: open its screen.")
         default: return nil
         }
     }
@@ -67,6 +70,8 @@ extension AppModel {
             dpi.setEnabled(on)
         case .replay:
             replay.update { $0.enabled = on }
+        case .connect:
+            connect.send(.enable, on: on)
         case .ai:
             prefs.mcpEnabled = on
             on ? startAgentServer() : stopAgentServer()

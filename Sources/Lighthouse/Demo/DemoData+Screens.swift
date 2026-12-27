@@ -33,6 +33,7 @@ extension DemoData {
         populateLab(app, now)
         populateDPI(app, now)
         populateReplay(app, now)
+        populateConnect(app)
         populateAssistant(app, now)
     }
 
@@ -498,6 +499,26 @@ extension DemoData {
             ReplayAppRule(app: ReplayApp(bundleID: "com.apple.mail", name: "Mail", path: "/System/Applications/Mail.app"), action: .censor),
             ReplayAppRule(app: ReplayApp(bundleID: "com.apple.Passwords", name: "Passwords", path: "/System/Applications/Passwords.app"), action: .hide),
         ]
+    }
+
+    // MARK: PharOS Connect
+
+    static func populateConnect(_ app: AppModel) {
+        var s = ConnectStatus()
+        s.build = Connect.serviceBuild
+        s.name = "Studio Mac"
+        s.accessibility = true
+        s.width = 2560; s.height = 1440
+        var a = ConnectStatus.Device(id: "a", name: "PharOS Laptop", kind: "pharos")
+        a.online = true; a.linked = true
+        a.width = 1728; a.height = 1080; a.offset = 180
+        var b = ConnectStatus.Device(id: "b", name: "Travel MacBook", kind: "mac")
+        b.side = .left; b.width = 1512; b.height = 982; b.offset = 458
+        s.known = [a, b]
+        s.near = [.init(id: "c", name: "Kitchen PC", kind: "pharos")]
+        s.blocked = [.init(id: "d", name: "Unknown Laptop", kind: "pharos")]
+        app.connect.status = s
+        app.connect.state = .running
     }
 
     // MARK: Assistant

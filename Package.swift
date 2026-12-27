@@ -10,6 +10,7 @@ let package = Package(
         .executable(name: "lighthouse-mcp", targets: ["LighthouseMCP"]),
         .executable(name: "LighthouseDPI", targets: ["LighthouseDPI"]),
         .executable(name: "LighthouseReplay", targets: ["LighthouseReplay"]),
+        .executable(name: "LighthouseConnect", targets: ["LighthouseConnect"]),
         .executable(name: "LighthouseLab", targets: ["LighthouseLab"]),
     ],
     targets: [
@@ -80,6 +81,15 @@ let package = Package(
                 .linkedFramework("AudioToolbox"), .linkedFramework("Carbon"), .linkedFramework("UserNotifications"),
                 .linkedFramework("CoreAudio"),
             ]
+        ),
+
+        // User launchd agent io.lighthouse.connect ("Lighthouse Connect.app"): shares mouse, keyboard, clipboard and files
+        // with a computer beside this Mac that runs PharOS. Installed and removed on its own; starts at login.
+        .executableTarget(
+            name: "LighthouseConnect",
+            dependencies: ["LighthouseKit"],
+            path: "Sources/LighthouseConnect",
+            linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("Carbon"), .linkedFramework("Network")]
         ),
 
         // Analysis Lab ("Lighthouse Lab.app"): a throwaway macOS virtual machine with its own made-up home network and
