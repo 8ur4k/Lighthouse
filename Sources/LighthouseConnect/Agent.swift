@@ -147,6 +147,7 @@ final class Agent: NSObject, NSMenuDelegate {
         let before = Set(linked.map(\.id))
         status = s
         status.hearing = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        status.seeing = Camera.chosen() == nil ? nil : AVCaptureDevice.authorizationStatus(for: .video) == .authorized
         for g in guests.values { g.send(json: .from(status)) }
         clip.watch(s.clipboard && !linked.isEmpty)
         power.hold(s.enabled && s.awake && s.known.contains(where: \.online))
@@ -243,12 +244,12 @@ final class Agent: NSObject, NSMenuDelegate {
         center.queue.async { [center] in center.handle(r, id: id, on: on, side: side, offset: offset) }
     }
 
-    /// The microphone for the other computers: macOS asks once, afterwards only System Settings can change it.
-    private func hearing() {
-        if AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    /// The microphone or camera for the other computers: macOS asks once, afterwards only System Settings can change it.
+    private func ask(_ what: AVMediaType) {
+        if AVCaptureDevice.authorizationStatus(for: what) == .denied {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(what == .audio ? "Microphone" : "Camera")")!)
         } else {
-            AVCaptureDevice.requestAccess(for: .audio) { [sound, center] _ in sound.look(); center.queue.async { center.tell() } }
+            AVCaptureDevice.requestAccess(for: what) { [sound, center] _ in sound.look(); center.queue.async { center.tell() } }
         }
     }
 
@@ -268,7 +269,8 @@ final class Agent: NSObject, NSMenuDelegate {
                     case .quit: NSApp.terminate(nil)
                     // Shows Apple's own window, with the way to System Settings.
                     case .permission: _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-                    case .hearing: hearing()
+                    case .hearing: ask(.audio)
+                    case .seeing: ask(.video)
                     default: wish(r, m["id"]?.stringValue ?? "", on: m["on"]?.boolValue ?? false, side: m["side"]?.stringValue.flatMap(ConnectSide.init), offset: m["offset"]?.intValue ?? 0)
                     }
                 }

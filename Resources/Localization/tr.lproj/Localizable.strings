@@ -4396,7 +4396,7 @@
 "Accept only if the other computer shows the same code." = "Yalnızca diğer bilgisayar aynı kodu gösteriyorsa kabul et.";
 "%@ Speakers" = "%@ Hoparlörü";
 "%@ Microphone" = "%@ Mikrofonu";
-"Connected computers can use each other's speakers and microphones." = "Bağlı bilgisayarlar birbirinin hoparlörünü ve mikrofonunu kullanabilir.";
+"Connected computers can use each other's speakers and microphones, and PharOS also the camera of this Mac." = "Bağlı bilgisayarlar birbirlerinin hoparlörünü ve mikrofonunu, PharOS ayrıca bu Mac'in kamerasını kullanabilir.";
 "While they are connected, the speakers and microphones of the other computers appear in the sound settings of this Mac." = "Bağlı oldukları sürece diğer bilgisayarların hoparlörleri ve mikrofonları bu Mac'in ses ayarlarında görünür.";
 "Set Up…" = "Kur…";
 "Use the Main Computer's Sound" = "Ana Bilgisayarın Sesini Kullan";
@@ -4412,6 +4412,11 @@
 "This Mac's microphone cannot be shared: permission needed" = "Bu Mac'in mikrofonu paylaşılamıyor: izin gerekiyor";
 "macOS does not let “Lighthouse Connect” use the microphone yet. It is only used while an app on a connected computer listens." = "macOS, “Lighthouse Connect”in mikrofonu kullanmasına henüz izin vermiyor. Mikrofon yalnızca bağlı bir bilgisayardaki uygulama dinlerken kullanılır.";
 "Don't Share Microphone" = "Mikrofonu Paylaşma";
+"This Mac's camera cannot be shared: permission needed" = "Bu Mac'in kamerası paylaşılamıyor: izin gerekiyor";
+"macOS does not let “Lighthouse Connect” use the camera yet. It is only used while an app on a connected PharOS computer looks through it." = "macOS, “Lighthouse Connect”in kamerayı kullanmasına henüz izin vermiyor. Kamera yalnızca bağlı bir PharOS bilgisayarındaki uygulama onu kullanırken açılır.";
+"Don't Share Camera" = "Kamerayı Paylaşma";
+"Share Camera" = "Kamerayı Paylaş";
+"Apps on connected PharOS computers can use the camera of this Mac, except while it is locked." = "Bağlı PharOS bilgisayarlarındaki uygulamalar bu Mac'in kamerasını kullanabilir; Mac kilitliyken kullanamaz.";
 "Lighthouse wants to add the speakers and microphones of your other computers to this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'e eklemek istiyor. Ses kısa bir an kesilir.";
 "Lighthouse wants to remove the speakers and microphones of your other computers from this Mac. Sound stops for a moment." = "Lighthouse, diğer bilgisayarlarının hoparlörlerini ve mikrofonlarını bu Mac'ten kaldırmak istiyor. Ses kısa bir an kesilir.";
 "The sound devices could not be changed: %@" = "Ses aygıtları değiştirilemedi: %@";

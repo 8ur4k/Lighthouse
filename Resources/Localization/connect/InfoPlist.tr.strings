@@ -1,2 +1,3 @@
 "NSLocalNetworkUsageDescription" = "Lighthouse Connect, ağındaki yan bilgisayarı bulur ve mouse, klavye ve panoyu onunla paylaşır.";
 "NSMicrophoneUsageDescription" = "Lighthouse Connect, bağladığın bilgisayarların bu Mac'in mikrofonunu kullanmasını sağlar; yalnızca oradaki bir uygulama kayıt yaparken.";
+"NSCameraUsageDescription" = "Lighthouse Connect, bağladığın PharOS bilgisayarların bu Mac'in kamerasını kullanmasını sağlar; yalnızca oradaki bir uygulama kamerayı kullanırken.";

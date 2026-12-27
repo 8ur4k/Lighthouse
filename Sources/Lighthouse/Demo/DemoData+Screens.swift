@@ -509,7 +509,7 @@ extension DemoData {
         s.name = "Studio Mac"
         s.accessibility = true
         s.real = true
-        s.speaker = true; s.microphone = true; s.follow = true; s.hearing = true
+        s.speaker = true; s.microphone = true; s.camera = true; s.follow = true; s.hearing = true; s.seeing = true
         s.width = 2560; s.height = 1440
         var a = ConnectStatus.Device(id: "a", name: "PharOS Laptop", kind: "pharos")
         a.online = true; a.linked = true

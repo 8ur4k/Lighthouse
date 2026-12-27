@@ -8,7 +8,7 @@ import Foundation
 public enum Connect {
     public static let label = "io.lighthouse.connect"
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 8
+    public static let serviceBuild = 9
 
     /// The speakers and microphones of linked computers, as devices of this Mac: a plug-in of Core Audio, the only part that
     /// needs an administrator. Without it everything else works. Raise `soundBuild` with every change of Drivers/ConnectAudio.c.
@@ -77,9 +77,11 @@ public struct ConnectStatus: Codable, Equatable, Sendable {
     public var real: Bool?
     /// What of this Mac the others may use, and whether a computer that links this Mac brings its own along; nil: a service
     /// from before there was sound.
-    public var speaker: Bool?, microphone: Bool?, follow: Bool?
+    public var speaker: Bool?, microphone: Bool?, camera: Bool?, follow: Bool?
     /// macOS lets the service use the microphone.
     public var hearing: Bool?
+    /// The same for the camera; nil: this Mac has none.
+    public var seeing: Bool?
     public var accessibility = false
     public var width = 1920
     public var height = 1080
@@ -96,9 +98,9 @@ public struct ConnectStatus: Codable, Equatable, Sendable {
 /// Requests on the control socket: one JSON object a line, {"do": …, "id": device, …}. The answer to every request, and
 /// to every change after it, is the whole `ConnectStatus`.
 public enum ConnectRequest: String, Sendable {
-    case status, quit, find, permission, hearing
+    case status, quit, find, permission, hearing, seeing
     /// "on": true/false
-    case enable, clipboard, awake, real, speaker, microphone, follow
+    case enable, clipboard, awake, real, speaker, microphone, camera, follow
     case ask, accept, reject, block, unblock, link, unlink, forget
     /// "side", "offset"; mark: it would stand there, and lines on both screens show where they meet
     case place, mark

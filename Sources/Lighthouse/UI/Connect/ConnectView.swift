@@ -98,6 +98,10 @@ struct ConnectView: View {
                 Divider()
                 option(String(localized: "Stay awake while connected"),
                        String(localized: "On mains power this Mac does not sleep while one of my computers is on; only the screen turns off."), s.awake, .awake)
+                if let camera = s.camera, app.connect.knowsPharOS {
+                    Divider()
+                    option(String(localized: "Share Camera"), String(localized: "Apps on connected PharOS computers can use the camera of this Mac, except while it is locked."), camera, .camera)
+                }
             }
         }
         if !s.blocked.isEmpty {

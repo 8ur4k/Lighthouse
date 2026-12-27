@@ -47,6 +47,9 @@ final class ConnectClient {
     /// The devices are missing, or an older build of them is there, and nobody said that they are not wanted.
     var needsSound: Bool { isRunning && status.enabled && status.speaker != nil && !settingUpSound && (soundBuild == nil ? !soundDeclined : soundUpdateAvailable) }
     var needsMicrophone: Bool { isRunning && status.enabled && status.microphone == true && status.hearing == false }
+    /// Only PharOS can use the camera of another computer.
+    var knowsPharOS: Bool { status.known.contains { $0.kind != "mac" } }
+    var needsCamera: Bool { isRunning && status.enabled && knowsPharOS && status.camera == true && status.seeing == false }
     var soundUpdateAvailable: Bool { soundBuild.map { $0 < Connect.soundBuild } ?? false }
 
     // MARK: Connection
@@ -133,7 +136,7 @@ final class ConnectClient {
         conn?.send(json: ["do": .string(ConnectRequest.mark.rawValue), "id": .string(id), "side": .string(side.rawValue), "offset": .num(offset)])
     }
 
-    func demoWithoutSound() { soundBuild = nil; status.hearing = false }
+    func demoWithoutSound() { soundBuild = nil; status.hearing = false; status.seeing = false }
 
     private func demo(_ r: ConnectRequest, _ id: String, on: Bool) {
         switch r {
@@ -143,6 +146,7 @@ final class ConnectClient {
         case .real: status.real = on
         case .speaker: status.speaker = on
         case .microphone: status.microphone = on
+        case .camera: status.camera = on
         case .follow: status.follow = on
         case .link, .unlink: if let i = status.known.firstIndex(where: { $0.id == id }) { status.known[i].linked = r == .link }
         case .unblock: status.blocked.removeAll { $0.id == id }

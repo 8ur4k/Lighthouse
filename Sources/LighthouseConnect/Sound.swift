@@ -8,9 +8,11 @@ import LighthouseKit
 /// of the mouse: it goes as UDP straight to the same part of the other computer; share.c in PharOS describes the packets. The
 /// devices themselves are made by the plug-in of Core Audio (Drivers/ConnectAudio.c), which asks nobody but this service.
 ///
+/// Our camera goes the same way, see Camera.swift.
+///
 /// Everything happens on a queue of its own, because Core Audio may take its time to begin and the mouse must not wait.
 final class Sound {
-    private enum Kind: UInt8 { case sound = 1, voice, wish }
+    private enum Kind: UInt8 { case sound = 1, voice, wish, picture }
     /// Whoever wants our microphone says so again and again; when that ends it is closed, whatever happened over there.
     private enum Pause { static let again = 0.4, forgotten = 1.5, silent = 2.0 }
 
@@ -19,11 +21,13 @@ final class Sound {
         let slot: Int
         var share: Share
         var here = true
-        var sent: [UInt64] = [0, 0, 0, 0], got: [UInt64] = [0, 0, 0, 0]
+        var sent: [UInt64] = [0, 0, 0, 0, 0], got: [UInt64] = [0, 0, 0, 0, 0]
         /// The last number the plug-in gave to a block for its speakers.
         var played: UInt64 = 0
         /// An app here uses its microphone.
         var listens = false
+        /// What it wants of ours, and when it last said so.
+        var wants = Gives()
         var wished = 0.0, wantsUs = 0.0, soundsAt = 0.0
         var playback: OpaquePointer?, playsOn: AudioDeviceID?
         var capture: OpaquePointer?, hearsWith: AudioDeviceID?
@@ -38,6 +42,7 @@ final class Sound {
     private var source: DispatchSourceRead?
     private var timer: DispatchSourceTimer?
     private var plug: Plug?
+    private var camera: Camera?
     /// Our own devices, also while one of another computer is chosen.
     private var speaker = "", microphone = ""
     /// What a leading computer has taken over, and what was chosen before.
@@ -63,6 +68,10 @@ final class Sound {
             for what in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices, kAudioHardwarePropertyPlugInList, kAudioHardwarePropertyServiceRestarted] {
                 Audio.listen(what, queue) { [unowned self] in devicesChanged() }
             }
+            // A camera may come and go.
+            for what in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+                NotificationCenter.default.addObserver(forName: what, object: nil, queue: nil) { [unowned self] _ in look() }
+            }
             devicesChanged()
             let port = UInt16(bigEndian: a.sin_port), salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
             center.queue.async { [center] in center.listens(port: port, salt: salt) }
@@ -76,7 +85,7 @@ final class Sound {
         }
     }
 
-    /// The permission to use the microphone may have changed.
+    /// The permission to use the microphone or the camera may have changed.
     func look() { queue.async { [self] in devicesChanged() } }
 
     // MARK: Who is there
@@ -89,11 +98,11 @@ final class Sound {
                 if guests.count < 16 { guests.append(Guest(slot: guests.count, share: s)) }
                 continue
             }
-            if g.share.receive != s.receive { g.got = [0, 0, 0, 0] }        // it has begun anew
+            if g.share.receive != s.receive { g.got = [0, 0, 0, 0, 0] }        // it has begun anew
             g.share = s
             g.here = true
         }
-        for g in guests where !g.here { g.wantsUs = 0; g.soundsAt = 0; g.listens = false }
+        for g in guests where !g.here { g.wantsUs = 0; g.wants = []; g.soundsAt = 0; g.listens = false }
         show()
         beat()
     }
@@ -165,6 +174,7 @@ final class Sound {
         var has = Gives()
         if own(output: true) != nil { has.insert(.speaker) }
         if own(output: false) != nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { has.insert(.microphone) }
+        if Camera.chosen() != nil, AVCaptureDevice.authorizationStatus(for: .video) == .authorized { has.insert(.camera) }
         center.queue.async { [center] in center.there(has) }
     }
 
@@ -176,6 +186,9 @@ final class Sound {
     }
 
     // MARK: Packets
+
+    /// Beside what is wanted: no picture comes out of the pieces over there.
+    private static let whole = 64
 
     private func post(_ g: Guest, _ kind: Kind, _ number: UInt64, _ data: Data) {
         // Each kind counts for itself, so the kind belongs to the nonce.
@@ -200,9 +213,10 @@ final class Sound {
             let now = ProcessInfo.processInfo.systemUptime
             switch kind {
             case .wish:
-                let wants = Gives(rawValue: Int(plain[plain.startIndex])).contains(.microphone)
-                let was = g.wantsUs > 0
-                g.wantsUs = wants ? now : 0
+                let said = Int(plain[plain.startIndex]), wants = Gives(rawValue: said).intersection([.microphone, .camera]), was = g.wants
+                g.wants = wants
+                g.wantsUs = now
+                if said & Self.whole != 0 { camera?.whole() }
                 if was != wants { beat() }
             case .sound where plain.count == 2 * Int(FlowBlockBytes):
                 let was = g.soundsAt > 0
@@ -221,8 +235,8 @@ final class Sound {
         var busy = false
         for g in guests {
             if g.soundsAt > 0, now > g.soundsAt + Pause.silent { g.soundsAt = 0 }
-            if g.wantsUs > 0, now > g.wantsUs + Pause.forgotten { g.wantsUs = 0 }
-            let plays = g.soundsAt > 0 && given.contains(.speaker), hears = g.wantsUs > 0 && given.contains(.microphone)
+            if g.wantsUs > 0, now > g.wantsUs + Pause.forgotten { g.wantsUs = 0; g.wants = [] }
+            let plays = g.soundsAt > 0 && given.contains(.speaker), hears = g.wants.contains(.microphone) && given.contains(.microphone)
             if plays, g.playback == nil, let d = own(output: true) { g.playback = playback_start(d); g.playsOn = d }
             if !plays, let p = g.playback { playback_stop(p); g.playback = nil }
             if hears, g.capture == nil, let d = own(output: false) {
@@ -238,6 +252,19 @@ final class Sound {
             if !g.listens, g.wished > 0 { g.sent[3] += 1; g.wished = 0; if g.here { post(g, .wish, g.sent[3], Data([0])) } }
             busy = busy || plays || hears || g.listens
         }
+        let films = given.contains(.camera) && guests.contains { $0.wants.contains(.camera) }
+        if films, camera == nil {
+            camera = Camera { [weak self] pieces in
+                self?.queue.async { [weak self] in
+                    guard let self, camera != nil else { return }
+                    for g in guests where g.here && g.wants.contains(.camera) {
+                        for p in pieces { g.sent[4] += 1; post(g, .picture, g.sent[4], p) }
+                    }
+                }
+            }
+        }
+        if !films { camera?.end(); camera = nil }
+        busy = busy || films
         guard busy != (timer != nil) else { return }
         guard busy else { timer?.cancel(); timer = nil; return }
         let t = DispatchSource.makeTimerSource(queue: queue)

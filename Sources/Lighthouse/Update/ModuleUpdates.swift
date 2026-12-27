@@ -56,7 +56,7 @@ final class ModuleUpdates {
             case .replay:
                 return String(localized: "The default shortcut for saving a clip is now ⌘0.")
             case .connect:
-                return String(localized: "Connected computers can use each other's speakers and microphones.")
+                return String(localized: "Connected computers can use each other's speakers and microphones, and PharOS also the camera of this Mac.")
             }
         }
     }

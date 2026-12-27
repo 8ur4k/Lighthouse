@@ -115,6 +115,14 @@ extension AppModel {
                                                 .init(title: String(localized: "Don't Share Microphone")) { AppModel.shared.connect.send(.microphone, on: false) }]))
         }
 
+        if connect.needsCamera {
+            list.append(AttentionItem(id: "connect-camera", section: .connect, level: .stopped, symbol: "video.slash.fill",
+                                      title: String(localized: "This Mac's camera cannot be shared: permission needed"),
+                                      detail: String(localized: "macOS does not let “Lighthouse Connect” use the camera yet. It is only used while an app on a connected PharOS computer looks through it."),
+                                      actions: [.init(title: String(localized: "Allow…"), prominent: true) { AppModel.shared.connect.send(.seeing) },
+                                                .init(title: String(localized: "Don't Share Camera")) { AppModel.shared.connect.send(.camera, on: false) }]))
+        }
+
         if dpi.status.safeMode {
             list.append(AttentionItem(id: "dpi-safe", section: .dpi, level: .stopped, symbol: "shield.slash.fill",
                                       title: String(localized: "DPI Bypass is in safe mode"),

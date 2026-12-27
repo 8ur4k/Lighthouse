@@ -302,8 +302,11 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   the service tells it a port of 127.0.0.1 and it calls there; when that line ends its devices are gone at once. Raise
   `Connect.soundBuild` with every change of it. Without the plug-in this Mac still lends its own speakers and microphone.
   A locked Mac lends only its speakers. The camera of another computer cannot come to a Mac without a paid membership: left out.
+- Camera (service build 9): `Camera.swift` lends the camera of this Mac to PharOS computers, H.264 as RTP pieces in the packets of
+  `Sound.swift` (kind 4, the other end is `camera.c` in PharOS). Open only while an app over there looks through it. The switch and
+  the question for the permission are there only when a PharOS computer is known and this Mac has a camera.
 - NEVER run the agent with a linked computer while the user is at the Mac without asking: it takes the real mouse.
-- Whatever still has to be set up (sound devices, microphone permission) is an item in `AppModel.attention` (red mark, strip, notification), not only a button in the card. "Don't Use" and Remove… set `connect.soundDeclined`, then nothing asks again.
+- Whatever still has to be set up (sound devices, microphone and camera permission) is an item in `AppModel.attention` (red mark, strip, notification), not only a button in the card. "Don't Use" and Remove… set `connect.soundDeclined`, then nothing asks again.
 
 ## Launch animation notes
 - `UI/Launch/LaunchIntro.swift`: a click-through borderless window at `.screenSaver` level over the whole screen (one

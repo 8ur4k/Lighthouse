@@ -173,7 +173,7 @@ final class Center {
         s.enabled = settings.enabled
         s.clipboard = settings.clipboard
         s.awake = settings.awake
-        s.speaker = !keeps.contains(.speaker); s.microphone = !keeps.contains(.microphone); s.follow = settings.follow ?? true
+        s.speaker = !keeps.contains(.speaker); s.microphone = !keeps.contains(.microphone); s.camera = !keeps.contains(.camera); s.follow = settings.follow ?? true
         s.real = peers.allSatisfy { $0.turns % 2 == 0 }
         s.declined = declined
         s.unreachable = unreachable
@@ -700,7 +700,7 @@ final class Center {
         tell()
     }
 
-    // MARK: Sound
+    // MARK: Sound and camera
 
     private var keeps: Gives { Gives(rawValue: settings.keeps ?? 0) }
     private var gives: Gives { has.subtracting(keeps).intersection(locked ? .speaker : [.speaker, .microphone, .camera]) }
@@ -764,13 +764,13 @@ final class Center {
             near.removeAll { $0.id == id }
         }
         switch r {
-        case .status, .permission, .hearing, .quit: break
+        case .status, .permission, .hearing, .seeing, .quit: break
         case .find: near = []; declined = ""; unreachable = false; search(); tell()
         case .enable: settings.enabled = on; save(); turn()
         case .clipboard: settings.clipboard = on; save()
         case .awake: settings.awake = on; save()
-        case .speaker, .microphone:
-            let d: Gives = r == .speaker ? .speaker : .microphone
+        case .speaker, .microphone, .camera:
+            let d: Gives = r == .speaker ? .speaker : r == .microphone ? .microphone : .camera
             settings.keeps = (on ? keeps.subtracting(d) : keeps.union(d)).rawValue
             save()
             shareAll()

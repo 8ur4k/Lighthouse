@@ -39,6 +39,8 @@
 	<string>Lighthouse Connect finds the computer beside this Mac in your network and shares mouse, keyboard and clipboard with it.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Lighthouse Connect lets the computers you have connected use the microphone of this Mac, only while an app there records.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Lighthouse Connect lets the PharOS computers you have connected use the camera of this Mac, only while an app there looks through it.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Lighthouse Connect — two computers, one mouse.</string>
 </dict>
