@@ -31,6 +31,7 @@ final class Edges: @unchecked Sendable {
     private var side: ConnectSide?
     private var dragCount = 0
     private var pressed = Set<Int>()
+    private var isHidden = false
 
     /// Shows how hard somebody pushes against our edge (0…1000). On the main thread.
     var pushing: ((ConnectSide, Int, Int) -> Void)?
@@ -95,6 +96,7 @@ final class Edges: @unchecked Sendable {
     func set(_ a: Around) {
         guard lock.withLock({ () -> Bool in defer { around = a }; return around != a }) else { return }
         look()
+        if a == Around() { there { [self] in appear() } }       // nobody watches the mouse any more
     }
     func set(_ d: Desk) { lock.withLock { desk = d } }
 
@@ -103,6 +105,7 @@ final class Edges: @unchecked Sendable {
     private func watch(_ type: CGEventType, _ event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { look(); return }
         guard event.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return }
+        appear()
         if type == .leftMouseDown { dragCount = NSPasteboard(name: .drag).changeCount; return }
         let (a, d, already) = lock.withLock { (around, desk, isAway) }
         guard !already else { return }
@@ -184,6 +187,21 @@ final class Edges: @unchecked Sendable {
             look()
             DispatchQueue.main.async { [self] in away?(false) }
         }
+    }
+
+    /// The pointer of the other one has gone home. Ours would be left at the edge, so it hides until somebody here moves it.
+    func hide() {
+        there { [self] in
+            guard !isHidden, !lock.withLock({ isAway || around == Around() }) else { return }
+            isHidden = true
+            CGDisplayHideCursor(CGMainDisplayID())
+        }
+    }
+    func show() { there { [self] in appear() } }
+    private func appear() {
+        guard isHidden else { return }
+        isHidden = false
+        CGDisplayShowCursor(CGMainDisplayID())
     }
 
     /// The person wants the mouse back by other means than the edge.

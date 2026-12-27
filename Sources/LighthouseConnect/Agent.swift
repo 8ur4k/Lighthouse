@@ -43,8 +43,8 @@ final class Agent: NSObject, NSMenuDelegate {
                                    free: s.known.contains { $0.online && !$0.linked }))
             onMain { [self] in show(s) }
         }
-        center.cameIn = { [unowned self] _, _ in onMain { [self] in farStrip.hide(); owes = false; wake() } }
-        center.wentOut = { [unowned self] in onMain { [self] in if status.clipboard { clip.look() } } }
+        center.cameIn = { [unowned self] _, _ in edges.show(); onMain { [self] in farStrip.hide(); owes = false; wake() } }
+        center.wentOut = { [unowned self] in edges.hide(); onMain { [self] in if status.clipboard { clip.look() } } }
         center.cameBack = { [unowned self] side, place in edges.comeBack(side, place) }
         center.pushed = { [unowned self] side, place, strength in onMain { [self] in farStrip.show(side, place, strength, arriving: true, desk: desk) } }
         center.incoming = { [unowned self] i in onMain { [self] in if i.kind == "drag" { drop.come(i) } else if status.clipboard { clip.take(i) } } }
