@@ -77,6 +77,7 @@ final class Edges: @unchecked Sendable {
         thread.start()
         ready.wait()
         Self.showCursorAlsoFromHere()
+        Self.jumpWithoutPause()
         look()
         return true
     }
@@ -181,8 +182,8 @@ final class Edges: @unchecked Sendable {
         there { [self] in
             guard lock.withLock({ () -> Bool in defer { isAway = false; carrying = nil }; return isAway }) else { return }
             CGEvent.tapEnable(tap: taking!, enable: false)
-            if let place { CGWarpMouseCursorPosition(lock.withLock { desk }.point(s, place)) }
             CGAssociateMouseAndMouseCursorPosition(1)
+            if let place { CGWarpMouseCursorPosition(lock.withLock { desk }.point(s, place)); CGAssociateMouseAndMouseCursorPosition(1) }
             CGDisplayShowCursor(CGMainDisplayID())
             look()
             DispatchQueue.main.async { [self] in away?(false) }
@@ -276,6 +277,15 @@ final class Edges: @unchecked Sendable {
         }
         center.queue.async { [center] in center.key(code, down) }
         return true
+    }
+
+    /// After the pointer is put somewhere macOS ignores the hand for a quarter of a second, and it would stick to the edge it
+    /// has come home over. Connecting mouse and pointer anew ends that in some versions of macOS, in others only this does;
+    /// Swift no longer knows it, and its successor speaks of events that are posted, not of this.
+    private static func jumpWithoutPause() {
+        typealias Set = @convention(c) (CFTimeInterval) -> Int32
+        guard let lib = dlopen(nil, RTLD_NOW), let f = dlsym(lib, "CGSetLocalEventsSuppressionInterval") else { return }
+        _ = unsafeBitCast(f, to: Set.self)(0)
     }
 
     /// Only the app in front may hide the pointer, unless the window server is told otherwise.
