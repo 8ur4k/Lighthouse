@@ -136,8 +136,8 @@ final class Edges: @unchecked Sendable {
 
     private func tell(_ s: ConnectSide, _ place: Int, _ strength: Int) {
         center.queue.async { [self] in
-            // Below this it is a touch, not a push.
-            let there = strength < 60 ? strength == 0 : center.push(s, place, strength)
+            // Below 60 it is a touch, not a push; 0 is the end of one, and the other side has to hear of it.
+            let there = strength > 0 && strength < 60 ? false : center.push(s, place, strength)
             DispatchQueue.main.async { [self] in pushing?(s, place, there ? strength : 0) }
         }
     }

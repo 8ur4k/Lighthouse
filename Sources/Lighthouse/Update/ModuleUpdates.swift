@@ -56,7 +56,7 @@ final class ModuleUpdates {
             case .replay:
                 return String(localized: "The default shortcut for saving a clip is now ⌘0.")
             case .connect:
-                return String(localized: "Shares mouse, keyboard, clipboard and files with the computers beside this Mac.")
+                return String(localized: "The light at the edge of the other screen goes out again once the pointer has crossed.")
             }
         }
     }
