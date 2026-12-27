@@ -28,6 +28,8 @@ struct Incoming {
     var bytes: UInt64
     var count: Int
     var name: String
+    /// What the first of them looks like (PNG).
+    var picture: Data?
 }
 
 /// Finds the other computers, keeps the lines to them and knows who is linked with whom: the counterpart of
@@ -61,8 +63,6 @@ final class Center {
     private var arrived: [String: Line] = [:]
     /// Whose mouse moves here now / where our mouse is now.
     private(set) var guest: Peer?, host: Peer?
-    /// What the guest drags came from the guest itself.
-    var hasOurs = false
     private var pushedPeer: Peer?
     private var tcp: DispatchSourceRead?, udp: DispatchSourceRead?
     private var udpSocket: Int32 = -1
@@ -82,6 +82,9 @@ final class Center {
     var pushed: ((ConnectSide, Int, Int) -> Void)?
     var incoming: ((Incoming) -> Void)?
     var dropped: ((String) -> Void)?
+    /// The guest has gone home and taken these files along: the drag here has to end. None: they were its own.
+    var tookFiles: (([URL], Peer) -> Void)?
+    private var picture = (token: "", png: Data())
 
     init(hands: Hands, name: String) {
         self.hands = hands
@@ -430,11 +433,15 @@ final class Center {
         case .unlink: unlink(p); tell()
         case .place: if let side, let offset = int(1) { p.side = side; p.offset = offset; save() }
         case .drop: if guest === p { dropped?(text) }
+        case .picture:
+            let d = text.split(separator: " ")
+            if d.count == 2, let png = Data(base64Encoded: String(d[1])) { picture = (String(d[0]), png) }
         case .forget: remove(p)
         case .data:
             let d = text.split(separator: " ", maxSplits: 4)
             guard p.session != 0, d.count >= 4, let bytes = UInt64(d[2]), let count = Int(d[3]) else { return }
-            incoming?(Incoming(peer: p.id, token: String(d[0]), kind: String(d[1]), bytes: bytes, count: count, name: d.count > 4 ? String(d[4]) : ""))
+            incoming?(Incoming(peer: p.id, token: String(d[0]), kind: String(d[1]), bytes: bytes, count: count, name: d.count > 4 ? String(d[4]) : "",
+                               picture: picture.token == String(d[0]) ? picture.png : nil))
         default: break
         }
     }
@@ -476,10 +483,10 @@ final class Center {
 
     // MARK: The mouse of the other one, here
 
-    private func guestGone() {
+    private func guestGone(withFiles: Bool = false) {
         guard guest != nil else { return }
         guest = nil
-        hands.letGo()
+        hands.letGo(butFiles: withFiles)
         watch()
         wentOut?()
     }
@@ -501,12 +508,12 @@ final class Center {
         case .home(let place) where home(place):
             p.line?.send(.leave, "\(theirs(p, place - p.offset))")
             guestGone()
-        case .homeWithFiles(let place, let files) where home(place) && !hasOurs:
-            // The drag ends here; the files go on by themselves, and the hand over there still holds the button.
-            Edges.endDrag()
+        case .homeWithFiles(let place, let files) where home(place):
+            // The drag ends here; the files go on by themselves, and the hand over there still holds the button. What came
+            // from there is there already.
             p.line?.send(.leave, "\(theirs(p, place - p.offset))")
-            guestGone()
-            _ = give(files, as: "drag", to: p) { _ in }
+            guestGone(withFiles: true)
+            tookFiles?(files, p)
         default: break
         }
     }
@@ -626,13 +633,14 @@ final class Center {
     // MARK: Files
 
     /// Sends files to everybody that is linked, or to one; answers with the token.
-    func give(_ urls: [URL], as kind: String, to one: Peer? = nil, done: @escaping (Bool) -> Void) -> String? {
+    func give(_ urls: [URL], as kind: String, to one: Peer? = nil, picture: Data? = nil, done: @escaping (Bool) -> Void) -> String? {
         let to: [Peer] = one.map { [$0] } ?? peers.filter { $0.session != 0 && online($0) }
         let items = Bulk.list(urls)
         guard let first = items.first else { return nil }
         var token = ""
         for p in to {
             token = Self.hex(Self.random(16))
+            if let picture { p.line?.send(.picture, "\(token) \(picture.base64EncodedString())") }
             p.line?.send(.data, "\(token) \(kind) \(items.reduce(0) { $0 + $1.size }) \(urls.count) \(first.name)")
             Bulk.give(items, token: token, to: p.address, id: p.id, secret: secret, done: done)
         }

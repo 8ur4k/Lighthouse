@@ -32,13 +32,14 @@ final class Edges: @unchecked Sendable {
     private var dragCount = 0
     private var pressed = Set<Int>()
     private var isHidden = false
+    private var isDown = false
 
     /// Shows how hard somebody pushes against our edge (0…1000). On the main thread.
     var pushing: ((ConnectSide, Int, Int) -> Void)?
     /// The pointer went over (true) or is back. On the main thread.
     var away: ((Bool) -> Void)?
-    /// Files go over with the pointer; answers with their token. On the main thread.
-    var carry: (([URL]) -> String?)?
+    /// Files go over with the pointer; answers with their token, on the main thread as well.
+    var carry: (([URL], @escaping (String?) -> Void) -> Void)?
 
     init(center: Center) { self.center = center }
 
@@ -58,7 +59,7 @@ final class Edges: @unchecked Sendable {
         else { return false }
         CGEvent.tapEnable(tap: t, enable: false)
         guard let w = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
-                                        eventsOfInterest: mask([.mouseMoved, .leftMouseDown, .leftMouseDragged]), callback: { _, type, event, me in
+                                        eventsOfInterest: mask([.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged]), callback: { _, type, event, me in
                                             Unmanaged<Edges>.fromOpaque(me!).takeUnretainedValue().watch(type, event)
                                             return Unmanaged.passUnretained(event)
                                         }, userInfo: me)
@@ -107,6 +108,8 @@ final class Edges: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { look(); return }
         guard event.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return }
         appear()
+        hold(type)
+        if type == .leftMouseUp { return }
         if type == .leftMouseDown { dragCount = NSPasteboard(name: .drag).changeCount; return }
         let (a, d, already) = lock.withLock { (around, desk, isAway) }
         guard !already else { return }
@@ -159,7 +162,6 @@ final class Edges: @unchecked Sendable {
         CGAssociateMouseAndMouseCursorPosition(0)
         CGDisplayHideCursor(CGMainDisplayID())
         pressed = []
-        if !files.isEmpty { Self.endDrag() }
         // What is held goes along.
         let held = CGEventSource.flagsState(.hidSystemState).rawValue
         let keys = [kVK_Control, kVK_Shift, kVK_RightShift, kVK_Command, kVK_RightCommand, kVK_Option, kVK_RightOption, kVK_RightControl]
@@ -171,9 +173,10 @@ final class Edges: @unchecked Sendable {
         DispatchQueue.main.async { [self] in
             away?(true)
             guard !files.isEmpty else { return }
-            let token = carry?(files)
-            // Let go already, before the token was there?
-            if lock.withLock({ () -> Bool in defer { carrying = carrying == nil ? nil : token }; return carrying == nil }), let token { center.queue.async { [self] in center.drop(token) } }
+            carry?(files) { [self] token in
+                // Let go already, before the token was there?
+                if lock.withLock({ () -> Bool in defer { carrying = carrying == nil ? nil : token }; return carrying == nil }), let token { center.queue.async { [self] in center.drop(token) } }
+            }
         }
     }
 
@@ -210,12 +213,10 @@ final class Edges: @unchecked Sendable {
         center.queue.async { [self] in center.back() }
     }
 
-    /// Escape ends a drag; the files go on by themselves.
-    static func endDrag() {
-        let s = CGEventSource(stateID: .hidSystemState)
-        s?.userData = Hands.mark
-        for down in [true, false] { CGEvent(keyboardEventSource: s, virtualKey: CGKeyCode(kVK_Escape), keyDown: down)?.post(tap: .cghidEventTap) }
-        if let at = CGEvent(source: nil)?.location { CGEvent(mouseEventSource: s, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap) }
+    /// Whether the button of this Mac's own mouse is held, also when it was pressed over there.
+    var isHeld: Bool { lock.withLock { isDown } }
+    private func hold(_ type: CGEventType) {
+        if type == .leftMouseDown || type == .leftMouseUp { lock.withLock { isDown = type == .leftMouseDown } }
     }
 
     // MARK: While away
@@ -230,6 +231,7 @@ final class Edges: @unchecked Sendable {
         }
         guard event.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return false }
         let c = center
+        hold(type)
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let x = event.getDoubleValueField(.mouseEventDeltaX), y = event.getDoubleValueField(.mouseEventDeltaY)
@@ -237,7 +239,9 @@ final class Edges: @unchecked Sendable {
         case .leftMouseDown: button(0, true)
         case .leftMouseUp:
             let token = lock.withLock { () -> String? in defer { carrying = nil }; return carrying }
-            if let token { if !token.isEmpty { c.queue.async { c.drop(token) } } } else { button(0, false) }
+            guard let token else { button(0, false); break }
+            if !token.isEmpty { c.queue.async { c.drop(token) } }
+            return false        // the drag here ends with it, in the sink
         case .rightMouseDown: button(1, true)
         case .rightMouseUp: button(1, false)
         case .otherMouseDown, .otherMouseUp:

@@ -8,7 +8,7 @@ import Foundation
 public enum Connect {
     public static let label = "io.lighthouse.connect"
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 5
+    public static let serviceBuild = 6
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, key and control socket: one folder, removed as a whole on uninstall.

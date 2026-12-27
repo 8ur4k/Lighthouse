@@ -97,8 +97,8 @@ final class Hands {
             }
             if past {
                 if buttons.isEmpty { return .home(desk.place(side, to)) }
-                let files = carried()
-                if !files.isEmpty { return .homeWithFiles(desk.place(side, to), files) }
+                let files = hasOurs ? [] : carried()
+                if hasOurs || !files.isEmpty { return .homeWithFiles(desk.place(side, to), files) }
             }
         }
         at = desk.inside(to)
@@ -106,13 +106,17 @@ final class Hands {
         return nil
     }
 
+    /// What hangs on the pointer was brought here by the other computer's mouse.
+    var hasOurs = false
     /// The number of the drag clipboard that was looked at last: at the press of the button, then once for each drag.
     private var dragSeen = 0
+    private var dragged: [URL] = []
     private func carried() -> [URL] {
         let p = NSPasteboard(name: .drag)
-        guard p.changeCount != dragSeen else { return [] }
+        guard p.changeCount != dragSeen else { return dragged }
         dragSeen = p.changeCount
-        return p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        dragged = p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return dragged
     }
 
     /// Presses the button for files that hang on the pointer already.
@@ -121,8 +125,13 @@ final class Hands {
         button(0, true)
         point(0, 0)
     }
-    /// The button of this Mac's own mouse was let go: nothing is held by us any more.
-    func forget() { buttons.remove(0) }
+    /// Makes a drag look what is under the pointer, which stands still.
+    static func stir() {
+        let s = CGEventSource(stateID: .hidSystemState)
+        s?.userData = mark
+        guard let at = CGEvent(source: nil)?.location else { return }
+        CGEvent(mouseEventSource: s, mouseType: .leftMouseDragged, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+    }
 
     private func point(_ x: Double, _ y: Double) {
         let type: CGEventType = buttons.contains(0) ? .leftMouseDragged : buttons.contains(1) ? .rightMouseDragged : buttons.isEmpty ? .mouseMoved : .otherMouseDragged
@@ -147,7 +156,7 @@ final class Hands {
         guard n < 5, buttons.contains(n) != down else { return }
         if down { buttons.insert(n) } else { buttons.remove(n) }
         if down {
-            if n == 0 { dragSeen = NSPasteboard(name: .drag).changeCount }
+            if n == 0 { dragSeen = NSPasteboard(name: .drag).changeCount; dragged = [] }
             let now = ProcessInfo.processInfo.systemUptime
             let again = n == lastClick.button && now - lastClick.time < NSEvent.doubleClickInterval && hypot(at.x - lastClick.at.x, at.y - lastClick.at.y) < 5
             clicks = again ? clicks + 1 : 1
@@ -207,9 +216,9 @@ final class Hands {
         e?.post(tap: .cghidEventTap)
     }
 
-    /// Nothing may stay pressed when the other one goes.
-    func letGo() {
+    /// Nothing may stay pressed when the other one goes; the button that holds files only until they have a place to fall.
+    func letGo(butFiles: Bool) {
         for k in keys { key(k, false) }
-        for b in buttons { button(b, false) }
+        for b in buttons where !(butFiles && b == 0) { button(b, false) }
     }
 }

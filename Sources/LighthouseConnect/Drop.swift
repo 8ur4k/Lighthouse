@@ -11,9 +11,10 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
     private var letGo = false
     /// This Mac's own mouse brought them back: its button holds them, and lets them go.
     private var isOurs = false
+    private let isHeld: () -> Bool
     /// Writers that wait for the files.
     private var waiting: [(Bool) -> Void] = []
-    private let window: NSPanel
+    private let window = Sink.pane(side: 48)
     private let queue = OperationQueue()
 
     private final class Grip: NSView {
@@ -22,15 +23,10 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
         override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
     }
 
-    init(center: Center) {
+    init(center: Center, isHeld: @escaping () -> Bool) {
         self.center = center
-        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 48, height: 48), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        self.isHeld = isHeld
         super.init()
-        window.isOpaque = false
-        window.backgroundColor = NSColor(white: 1, alpha: 0.01)     // a window without any colour lets clicks through
-        window.hasShadow = false
-        window.level = .screenSaver
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         let g = Grip()
         g.pressed = { [unowned self] in begin($0) }
         window.contentView = g
@@ -43,7 +39,7 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
         now = i; folder = f
         center.queue.async { [self] in
             let ours = center.guest == nil
-            center.hasOurs = !ours
+            center.hands.hasOurs = !ours
             DispatchQueue.main.async { [self] in isOurs = ours }
             center.take(i.token, into: f, progress: { _ in }) { [self] ok in
                 guard now?.token == i.token else { return }
@@ -57,27 +53,38 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in if now?.token == i.token { grip() } }
     }
 
-    /// Puts a small window under the pointer and presses the button on it: with that macOS begins a drag.
+    /// Puts a small window under the pointer, where the drag begins. If the button of this Mac's own mouse is held, macOS
+    /// knows it already; else it has to be pressed there.
     private func grip() {
         guard now != nil, !hasBegun else { return }
         hasBegun = true
         let at = NSEvent.mouseLocation
         window.setFrameOrigin(NSPoint(x: at.x - 24, y: at.y - 24))
         window.orderFrontRegardless()
-        if isOurs, !CGEventSource.buttonState(.hidSystemState, button: .left) { letGo = true }
-        center.queue.async { [center] in center.hands.grab() }
+        if isOurs, isHeld() {
+            if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 24, y: 24), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { begin(e) }
+            return
+        }
+        if isOurs { letGo = true }
+        // The window server needs a moment until the window is there to be pressed on.
+        center.queue.asyncAfter(deadline: .now() + 0.03) { [center] in center.hands.grab() }
     }
 
     private func begin(_ e: NSEvent) {
         guard let i = now, let folder else { return }
         var items: [NSDraggingItem] = []
+        let picture = i.picture.flatMap(NSImage.init(data:))
         func add(_ w: NSPasteboardWriting, _ icon: NSImage) {
-            let d = NSDraggingItem(pasteboardWriter: w)
-            d.setDraggingFrame(NSRect(x: 4 + 3 * items.count, y: 4 - 3 * items.count, width: 40, height: 40), contents: icon)
+            let d = NSDraggingItem(pasteboardWriter: w), image = picture ?? icon, k = Portrait.size / max(image.size.width, image.size.height, 1)
+            let (w, h) = (image.size.width * k, image.size.height * k)
+            // One picture stands for all; macOS writes beside it how many they are.
+            d.setDraggingFrame(NSRect(x: 24 - w / 2, y: 24 - h / 2, width: w, height: h), contents: items.isEmpty ? image : nil)
             items.append(d)
         }
         if isHere {
-            for u in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { add(u as NSURL, NSWorkspace.shared.icon(forFile: u.path)) }
+            let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for u in all { add(u as NSURL, NSWorkspace.shared.icon(forFile: u.path)) }
         } else {
             add(NSFilePromiseProvider(fileType: "public.data", delegate: self), NSWorkspace.shared.icon(for: .init(filenameExtension: (i.name as NSString).pathExtension) ?? .data))
         }
@@ -108,10 +115,7 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { .copy }
     func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
-        center.queue.async { [center, isOurs] in
-            center.hasOurs = false
-            if isOurs { center.hands.forget() }
-        }
+        center.queue.async { [center] in center.hands.hasOurs = false }
     }
 
     // MARK: The promise

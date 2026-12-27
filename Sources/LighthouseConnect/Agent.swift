@@ -12,6 +12,7 @@ final class Agent: NSObject, NSMenuDelegate {
     private let edges: Edges
     private let clip: Clip
     private let drop: Drop
+    private let sink = Sink()
     private let strip = Strip(), farStrip = Strip()
     private let power = Power()
     private let server = UnixSocketServer(path: Connect.socketPath)
@@ -30,7 +31,7 @@ final class Agent: NSObject, NSMenuDelegate {
         center = Center(hands: hands, name: Host.current().localizedName ?? "Mac")
         edges = Edges(center: center)
         clip = Clip(center: center)
-        drop = Drop(center: center)
+        drop = Drop(center: center, isHeld: { [edges] in edges.isHeld })
         super.init()
     }
 
@@ -51,7 +52,27 @@ final class Agent: NSObject, NSMenuDelegate {
         center.dropped = { [unowned self] t in onMain { [self] in drop.drop(t) } }
         edges.pushing = { [unowned self] side, place, strength in strip.show(side, place, strength, arriving: false, desk: desk) }
         edges.away = { [unowned self] on in went(on) }
-        edges.carry = { [unowned self] files in center.queue.sync { center.host.flatMap { center.give(files, as: "drag", to: $0) { _ in } } } }
+        edges.carry = { [unowned self] files, answer in
+            sink.open()
+            Portrait.of(files[0]) { [center] png in
+                center.queue.async {
+                    let token = center.host.flatMap { center.give(files, as: "drag", to: $0, picture: png) { _ in } }
+                    DispatchQueue.main.async { answer(token) }
+                }
+            }
+        }
+        center.tookFiles = { [unowned self] files, p in onMain { [self] in
+            var isOver = false
+            func fall() {
+                guard !isOver else { return }
+                isOver = true
+                center.queue.async { [center] in center.hands.button(0, false) }
+            }
+            sink.open(entered: fall)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in fall(); sink.close() }
+            guard let first = files.first else { return }
+            Portrait.of(first) { [center] png in center.queue.async { _ = center.give(files, as: "drag", to: p, picture: png) { _ in } } }
+        } }
 
         measure()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [unowned self] _ in measure() }
@@ -95,6 +116,7 @@ final class Agent: NSObject, NSMenuDelegate {
     private func went(_ on: Bool) {
         isAway = on
         strip.hide()
+        if !on { sink.close() }     // what is still held goes on here
         if on, status.clipboard {
             if owes { clip.bringAlong(); owes = false }
             clip.look()
