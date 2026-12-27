@@ -77,7 +77,7 @@ final class Agent: NSObject, NSMenuDelegate {
         edges.set(desk)
         center.queue.async { [center, desk] in
             center.hands.desk = desk
-            center.screen(Int(desk.all.width), Int(desk.all.height))
+            center.screen(Int(desk.all.width), Int(desk.all.height), desk.density)
         }
     }
 

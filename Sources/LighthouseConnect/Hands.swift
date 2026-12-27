@@ -5,6 +5,8 @@ import LighthouseKit
 struct Desk: Equatable {
     var all = CGRect(x: 0, y: 0, width: 1920, height: 1080)
     var screens = [CGRect(x: 0, y: 0, width: 1920, height: 1080)]
+    /// Pixels in a metre, on the main screen; 0: unknown.
+    var density = 0
 
     static func now() -> Desk {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
@@ -12,7 +14,16 @@ struct Desk: Equatable {
         CGGetActiveDisplayList(16, &ids, &n)
         let rects = ids.prefix(Int(n)).map { CGDisplayBounds($0) }
         guard let first = rects.first else { return Desk() }
-        return Desk(all: rects.dropFirst().reduce(first) { $0.union($1) }, screens: rects)
+        return Desk(all: rects.dropFirst().reduce(first) { $0.union($1) }, screens: rects, density: density(CGMainDisplayID()))
+    }
+    private static func density(_ id: CGDirectDisplayID) -> Int {
+        let px = CGDisplayBounds(id).size
+        var mm = CGDisplayScreenSize(id)
+        if (px.width < px.height) != (mm.width < mm.height) { mm = CGSize(width: mm.height, height: mm.width) }     // turned
+        guard px.height > 0, mm.width > 50, mm.height > 50 else { return 0 }
+        let across = px.width / mm.width, shape = across / (px.height / mm.height)
+        // 72 dots in an inch is what macOS says when the screen does not tell its size.
+        return abs(across - 72 / 25.4) < 0.002 || shape < 0.85 || shape > 1.18 ? 0 : Int((across * 1000).rounded())
     }
 
     /// The nearest point that lies on a screen.

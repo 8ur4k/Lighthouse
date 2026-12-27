@@ -54,7 +54,9 @@ enum Bulk {
         }
         func frame(_ d: Data) throws { try writeAll(Data([UInt8(d.count >> 8), UInt8(d.count & 255)]) + d) }
         func send(_ word: Word, _ data: Data) throws { try frame(noise.seal(Data([word.rawValue]) + data)) }
+        /// The line is only being made when this begins, and macOS refuses to write before it stands.
         func handshake() throws {
+            try wait(POLLOUT)
             while !noise.isDone {
                 if noise.isMyTurn { try frame(noise.write()) } else { try noise.read(readMessage()) }
             }

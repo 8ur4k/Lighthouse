@@ -4376,7 +4376,7 @@
 "The PharOS Connect service could not be installed" = "PharOS Connect servisi kurulamadı";
 "PharOS Connect service" = "PharOS Connect servisi";
 "Shares mouse, keyboard, clipboard and files with the computers beside this Mac." = "Mouse, klavye, pano ve dosyaları bu Mac'in yanındaki bilgisayarlarla paylaşır.";
-"The pointer no longer stays at the edge of the screen it has just left." = "İmleç artık ayrıldığı ekranın kenarında kalmıyor.";
+"What you copy or drag on this Mac arrives on the other computer again, and screens are arranged at their real size." = "Bu Mac'te kopyaladıkların ve sürüklediklerin yeniden diğer bilgisayara ulaşıyor, ekranlar gerçek boyutlarıyla yerleştiriliyor.";
 "Removing PharOS Connect…" = "PharOS Connect kaldırılıyor…";
 "PharOS Connect is not working: Accessibility permission needed" = "PharOS Connect çalışmıyor: Erişilebilirlik izni gerekli";
 "macOS lets a program share mouse and keyboard only with this permission. Turn on “Lighthouse Connect” in System Settings › Privacy & Security › Accessibility; it starts by itself a moment later." = "macOS, mouse ve klavyenin paylaşılmasına yalnızca bu izinle izin verir. Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik'te “Lighthouse Connect”i aç; biraz sonra kendiliğinden çalışmaya başlar.";

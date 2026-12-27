@@ -10,14 +10,13 @@ final class Peer {
     var kind: String
     var side = ConnectSide.right
     var offset = 0
-    var width = 1920, height = 1080
+    /// Its screen, in its own pixels, and how many of them are a metre; 0: unknown.
+    var width = 1920, height = 1080, density = 0
     var address = in_addr()
     /// Not 0: linked, the pointer goes over the edge without resistance.
     var session: UInt64 = 0
     var line: Line?
     init(id: Data, name: String, kind: String) { self.id = id; self.name = name; self.kind = kind }
-    /// Its measure along the shared edge.
-    var length: Int { side.isVertical ? height : width }
 }
 
 /// What the other computer sends: files that wait for somebody to take them.
@@ -35,7 +34,7 @@ struct Incoming {
 /// pharos-connect.c, which describes the words. Everything happens on `queue`.
 final class Center {
     struct Settings: Codable {
-        struct Known: Codable { var id: Data; var name, kind: String; var side: ConnectSide; var offset, width, height: Int; var address: UInt32 }
+        struct Known: Codable { var id: Data; var name, kind: String; var side: ConnectSide; var offset, width, height: Int; var density: Int?; var address: UInt32 }
         struct Blocked: Codable { var id: Data; var name, kind: String }
         var enabled = true
         var clipboard = true
@@ -53,7 +52,7 @@ final class Center {
     private let secret: Curve25519.KeyAgreement.PrivateKey
     private var myID: Data { secret.publicKey.rawRepresentation }
     private let name: String
-    private var width = 1920, height = 1080
+    private var width = 1920, height = 1080, density = 0
     private var peers: [Peer] = []
     private var near: [Near] = []
     private var lines: [Line] = []
@@ -98,13 +97,13 @@ final class Center {
         if let d = try? Data(contentsOf: Connect.configURL), let s = try? JSONDecoder().decode(Settings.self, from: d) { settings = s }
         peers = settings.known.map {
             let p = Peer(id: $0.id, name: $0.name, kind: $0.kind)
-            p.side = $0.side; p.offset = $0.offset; p.width = $0.width; p.height = $0.height; p.address.s_addr = $0.address
+            p.side = $0.side; p.offset = $0.offset; p.width = $0.width; p.height = $0.height; p.density = $0.density ?? 0; p.address.s_addr = $0.address
             return p
         }
     }
 
     private func save() {
-        settings.known = peers.map { .init(id: $0.id, name: $0.name, kind: $0.kind, side: $0.side, offset: $0.offset, width: $0.width, height: $0.height, address: $0.address.s_addr) }
+        settings.known = peers.map { .init(id: $0.id, name: $0.name, kind: $0.kind, side: $0.side, offset: $0.offset, width: $0.width, height: $0.height, density: $0.density, address: $0.address.s_addr) }
         if let d = try? JSONEncoder().encode(settings) { try? d.write(to: Connect.configURL, options: .atomic) }
         tell()
     }
@@ -143,7 +142,7 @@ final class Center {
         s.known = peers.map {
             var d = ConnectStatus.Device(id: Self.hex($0.id), name: $0.name, kind: $0.kind)
             d.online = online($0); d.linked = $0.session != 0
-            d.side = $0.side; d.offset = $0.offset; d.width = $0.width; d.height = $0.height
+            d.side = $0.side; d.offset = $0.offset; d.width = length($0, .top); d.height = length($0, .left)
             return d
         }
         s.near = near.map { .init(id: Self.hex($0.id), name: $0.name, kind: $0.kind) }
@@ -341,6 +340,7 @@ final class Center {
 
     private func greet(_ l: Line) {
         l.send(.hello, "mac \(width) \(height) \(String(format: "%016llx", l.peer?.session ?? 0)) \(name)")
+        l.send(.size, "\(density)")
     }
 
     private func accept(_ l: Line) {
@@ -400,9 +400,18 @@ final class Center {
         case .hello:
             let h = text.split(separator: " ", maxSplits: 4)
             guard h.count == 5, let a = Int(h[1]), let b = Int(h[2]), a >= 100, b >= 100, let session = UInt64(h[3], radix: 16) else { return }
+            let before = length(p, p.side)
             p.kind = Self.tidy(h[0]); p.width = a; p.height = b; p.name = Self.tidy(h[4])
+            if density > 0, p.density > 0 { refit(p, before) }
             // The line was gone for a moment, but neither of the two was switched off: then both still know the number.
             if session != p.session { p.session = 0 }
+            save()
+        case .size:
+            guard let a = int(0), 0...100_000 ~= a, a != p.density else { return }
+            let before = length(p, p.side)
+            p.density = a
+            refit(p, before)
+            settle(p)
             save()
         case .enter:
             guard p.session != 0, let side, let place = int(1) else { return }
@@ -436,7 +445,7 @@ final class Center {
         case .bulk where friend != nil:
             l.rest()
             if let w = wanted.removeValue(forKey: text) { hand(l, w) } else { arrived[text] = l }
-        case .hello:
+        case .hello, .size:
             if let friend { l.peer = friend; known(l); heard(l, word, data) } else { l.send(.forget) }
         case .ask where !l.asking && !l.asked:
             let w = text.split(separator: " ", maxSplits: 1)
@@ -487,15 +496,15 @@ final class Center {
     private func guestMoves(_ x: Double, _ y: Double) {
         guard let p = guest else { return }
         // Back over the edge, but only where the other screen is.
-        func home(_ place: Int) -> Bool { place >= p.offset && place < p.offset + p.length }
+        func home(_ place: Int) -> Bool { place >= p.offset && place < p.offset + length(p, p.side) }
         switch hands.move(x, y, over: p.side) {
         case .home(let place) where home(place):
-            p.line?.send(.leave, "\(place - p.offset)")
+            p.line?.send(.leave, "\(theirs(p, place - p.offset))")
             guestGone()
         case .homeWithFiles(let place, let files) where home(place) && !hasOurs:
             // The drag ends here; the files go on by themselves, and the hand over there still holds the button.
             Edges.endDrag()
-            p.line?.send(.leave, "\(place - p.offset)")
+            p.line?.send(.leave, "\(theirs(p, place - p.offset))")
             guestGone()
             _ = give(files, as: "drag", to: p) { _ in }
         default: break
@@ -518,10 +527,25 @@ final class Center {
         beat = t
     }
 
+    // MARK: How large the screens really are
+
+    /// How many of our pixels are as long as one of its: two screens are laid beside each other as large as they really are.
+    /// Where one of the two does not know its size, a pixel is a pixel.
+    private func scale(_ p: Peer) -> Double { density > 0 && p.density > 0 ? Double(density) / Double(p.density) : 1 }
+    /// Its measure along this side, in our pixels.
+    private func length(_ p: Peer, _ side: ConnectSide) -> Int { Int((Double(side.isVertical ? p.height : p.width) * scale(p)).rounded()) }
+    private func theirs(_ p: Peer, _ place: Int) -> Int { Int((Double(place) / scale(p)).rounded()) }
+    /// It takes more or less room than before, so it stays around the same middle.
+    private func refit(_ p: Peer, _ before: Int) { p.offset += (before - length(p, p.side)) / 2 }
+    /// Both have reckoned by themselves then; that nothing is left between them, the one with the smaller id has the last word.
+    private func settle(_ p: Peer) {
+        if online(p), myID.lexicographicallyPrecedes(p.id) { p.line?.send(.place, "\(p.side.opposite.rawValue) \(theirs(p, -p.offset))") }
+    }
+
     // MARK: Our mouse, over there
 
     private func beside(_ side: ConnectSide, _ place: Int) -> Peer? {
-        peers.first { $0.session != 0 && online($0) && $0.side == side && place >= $0.offset && place < $0.offset + $0.length }
+        peers.first { $0.session != 0 && online($0) && $0.side == side && place >= $0.offset && place < $0.offset + length($0, side) }
     }
     /// Which one is meant when somebody pushes against this edge: the one that stands there, else any that is free. Nothing in
     /// a computer can tell left from right; the edge does.
@@ -530,7 +554,7 @@ final class Center {
         return free.first { $0.side == side } ?? free.first
     }
     /// Half of the difference, so that both stand in the middle of each other.
-    private func centred(_ p: Peer, _ side: ConnectSide) -> Int { side.isVertical ? (height - p.height) / 2 : (width - p.width) / 2 }
+    private func centred(_ p: Peer, _ side: ConnectSide) -> Int { ((side.isVertical ? height : width) - length(p, side)) / 2 }
 
     /// Somebody pushes against our edge (strength 0…1000, 0: no more). False when nobody is there.
     @discardableResult
@@ -539,7 +563,7 @@ final class Center {
         if let old = pushedPeer, old !== to { old.line?.send(.push, "\(side.opposite.rawValue) 0 0") }
         pushedPeer = strength > 0 ? to : nil
         guard let to else { return false }
-        to.line?.send(.push, "\(side.opposite.rawValue) \(place - centred(to, side)) \(strength)")
+        to.line?.send(.push, "\(side.opposite.rawValue) \(theirs(to, place - centred(to, side))) \(strength)")
         return true
     }
 
@@ -547,7 +571,7 @@ final class Center {
         p.session = UInt64.random(in: 1...UInt64.max)
         p.side = side
         p.offset = offset
-        p.line?.send(.link, "\(String(format: "%016llx", p.session)) \(side.opposite.rawValue) \(-offset)")
+        p.line?.send(.link, "\(String(format: "%016llx", p.session)) \(side.opposite.rawValue) \(theirs(p, -offset))")
         save()
     }
 
@@ -559,7 +583,7 @@ final class Center {
         guestGone()
         host = to
         watch()
-        to.line?.send(.enter, "\(side.opposite.rawValue) \(place - to.offset)")
+        to.line?.send(.enter, "\(side.opposite.rawValue) \(theirs(to, place - to.offset))")
     }
 
     private static func pair(_ x: Double, _ y: Double) -> Data {
@@ -584,10 +608,18 @@ final class Center {
         cameBack?(h.side, nil)
     }
 
-    func screen(_ w: Int, _ h: Int) {
-        guard w != width || h != height else { return }
+    func screen(_ w: Int, _ h: Int, _ density: Int) {
+        guard w != width || h != height || density != self.density else { return }
         width = w; height = h
-        for p in peers { if let l = p.line { greet(l) } }
+        let was = self.density, before = peers.map { length($0, $0.side) }
+        self.density = density
+        for (p, before) in zip(peers, before) {
+            // The same places, in the new pixels.
+            if was > 0, density > 0, p.density > 0 { p.offset = Int((Double(p.offset) * Double(density) / Double(was)).rounded()) } else { refit(p, before) }
+            guard let l = p.line else { continue }
+            greet(l)
+            if density != was { settle(p) }
+        }
         tell()
     }
 
@@ -651,7 +683,7 @@ final class Center {
         case .place:
             guard let p, let side else { return }
             p.side = side; p.offset = offset
-            p.line?.send(.place, "\(side.opposite.rawValue) \(-offset)")
+            p.line?.send(.place, "\(side.opposite.rawValue) \(theirs(p, -offset))")
             save()
         }
     }
