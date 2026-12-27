@@ -303,6 +303,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   `Connect.soundBuild` with every change of it. Without the plug-in this Mac still lends its own speakers and microphone.
   A locked Mac lends only its speakers. The camera of another computer cannot come to a Mac without a paid membership: left out.
 - NEVER run the agent with a linked computer while the user is at the Mac without asking: it takes the real mouse.
+- Whatever still has to be set up (sound devices, microphone permission) is an item in `AppModel.attention` (red mark, strip, notification), not only a button in the card. "Don't Use" and Remove… set `connect.soundDeclined`, then nothing asks again.
 
 ## Launch animation notes
 - `UI/Launch/LaunchIntro.swift`: a click-through borderless window at `.screenSaver` level over the whole screen (one
