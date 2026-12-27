@@ -8,7 +8,7 @@ import Foundation
 public enum Connect {
     public static let label = "io.lighthouse.connect"
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 9
+    public static let serviceBuild = 10
 
     /// The speakers and microphones of linked computers, as devices of this Mac: a plug-in of Core Audio, the only part that
     /// needs an administrator. Without it everything else works. Raise `soundBuild` with every change of Drivers/ConnectAudio.c.

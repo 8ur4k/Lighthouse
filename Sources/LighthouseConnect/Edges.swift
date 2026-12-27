@@ -92,9 +92,9 @@ final class Edges: @unchecked Sendable {
     /// The edges are watched only while there is somebody to go to.
     private func look() {
         guard let watching else { return }
-        let (a, on) = lock.withLock { (around, isAway) }
-        CGEvent.tapEnable(tap: watching, enable: !on && (a.free || !a.gates.isEmpty))
+        CGEvent.tapEnable(tap: watching, enable: isWanted)
     }
+    private var isWanted: Bool { lock.withLock { !isAway && (around.free || !around.gates.isEmpty) } }
     func set(_ a: Around) {
         guard lock.withLock({ () -> Bool in defer { around = a }; return around != a }) else { return }
         look()
@@ -105,7 +105,11 @@ final class Edges: @unchecked Sendable {
     // MARK: The way over
 
     private func watch(_ type: CGEventType, _ event: CGEvent) {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { look(); return }
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            // macOS tells it also when we have turned it off ourselves. Doing that again would be told again, without end.
+            if isWanted { CGEvent.tapEnable(tap: watching!, enable: true) }
+            return
+        }
         guard event.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return }
         appear()
         hold(type)
