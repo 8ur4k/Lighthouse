@@ -53,20 +53,14 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in if now?.token == i.token { grip() } }
     }
 
-    /// Puts a small window under the pointer, where the drag begins. If the button of this Mac's own mouse is held, macOS
-    /// knows it already; else it has to be pressed there.
+    /// Puts a small window under the pointer and presses the button there, where the drag begins. macOS has not heard of the
+    /// press of this Mac's own mouse either: it was meant for the other computer.
     private func grip() {
         guard now != nil, !hasBegun else { return }
         hasBegun = true
         let at = NSEvent.mouseLocation
         window.setFrameOrigin(NSPoint(x: at.x - 24, y: at.y - 24))
         window.orderFrontRegardless()
-        if isOurs, isHeld() {
-            if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 24, y: 24), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { begin(e) }
-            return
-        }
-        if isOurs { letGo = true }
         // The window server needs a moment until the window is there to be pressed on.
         center.queue.asyncAfter(deadline: .now() + 0.03) { [center] in center.hands.grab() }
     }
@@ -95,7 +89,7 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
         DispatchQueue.main.async { [self] in
             window.orderOut(nil)
             window.ignoresMouseEvents = false
-            if letGo { release() }
+            if letGo || isOurs && !isHeld() { release() }
         }
     }
 
@@ -115,7 +109,7 @@ final class Drop: NSObject, NSDraggingSource, NSFilePromiseProviderDelegate {
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { .copy }
     func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
-        center.queue.async { [center] in center.hands.hasOurs = false }
+        center.queue.async { [center] in center.hands.fallen() }
     }
 
     // MARK: The promise

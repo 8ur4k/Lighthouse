@@ -125,12 +125,18 @@ final class Hands {
         button(0, true)
         point(0, 0)
     }
-    /// Makes a drag look what is under the pointer, which stands still.
-    static func stir() {
+    /// The files have been let go, maybe by this Mac's own mouse.
+    func fallen() {
+        hasOurs = false
+        buttons.remove(0)
+    }
+    /// Makes a drag look what is under the pointer, which stands still: one point down, and back the next time.
+    static func stir(_ down: Bool) {
         let s = CGEventSource(stateID: .hidSystemState)
+        s?.localEventsSuppressionInterval = 0
         s?.userData = mark
         guard let at = CGEvent(source: nil)?.location else { return }
-        CGEvent(mouseEventSource: s, mouseType: .leftMouseDragged, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+        CGEvent(mouseEventSource: s, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: at.x, y: at.y + (down ? 1 : -1)), mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 
     private func point(_ x: Double, _ y: Double) {
