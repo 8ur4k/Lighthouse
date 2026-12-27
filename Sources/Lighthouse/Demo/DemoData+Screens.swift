@@ -508,6 +508,7 @@ extension DemoData {
         s.build = Connect.serviceBuild
         s.name = "Studio Mac"
         s.accessibility = true
+        s.real = true
         s.width = 2560; s.height = 1440
         var a = ConnectStatus.Device(id: "a", name: "PharOS Laptop", kind: "pharos")
         a.online = true; a.linked = true

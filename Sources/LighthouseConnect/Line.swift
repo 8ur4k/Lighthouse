@@ -5,7 +5,7 @@ import Foundation
 enum Word: UInt8 {
     case hello = 1, ask, commit, nonce, reveal, yes, no, bulk
     case enter = 16, move, button, scroll, key, leave, back
-    case push = 32, link, unlink, place, data, drop, forget, size, picture
+    case push = 32, link, unlink, place, data, drop, forget, size, picture, mark
     case ping = 47
 }
 

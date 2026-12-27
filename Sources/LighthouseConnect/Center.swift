@@ -12,6 +12,8 @@ final class Peer {
     var offset = 0
     /// Its screen, in its own pixels, and how many of them are a metre; 0: unknown.
     var width = 1920, height = 1080, density = 0
+    /// How often somebody switched whether real sizes count between the two; odd: they do not.
+    var turns = 0
     var address = in_addr()
     /// Not 0: linked, the pointer goes over the edge without resistance.
     var session: UInt64 = 0
@@ -36,7 +38,7 @@ struct Incoming {
 /// pharos-connect.c, which describes the words. Everything happens on `queue`.
 final class Center {
     struct Settings: Codable {
-        struct Known: Codable { var id: Data; var name, kind: String; var side: ConnectSide; var offset, width, height: Int; var density: Int?; var address: UInt32 }
+        struct Known: Codable { var id: Data; var name, kind: String; var side: ConnectSide; var offset, width, height: Int; var density, turns: Int?; var address: UInt32 }
         struct Blocked: Codable { var id: Data; var name, kind: String }
         var enabled = true
         var clipboard = true
@@ -64,6 +66,8 @@ final class Center {
     /// Whose mouse moves here now / where our mouse is now.
     private(set) var guest: Peer?, host: Peer?
     private var pushedPeer: Peer?
+    /// Our mouse has come home from there last; files may follow it.
+    private weak var bringer: Peer?
     private var tcp: DispatchSourceRead?, udp: DispatchSourceRead?
     private var udpSocket: Int32 = -1
     private var monitor: NWPathMonitor?
@@ -80,6 +84,8 @@ final class Center {
     /// Our mouse is back; no place: the line is gone.
     var cameBack: ((ConnectSide, Int?) -> Void)?
     var pushed: ((ConnectSide, Int, Int) -> Void)?
+    /// Somebody arranges the screens: the lines 1 to 3 belong here.
+    var marked: ((ConnectSide, [Int]) -> Void)?
     var incoming: ((Incoming) -> Void)?
     var dropped: ((String) -> Void)?
     /// The guest has gone home and taken these files along: the drag here has to end. None: they were its own.
@@ -100,13 +106,13 @@ final class Center {
         if let d = try? Data(contentsOf: Connect.configURL), let s = try? JSONDecoder().decode(Settings.self, from: d) { settings = s }
         peers = settings.known.map {
             let p = Peer(id: $0.id, name: $0.name, kind: $0.kind)
-            p.side = $0.side; p.offset = $0.offset; p.width = $0.width; p.height = $0.height; p.density = $0.density ?? 0; p.address.s_addr = $0.address
+            p.side = $0.side; p.offset = $0.offset; p.width = $0.width; p.height = $0.height; p.density = $0.density ?? 0; p.turns = $0.turns ?? 0; p.address.s_addr = $0.address
             return p
         }
     }
 
     private func save() {
-        settings.known = peers.map { .init(id: $0.id, name: $0.name, kind: $0.kind, side: $0.side, offset: $0.offset, width: $0.width, height: $0.height, density: $0.density, address: $0.address.s_addr) }
+        settings.known = peers.map { .init(id: $0.id, name: $0.name, kind: $0.kind, side: $0.side, offset: $0.offset, width: $0.width, height: $0.height, density: $0.density, turns: $0.turns, address: $0.address.s_addr) }
         if let d = try? JSONEncoder().encode(settings) { try? d.write(to: Connect.configURL, options: .atomic) }
         tell()
     }
@@ -138,6 +144,7 @@ final class Center {
         s.enabled = settings.enabled
         s.clipboard = settings.clipboard
         s.awake = settings.awake
+        s.real = peers.allSatisfy { $0.turns % 2 == 0 }
         s.declined = declined
         s.unreachable = unreachable
         s.accessibility = hands.isAllowed
@@ -338,18 +345,20 @@ final class Center {
         Net.set(l.fd, IPPROTO_TCP, TCP_KEEPCNT, 4)
         Net.set(l.fd, IPPROTO_IP, IP_TOS, 0xb8)         // the mouse goes first, also in the air
         Net.set(l.fd, SOL_SOCKET, SO_NET_SERVICE_TYPE, NET_SERVICE_TYPE_RD)
-        greet(l)
+        greet(p)
     }
 
-    private func greet(_ l: Line) {
-        l.send(.hello, "mac \(width) \(height) \(String(format: "%016llx", l.peer?.session ?? 0)) \(name)")
-        l.send(.size, "\(density)")
+    private func greet(_ p: Peer) {
+        p.line?.send(.hello, "mac \(width) \(height) \(String(format: "%016llx", p.session)) \(name)")
+        sendSize(p)
     }
+    private func sendSize(_ p: Peer) { p.line?.send(.size, "\(metre(p)) \(p.turns)") }
 
     private func accept(_ l: Line) {
         let id = l.noise.theirID
         let p = peer(id) ?? {
             let p = Peer(id: id, name: l.name, kind: l.kind)
+            p.turns = (peers.first?.turns ?? 0) % 2     // as with the others
             peers.append(p)
             return p
         }()
@@ -405,17 +414,19 @@ final class Center {
             guard h.count == 5, let a = Int(h[1]), let b = Int(h[2]), a >= 100, b >= 100, let session = UInt64(h[3], radix: 16) else { return }
             let before = length(p, p.side)
             p.kind = Self.tidy(h[0]); p.width = a; p.height = b; p.name = Self.tidy(h[4])
-            if density > 0, p.density > 0 { refit(p, before) }
+            if metre(p) > 0, p.density > 0 { refit(p, before) }
             // The line was gone for a moment, but neither of the two was switched off: then both still know the number.
             if session != p.session { p.session = 0 }
             save()
         case .size:
-            guard let a = int(0), 0...100_000 ~= a, a != p.density else { return }
-            let before = length(p, p.side)
-            p.density = a
-            refit(p, before)
-            settle(p)
+            guard let a = int(0), 0...100_000 ~= a else { return }
+            let turns = max(p.turns, int(1) ?? 0)
+            guard a != p.density || turns != p.turns else { return }
+            measure(p, a, turns)
             save()
+        case .mark:
+            let places = (1...3).compactMap(int)
+            if let side, places.count == 3 { marked?(side, places) }
         case .enter:
             guard p.session != 0, let side, let place = int(1) else { return }
             guestComes(p, side, place)
@@ -424,7 +435,7 @@ final class Center {
         case .scroll: if guest === p, let m = pair() { hands.scroll(m.0 / 120, m.1 / 120) }
         case .key: if guest === p, data.count == 3 { hands.key(Int(data[0]) << 8 | Int(data[1]), data[2] != 0) }
         case .back: if guest === p { guestGone() }
-        case .leave: if host === p { host = nil; watch(); cameBack?(p.side, int(0)) }
+        case .leave: if host === p { host = nil; bringer = p; watch(); cameBack?(p.side, int(0)) }
         case .push: if let side, let place = int(1), let strength = int(2) { pushed?(side, place, strength) }
         case .link:
             guard w.count == 3, let session = UInt64(w[0], radix: 16), session != 0, let side = ConnectSide(rawValue: String(w[1])), let offset = int(2) else { return }
@@ -432,7 +443,7 @@ final class Center {
             save()
         case .unlink: unlink(p); tell()
         case .place: if let side, let offset = int(1) { p.side = side; p.offset = offset; save() }
-        case .drop: if guest === p { dropped?(text) }
+        case .drop: if guest === p { hands.freeze(); dropped?(text) }
         case .picture:
             let d = text.split(separator: " ")
             if d.count == 2, let png = Data(base64Encoded: String(d[1])) { picture = (String(d[0]), png) }
@@ -440,6 +451,8 @@ final class Center {
         case .data:
             let d = text.split(separator: " ", maxSplits: 4)
             guard p.session != 0, d.count >= 4, let bytes = UInt64(d[2]), let count = Int(d[3]) else { return }
+            // It may have gone home again before they were announced.
+            guard d[1] != "drag" || guest === p || bringer === p else { return }
             incoming?(Incoming(peer: p.id, token: String(d[0]), kind: String(d[1]), bytes: bytes, count: count, name: d.count > 4 ? String(d[4]) : "",
                                picture: picture.token == String(d[0]) ? picture.png : nil))
         default: break
@@ -495,6 +508,7 @@ final class Center {
         guestGone()
         if let h = host { host = nil; cameBack?(h.side, nil) }
         guest = p
+        bringer = nil
         hands.enter(side, place)
         watch()
         cameIn?(side, place)
@@ -537,8 +551,9 @@ final class Center {
     // MARK: How large the screens really are
 
     /// How many of our pixels are as long as one of its: two screens are laid beside each other as large as they really are.
-    /// Where one of the two does not know its size, a pixel is a pixel.
-    private func scale(_ p: Peer) -> Double { density > 0 && p.density > 0 ? Double(density) / Double(p.density) : 1 }
+    /// Where one of the two does not know its size, or the person does not want it, a pixel is a pixel.
+    private func metre(_ p: Peer) -> Int { p.turns % 2 == 0 ? density : 0 }
+    private func scale(_ p: Peer) -> Double { metre(p) > 0 && p.density > 0 ? Double(density) / Double(p.density) : 1 }
     /// Its measure along this side, in our pixels.
     private func length(_ p: Peer, _ side: ConnectSide) -> Int { Int((Double(side.isVertical ? p.height : p.width) * scale(p)).rounded()) }
     private func theirs(_ p: Peer, _ place: Int) -> Int { Int((Double(place) / scale(p)).rounded()) }
@@ -547,6 +562,24 @@ final class Center {
     /// Both have reckoned by themselves then; that nothing is left between them, the one with the smaller id has the last word.
     private func settle(_ p: Peer) {
         if online(p), myID.lexicographicallyPrecedes(p.id) { p.line?.send(.place, "\(p.side.opposite.rawValue) \(theirs(p, -p.offset))") }
+    }
+
+    /// Whether real sizes count between the two has been switched, here or there. The other one has to know our size before
+    /// our place, which has the last word.
+    private func measure(_ p: Peer, _ itsDensity: Int, _ turns: Int) {
+        let before = length(p, p.side), switched = turns % 2 != p.turns % 2
+        p.density = itsDensity; p.turns = turns
+        refit(p, before)
+        if switched { sendSize(p) }
+        settle(p)
+    }
+    /// It would stand there: three lines on each screen show where they meet.
+    private func mark(_ p: Peer, _ side: ConnectSide, _ offset: Int) {
+        let from = max(offset, 0), to = min(offset + length(p, side), side.isVertical ? height : width)
+        guard let l = p.line, to > from else { return }
+        let places = [from + (to - from) / 6, (from + to) / 2, to - (to - from) / 6]
+        marked?(side, places)
+        l.send(.mark, ([side.opposite.rawValue] + places.map { "\(theirs(p, $0 - offset))" }).joined(separator: " "))
     }
 
     // MARK: Our mouse, over there
@@ -589,6 +622,7 @@ final class Center {
         guard let to else { cameBack?(side, place); return }
         guestGone()
         host = to
+        bringer = nil
         watch()
         to.line?.send(.enter, "\(side.opposite.rawValue) \(theirs(to, place - to.offset))")
     }
@@ -622,9 +656,8 @@ final class Center {
         self.density = density
         for (p, before) in zip(peers, before) {
             // The same places, in the new pixels.
-            if was > 0, density > 0, p.density > 0 { p.offset = Int((Double(p.offset) * Double(density) / Double(was)).rounded()) } else { refit(p, before) }
-            guard let l = p.line else { continue }
-            greet(l)
+            if was > 0, metre(p) > 0, p.density > 0 { p.offset = Int((Double(p.offset) * Double(density) / Double(was)).rounded()) } else { refit(p, before) }
+            greet(p)
             if density != was { settle(p) }
         }
         tell()
@@ -674,6 +707,9 @@ final class Center {
         case .enable: settings.enabled = on; save(); turn()
         case .clipboard: settings.clipboard = on; save()
         case .awake: settings.awake = on; save()
+        case .real:
+            for p in peers where (p.turns % 2 == 0) != on { measure(p, p.density, p.turns + 1) }
+            save()
         case .ask:
             guard let n = near.first(where: { $0.id == id }), question == nil, let l = dial(n.address) else { return }
             l.asking = true; l.name = n.name; l.kind = n.kind
@@ -693,6 +729,7 @@ final class Center {
             p.side = side; p.offset = offset
             p.line?.send(.place, "\(side.opposite.rawValue) \(theirs(p, -offset))")
             save()
+        case .mark: if let p, let side { mark(p, side, offset) }
         }
     }
 }

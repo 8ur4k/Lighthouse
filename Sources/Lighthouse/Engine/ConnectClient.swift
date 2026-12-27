@@ -116,11 +116,17 @@ final class ConnectClient {
         conn?.send(json: ["do": .string(ConnectRequest.place.rawValue), "id": .string(id), "side": .string(side.rawValue), "offset": .num(offset)])
     }
 
+    /// It would stand there: lines on both screens show where they meet.
+    func mark(_ id: String, _ side: ConnectSide, _ offset: Int) {
+        conn?.send(json: ["do": .string(ConnectRequest.mark.rawValue), "id": .string(id), "side": .string(side.rawValue), "offset": .num(offset)])
+    }
+
     private func demo(_ r: ConnectRequest, _ id: String, on: Bool) {
         switch r {
         case .enable: status.enabled = on
         case .clipboard: status.clipboard = on
         case .awake: status.awake = on
+        case .real: status.real = on
         case .link, .unlink: if let i = status.known.firstIndex(where: { $0.id == id }) { status.known[i].linked = r == .link }
         case .unblock: status.blocked.removeAll { $0.id == id }
         default: break

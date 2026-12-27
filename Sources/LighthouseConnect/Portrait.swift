@@ -23,6 +23,27 @@ enum Portrait {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { answer(icon()) }
     }
 
+    /// The picture of what is dragged and under it its name, as the Finder shows it; the places count from the lower left corner
+    /// of the picture.
+    static func parts(_ image: NSImage, _ size: NSSize, _ name: String) -> [NSDraggingImageComponent] {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        let text = NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white, .paragraphStyle: style])
+        let whole = text.size(), w = min(ceil(whole.width), 170), h = ceil(whole.height)
+        let sign = NSImage(size: NSSize(width: w + 12, height: h + 4), flipped: false) { r in
+            NSColor(white: 0.24, alpha: 0.8).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill()
+            text.draw(in: NSRect(x: 6, y: 2, width: w, height: h))
+            return true
+        }
+        let icon = NSDraggingImageComponent(key: .icon), label = NSDraggingImageComponent(key: .label)
+        icon.contents = image
+        icon.frame = NSRect(origin: .zero, size: size)
+        label.contents = sign
+        label.frame = NSRect(x: (size.width - sign.size.width) / 2, y: -sign.size.height - 4, width: sign.size.width, height: sign.size.height)
+        return [icon, label]
+    }
+
     private static func png(_ image: NSImage) -> Data? {
         let longer = max(image.size.width, image.size.height)
         guard longer > 0 else { return nil }

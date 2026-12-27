@@ -4,6 +4,8 @@ import SwiftUI
 /// ones are near, and which ones may not ask again.
 struct ConnectView: View {
     private var app: AppModel { AppModel.shared }
+    /// The computer that was moved last; the buttons beside the title move it on.
+    @ViewState private var last = ""
 
     var body: some View {
         let c = app.connect
@@ -53,8 +55,15 @@ struct ConnectView: View {
             Card {
                 VStack(alignment: .leading, spacing: 12) {
                     CardHeader(title: String(localized: "Arrangement"), symbol: "rectangle.on.rectangle", tint: .pharos,
-                               subtitle: String(localized: "Drag a computer to where it really stands."))
-                    ConnectTable(status: s)
+                               subtitle: String(localized: "Drag a computer to where it really stands. Both screens then show the lines 1 to 3: where they go on straight from one screen to the other, the pointer does too.")) {
+                        if let d = s.known.first(where: { $0.id == last }) ?? s.known.first { nudges(d, s) }
+                    }
+                    ConnectTable(status: s) { last = $0 }
+                    if let real = s.real {
+                        Divider()
+                        option(String(localized: "Real Screen Size"),
+                               String(localized: "The screens stand beside each other as large as they really are. When off, only their pixels count. This applies to both computers."), real, .real)
+                    }
                 }
             }
             Card {
@@ -96,6 +105,21 @@ struct ConnectView: View {
                     CardHeader(title: String(localized: "Blocked Computers"), symbol: "hand.raised.fill", tint: .red, subtitle: String(localized: "They can no longer send requests."))
                     ForEach(s.blocked) { d in row(d) { Button("Unblock") { app.connect.send(.unblock, d.id) } } }
                 }
+            }
+        }
+    }
+
+    /// Less than a millimetre at a time.
+    private func nudges(_ d: ConnectStatus.Device, _ s: ConnectStatus) -> some View {
+        let upright = d.side.isVertical, step = max(1, upright ? s.height / 500 : s.width / 800)
+        return HStack(spacing: 6) {
+            ForEach([-step, step], id: \.self) { by in
+                Button {
+                    let (side, offset) = ConnectTable.settle(d, ConnectTable.frame(d, s).offsetBy(dx: upright ? 0 : CGFloat(by), dy: upright ? CGFloat(by) : 0), s)
+                    app.connect.place(d.id, side, offset)
+                    app.connect.mark(d.id, side, offset)
+                } label: { Image(systemName: upright ? (by < 0 ? "chevron.up" : "chevron.down") : (by < 0 ? "chevron.left" : "chevron.right")).frame(width: 14, height: 14) }
+                    .buttonRepeatBehavior(.enabled).help("Move a Little")
             }
         }
     }
@@ -154,10 +178,12 @@ private extension ConnectStatus.Device {
 /// The computers as they stand: this one in the middle, the others can be moved around it.
 private struct ConnectTable: View {
     var status: ConnectStatus
-    @ViewState private var held: (id: String, by: CGSize)?
+    var moved: (String) -> Void
+    /// What is held already stands where it would stay.
+    @ViewState private var held: ConnectStatus.Device?
 
     private struct Lay { var scale: CGFloat; var corner: CGPoint }
-    private static func frame(_ d: ConnectStatus.Device, _ s: ConnectStatus) -> CGRect {
+    static func frame(_ d: ConnectStatus.Device, _ s: ConnectStatus) -> CGRect {
         CGRect(x: d.side == .left ? -d.width : d.side == .right ? s.width : d.offset,
                y: d.side == .top ? -d.height : d.side == .bottom ? s.height : d.offset, width: d.width, height: d.height)
     }
@@ -176,18 +202,23 @@ private struct ConnectTable: View {
             ZStack(alignment: .topLeading) {
                 box(status.name, "desktopcomputer", CGRect(x: 0, y: 0, width: status.width, height: status.height), l, mine: true, faint: false)
                 ForEach(status.known) { d in
-                    let by = held?.id == d.id ? held!.by : .zero
-                    box(d.name, d.symbol, Self.frame(d, status), l, mine: false, faint: !d.online)
-                        .offset(by)
-                        .zIndex(by == .zero ? 0 : 1)
-                        .gesture(DragGesture(minimumDistance: 1)
-                            .onChanged { held = (d.id, $0.translation) }
-                            .onEnded { v in
-                                let to = Self.frame(d, status).offsetBy(dx: v.translation.width / l.scale, dy: v.translation.height / l.scale)
-                                let (side, offset) = settle(d, to)
+                    let isHeld = held?.id == d.id
+                    box(d.name, d.symbol, Self.frame(isHeld ? held! : d, status), l, mine: false, faint: !d.online)
+                        .zIndex(isHeld ? 1 : 0)
+                        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { v in
+                                var h = d
+                                (h.side, h.offset) = Self.settle(d, Self.frame(d, status).offsetBy(dx: v.translation.width / l.scale, dy: v.translation.height / l.scale), status)
+                                guard h != held else { return }
+                                held = h
+                                AppModel.shared.connect.mark(h.id, h.side, h.offset)
+                            }
+                            .onEnded { _ in
+                                guard let h = held else { return }
+                                moved(h.id)
                                 withAnimation(.spring(duration: 0.25)) {
                                     held = nil
-                                    AppModel.shared.connect.place(d.id, side, offset)
+                                    AppModel.shared.connect.place(h.id, h.side, h.offset)
                                 }
                             })
                 }
@@ -214,7 +245,7 @@ private struct ConnectTable: View {
     }
 
     /// It goes to the edge it is nearest to. At least a quarter of the smaller edge touches, and nobody stands on another one.
-    private func settle(_ d: ConnectStatus.Device, _ r: CGRect) -> (ConnectSide, Int) {
+    static func settle(_ d: ConnectStatus.Device, _ r: CGRect, _ status: ConnectStatus) -> (ConnectSide, Int) {
         let w = CGFloat(status.width), h = CGFloat(status.height)
         // How far it reaches over each edge.
         let over: [(ConnectSide, CGFloat)] = [(.left, r.maxX), (.right, w - r.minX), (.top, r.maxY), (.bottom, h - r.minY)]
@@ -226,7 +257,6 @@ private struct ConnectTable: View {
             if at + its <= from || at >= from + long { continue }
             at = at + its / 2 < from + long / 2 ? from - its : from + long
         }
-        if abs(at + its / 2 - ours / 2) < ours / 30 { at = (ours - its) / 2 }       // the middle holds a little
         return (side, Int(max(touch - its, min(ours - touch, at))))
     }
 }

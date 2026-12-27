@@ -4355,7 +4355,10 @@
 "The service that shares mouse, keyboard and clipboard is not installed." = "Mouse, klavye ve panoyu paylaşan servis kurulu değil.";
 "Other computers cannot reach this Mac while it is off." = "Kapalıyken diğer bilgisayarlar bu Mac'e ulaşamaz.";
 "Arrangement" = "Düzen";
-"Drag a computer to where it really stands." = "Bir bilgisayarı gerçekte durduğu yere sürükle.";
+"Drag a computer to where it really stands. Both screens then show the lines 1 to 3: where they go on straight from one screen to the other, the pointer does too." = "Bir bilgisayarı gerçekte durduğu yere sürükle. O sırada iki ekranda da 1, 2 ve 3 çizgileri görünür: çizgiler bir ekrandan ötekine dümdüz devam ediyorsa imleç de öyle geçer.";
+"Move a Little" = "Biraz Kaydır";
+"Real Screen Size" = "Gerçek Ekran Boyutu";
+"The screens stand beside each other as large as they really are. When off, only their pixels count. This applies to both computers." = "Ekranlar gerçekte ne kadar büyükse o büyüklükte yan yana durur. Kapalıyken yalnızca pikselleri sayılır. Bu, iki bilgisayar için de geçerlidir.";
 "My Computers" = "Bilgisayarlarım";
 "Computers Nearby" = "Yakındaki Bilgisayarlar";
 "The computer does not answer." = "Bilgisayar yanıt vermiyor.";

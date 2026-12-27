@@ -8,7 +8,7 @@ import Foundation
 public enum Connect {
     public static let label = "io.lighthouse.connect"
     /// Build of the service code. Raise it whenever the service changes: the app then offers "Update".
-    public static let serviceBuild = 6
+    public static let serviceBuild = 7
 
     public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     /// Program, settings, key and control socket: one folder, removed as a whole on uninstall.
@@ -67,6 +67,8 @@ public struct ConnectStatus: Codable, Equatable, Sendable {
     public var clipboard = true
     /// On mains power this Mac does not sleep while one of the known computers is on.
     public var awake = false
+    /// Real screen sizes count for the arrangement, not pixels; nil: a service from before this could be chosen.
+    public var real: Bool?
     public var accessibility = false
     public var width = 1920
     public var height = 1080
@@ -85,8 +87,8 @@ public struct ConnectStatus: Codable, Equatable, Sendable {
 public enum ConnectRequest: String, Sendable {
     case status, quit, find, permission
     /// "on": true/false
-    case enable, clipboard, awake
+    case enable, clipboard, awake, real
     case ask, accept, reject, block, unblock, link, unlink, forget
-    /// "side", "offset"
-    case place
+    /// "side", "offset"; mark: it would stand there, and lines on both screens show where they meet
+    case place, mark
 }

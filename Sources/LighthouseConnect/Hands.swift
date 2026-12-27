@@ -85,9 +85,9 @@ final class Hands {
     /// Answers with the place along the edge when the pointer wants to go home over it, alone or with files in its hand.
     func move(_ x: Double, _ y: Double, over side: ConnectSide) -> Way? {
         // The person may have moved the mouse of this Mac meanwhile.
-        if let real = CGEvent(source: nil)?.location, hypot(real.x - at.x, real.y - at.y) > 2 { at = real }
+        if spot == nil, let real = CGEvent(source: nil)?.location, hypot(real.x - at.x, real.y - at.y) > 2 { at = real }
         let to = CGPoint(x: at.x + x, y: at.y + y)
-        if buttons.isEmpty || buttons == [0] {
+        if spot == nil, buttons.isEmpty || buttons == [0] {
             let past: Bool
             switch side {
             case .left: past = to.x < desk.all.minX
@@ -102,7 +102,7 @@ final class Hands {
             }
         }
         at = desk.inside(to)
-        point(x, y)
+        if spot == nil { point(x, y) }
         return nil
     }
 
@@ -121,14 +121,33 @@ final class Hands {
 
     /// Presses the button for files that hang on the pointer already.
     func grab() {
-        if let real = CGEvent(source: nil)?.location { at = real }
+        if let real = CGEvent(source: nil)?.location, spot == nil { at = real }
         button(0, true)
-        point(0, 0)
+        if spot == nil { point(0, 0) }
+    }
+    /// Where the files were let go: the pointer stands still there until they have fallen, however quick the hand is.
+    private var spot: CGPoint?
+    func freeze() { spot = spot ?? at }
+    /// Lets the button go. A drag takes several movements until it sees the window that is under it.
+    func fall(after moves: Int) {
+        guard buttons.contains(0) else { return }
+        guard moves > 0 else {
+            let on = at
+            if let there = spot ?? CGEvent(source: nil)?.location { at = there }
+            button(0, false)
+            if spot != nil { at = on }
+            return
+        }
+        Self.stir(moves % 2 == 0)
+        Center.work.asyncAfter(deadline: .now() + 0.02) { [self] in fall(after: moves - 1) }
     }
     /// The files have been let go, maybe by this Mac's own mouse.
     func fallen() {
         hasOurs = false
         buttons.remove(0)
+        guard spot != nil else { return }
+        spot = nil
+        point(0, 0)
     }
     /// Makes a drag look what is under the pointer, which stands still: one point down, and back the next time.
     static func stir(_ down: Bool) {

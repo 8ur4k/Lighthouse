@@ -13,7 +13,7 @@ final class Agent: NSObject, NSMenuDelegate {
     private let clip: Clip
     private let drop: Drop
     private let sink = Sink()
-    private let strip = Strip(), farStrip = Strip()
+    private let strip = Strip(), farStrip = Strip(), ruler = Ruler()
     private let power = Power()
     private let server = UnixSocketServer(path: Connect.socketPath)
     private var guests: [ObjectIdentifier: LineConnection] = [:]
@@ -48,6 +48,7 @@ final class Agent: NSObject, NSMenuDelegate {
         center.wentOut = { [unowned self] in edges.hide(); onMain { [self] in if status.clipboard { clip.look() } } }
         center.cameBack = { [unowned self] side, place in edges.comeBack(side, place) }
         center.pushed = { [unowned self] side, place, strength in onMain { [self] in farStrip.show(side, place, strength, arriving: true, desk: desk) } }
+        center.marked = { [unowned self] side, places in onMain { [self] in ruler.show(side, places, desk: desk) } }
         center.incoming = { [unowned self] i in onMain { [self] in if i.kind == "drag" { drop.come(i) } else if status.clipboard { clip.take(i) } } }
         center.dropped = { [unowned self] t in onMain { [self] in drop.drop(t) } }
         edges.pushing = { [unowned self] side, place, strength in strip.show(side, place, strength, arriving: false, desk: desk) }
@@ -116,7 +117,7 @@ final class Agent: NSObject, NSMenuDelegate {
     private func went(_ on: Bool) {
         isAway = on
         strip.hide()
-        if !on { sink.close() }     // what is still held goes on here
+        if !on { sink.giveBack() }
         if on, status.clipboard {
             if owes { clip.bringAlong(); owes = false }
             clip.look()
