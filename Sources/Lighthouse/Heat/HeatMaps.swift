@@ -13,6 +13,11 @@ struct HeatSpot {
     var part: HeatPart
     var sensors: [String] = []
     var box: CGRect
+
+    /// What this place tells: the warmest of its sensors.
+    func reads(_ reading: HeatSensors.Reading) -> Double? {
+        sensors.isEmpty ? reading.now : sensors.compactMap { reading.sensors[$0] }.max()
+    }
 }
 
 /// One side of a Mac. Spots further down lie above the others.
@@ -57,8 +62,11 @@ enum HeatMaps {
         [HeatFace(side: .bottom, frame: frame, plain: plain, spots: spot(.bottom, frame) + spots.flatMap { $0 })]
     }
 
+    /// The chip lies under the heat sink (the box), between its four screws: measured on the back of the board in iFixit's teardown
+    /// 156488, by the two screws both photographs show. The Wi-Fi chip is in neither.
     private static let mini2020 = below(r(103, -3, 922, 740), [fan(r(345, 99, 660, 414)), box(r(685, 60, 895, 690)), box(r(365, 445, 660, 690))],
-        spot(.storage, r(328, 402, 375, 458), r(386, 402, 436, 445)), spot(.power, r(470, 422, 640, 444)), chip(r(365, 445, 660, 690)))
+        spot(.storage, r(328, 402, 375, 458), r(386, 402, 436, 445)), spot(.power, r(470, 422, 640, 444)), chip(r(426, 507, 568, 593)),
+        spot(.thunderbolt, r(507, 706, 542, 738), r(568, 706, 603, 738)))
 
     private static let mini2024 = below(r(205, 68, 820, 665), [], spot(.heatsink, r(262, 435, 762, 635)),
         chip(r(428, 252, 638, 417)), spot(.storage, r(460, 133, 502, 248)))
@@ -141,6 +149,22 @@ enum HeatMaps {
         for m in ["iMac20,1", "iMac20,2"] { all[m] = iMac27 }
         return all
     }()
+
+    /// Whether processor and graphics share a chip (`chip`): then the two halves touch.
+    static func halved(_ faces: [HeatFace]) -> Bool {
+        faces.contains { f in
+            guard let a = f.spots.first(where: { $0.part == .processor })?.box, let b = f.spots.first(where: { $0.part == .graphics })?.box else { return false }
+            return a.minY == b.minY && a.size == b.size
+        }
+    }
+
+    /// The parts that tell a temperature but have no place on these faces.
+    static func missing(_ parts: [HeatPart: HeatSensors.Reading], on faces: [HeatFace]) -> [HeatPart] {
+        HeatPart.allCases.filter { part in
+            guard let reading = parts[part] else { return false }
+            return !faces.contains { $0.spots.contains { $0.part == part && $0.reads(reading) != nil } }
+        }
+    }
 
     /// The parts side by side, for a Mac whose inside is not known.
     static func drawing(of parts: [HeatPart]) -> HeatFace {

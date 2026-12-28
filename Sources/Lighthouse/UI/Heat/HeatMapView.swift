@@ -8,46 +8,136 @@ struct HeatMapView: View {
     var parts: [HeatPart: HeatSensors.Reading]
     /// A drawing without the real places: every part carries its name.
     var labelled = false
+    /// The part that is pointed at in the list or at its name.
+    @Binding var named: HeatPart?
     @ViewState private var over: Over?
 
     private struct Over: Equatable { var face: Int; var spot: Int }
     private struct Shown { var spot: HeatSpot; var box: CGRect; var part: HeatPart; var now: Double; var heat: Double; var whole: Bool; var radius: CGFloat }
-    private static let caseRadius: CGFloat = 11, spacing: CGFloat = 22
+    /// A name beside the map, with a line to its part.
+    private struct Name { var part: HeatPart; var left: Bool; var y: CGFloat; var end: CGPoint }
+    private static let caseRadius: CGFloat = 11, spacing: CGFloat = 22, nameWidth: CGFloat = 176, nameHeight: CGFloat = 19, away: CGFloat = 26
 
     var body: some View {
         VStack(spacing: 10) {
             GeometryReader { g in
-                let tall = height(g.size)
-                HStack(alignment: .top, spacing: Self.spacing) {
+                let tall = height(g.size), edges = lefts(g.size.width, tall)
+                ZStack(alignment: .topLeading) {
                     ForEach(faces.indices, id: \.self) { i in
                         VStack(spacing: 6) {
                             face(i, tall)
                             Text(faces[i].side.title).font(.caption).foregroundStyle(.secondary)
                         }
+                        .offset(x: edges[i])
                     }
+                    if !labelled { names(tall, edges) }
                 }
-                .frame(maxWidth: .infinity)
             }
             .frame(height: 270)
             Text(words).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity)
         }
     }
 
+    /// The room the names take at each side.
+    private var side: CGFloat { labelled ? 0 : Self.nameWidth + Self.away }
+
     private func height(_ room: CGSize) -> CGFloat {
         let wide = faces.reduce(0) { $0 + $1.frame.width / $1.frame.height }
-        return max(40, min(room.height - 24, (room.width - Self.spacing * CGFloat(faces.count - 1)) / wide))
+        return max(40, min(room.height - 24, (room.width - 2 * side - Self.spacing * CGFloat(faces.count - 1)) / wide))
+    }
+
+    private func lefts(_ room: CGFloat, _ tall: CGFloat) -> [CGFloat] {
+        let widths = faces.map { $0.frame.width * tall / $0.frame.height }
+        var x = (room - widths.reduce(0, +) - Self.spacing * CGFloat(max(0, faces.count - 1))) / 2
+        return widths.map { w in defer { x += w + Self.spacing }; return x }
     }
 
     private var words: String {
         guard let over, faces.indices.contains(over.face), faces[over.face].spots.indices.contains(over.spot),
-              let at = state(faces[over.face].spots[over.spot]) else { return String(localized: "Point at a part to see what it is and how warm it is.") }
-        return "\(at.part.title)  ·  \(Int(at.now))°  ·  " + String(localized: "Expected: up to \(at.part.most)°")
+              let at = state(faces[over.face].spots[over.spot]) else {
+            if let named, let now = parts[named]?.now { return words(named, now) }
+            return String(localized: "Point at a part to see what it is and how warm it is.")
+        }
+        return words(at.part, at.now)
+    }
+
+    private func words(_ part: HeatPart, _ now: Double) -> String {
+        "\(part.title)  ·  \(Int(now))°  ·  " + String(localized: "Expected: up to \(part.most)°")
     }
 
     private func state(_ spot: HeatSpot) -> (part: HeatPart, now: Double)? {
-        guard let reading = parts[spot.part] else { return nil }
-        if spot.sensors.isEmpty { return (spot.part, reading.now) }
-        return spot.sensors.compactMap { reading.sensors[$0] }.max().map { (spot.part, $0) }
+        parts[spot.part].flatMap(spot.reads).map { (spot.part, $0) }
+    }
+
+    // MARK: Names
+
+    /// With one side of the Mac half of the names stand left and half right; with two each side has its own.
+    private func placed(_ tall: CGFloat, _ edges: [CGFloat]) -> [Name] {
+        var boxes: [HeatPart: [(box: CGRect, whole: Bool, face: Int)]] = [:]
+        for (i, face) in faces.enumerated() {
+            for (_, s) in shown(face, tall / face.frame.height) { boxes[s.part, default: []].append((s.box.offsetBy(dx: edges[i], dy: 0), s.whole, i)) }
+        }
+        let middle = { (p: HeatPart) in boxes[p]!.map(\.box.midX).reduce(0, +) / CGFloat(boxes[p]!.count) }
+        let order = HeatPart.allCases.filter { boxes[$0] != nil }.sorted { middle($0) < middle($1) }
+        let halved = HeatMaps.halved(faces)   // the line to one half must not cross the other
+        var names = order.enumerated().map { i, part in
+            let own = boxes[part]!, left = faces.count > 1 ? own[0].face == 0 : i < order.count / 2 || part == .processor && halved
+            let near = own.min { left ? $0.box.midX < $1.box.midX : $0.box.midX > $1.box.midX }!
+            // the case itself is meant at its edge
+            let end = near.whole ? CGPoint(x: left ? near.box.minX : near.box.maxX, y: near.box.maxY - 16) : CGPoint(x: near.box.midX, y: near.box.midY)
+            return Name(part: part, left: left, y: end.y, end: end)
+        }.sorted { $0.y < $1.y }
+        for left in [true, false] {
+            let own = names.indices.filter { names[$0].left == left }
+            var lowest = Self.nameHeight / 2
+            for i in own { names[i].y = max(names[i].y, lowest); lowest = names[i].y + Self.nameHeight }
+            var highest = max(tall, CGFloat(own.count) * Self.nameHeight) - Self.nameHeight / 2
+            for i in own.reversed() { names[i].y = min(names[i].y, highest); highest = names[i].y - Self.nameHeight }
+        }
+        return names
+    }
+
+    private func names(_ tall: CGFloat, _ edges: [CGFloat]) -> some View {
+        let all = placed(tall, edges), lit = pointed
+        let first = (edges.first ?? 0) - Self.away
+        let last = (edges.last ?? 0) + (faces.last.map { $0.frame.width * tall / $0.frame.height } ?? 0) + Self.away
+        return ZStack(alignment: .topLeading) {
+            Canvas { c, _ in
+                for n in all {
+                    let on = lit == n.part, start = CGPoint(x: n.left ? first + 4 : last - 4, y: n.y)
+                    var line = Path()
+                    line.move(to: start)
+                    line.addLine(to: CGPoint(x: start.x + (n.left ? 10 : -10), y: n.y))
+                    line.addLine(to: n.end)
+                    c.stroke(line, with: .color(.black.opacity(0.35)), lineWidth: on ? 3.5 : 2.5)
+                    c.stroke(line, with: .color(.white.opacity(on ? 1 : 0.6)), lineWidth: on ? 1.5 : 0.8)
+                    let dot = Path(ellipseIn: CGRect(x: n.end.x - 2.5, y: n.end.y - 2.5, width: 5, height: 5))
+                    c.fill(dot, with: .color(.white))
+                    c.stroke(dot, with: .color(.black.opacity(0.6)), lineWidth: 0.8)
+                }
+            }
+            .allowsHitTesting(false)
+            ForEach(all, id: \.part) { n in
+                let now = parts[n.part]?.now ?? 0
+                HStack(spacing: 6) {
+                    Text(n.part.title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("\(Int(now))°").fontWeight(.semibold).monospacedDigit().foregroundStyle(n.part.excess(now) > 0.5 ? Color.red : .primary)
+                }
+                .font(.caption)
+                .foregroundStyle(lit == nil || lit == n.part ? .primary : .secondary)
+                .frame(width: Self.nameWidth, height: Self.nameHeight, alignment: n.left ? .trailing : .leading)
+                .contentShape(Rectangle())
+                .onHover { if $0 { named = n.part } else if named == n.part { named = nil } }
+                .offset(x: n.left ? first - Self.nameWidth : last, y: n.y - Self.nameHeight / 2)
+            }
+        }
+        .accessibilityHidden(true)   // the map says the same
+    }
+
+    /// The part that is pointed at, wherever.
+    private var pointed: HeatPart? {
+        if let over, faces.indices.contains(over.face), faces[over.face].spots.indices.contains(over.spot) { return faces[over.face].spots[over.spot].part }
+        return named
     }
 
     private func shown(_ face: HeatFace, _ k: CGFloat) -> [(Int, Shown)] {
@@ -65,7 +155,7 @@ struct HeatMapView: View {
 
     private func face(_ n: Int, _ tall: CGFloat) -> some View {
         let face = faces[n], k = tall / face.frame.height, size = CGSize(width: face.frame.width * k, height: tall)
-        let spots = shown(face, k), lit = over?.face == n ? over?.spot : nil
+        let spots = shown(face, k), lit = over?.face == n ? over?.spot : nil, one = over == nil ? named : nil
         return Canvas { c, _ in
             let body = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Self.caseRadius)
             c.clip(to: body)
@@ -74,7 +164,7 @@ struct HeatMapView: View {
             for shape in face.plain { Self.draw(shape.kind, scaled(shape.box, face, k), in: c) }
             for (_, s) in spots where !s.whole && s.heat > 0 { Self.glow(s.box, s.heat, in: c) }
             for (i, s) in spots where !s.whole {
-                Self.part(s.box, s.radius, s.heat, lit: lit == i, in: c)
+                Self.part(s.box, s.radius, s.heat, lit: lit == i || one == s.part, in: c)
                 if labelled {
                     c.draw(Text(s.part.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black.opacity(0.75)),
                            in: CGRect(x: s.box.minX + 7, y: s.box.midY - 14, width: s.box.width - 14, height: 15))

@@ -4463,3 +4463,5 @@
 "macOS steers the fans by itself; Lighthouse changes nothing. They stand still now, because the Mac is cool enough." = "Fanları macOS kendisi yönetiyor, Lighthouse hiçbir şeyi değiştirmiyor. Mac yeterince serin olduğu için şu an duruyorlar.";
 "macOS steers the fans by itself; Lighthouse changes nothing. They turn at the slowest speed of this Mac now, because it needs no more." = "Fanları macOS kendisi yönetiyor, Lighthouse hiçbir şeyi değiştirmiyor. Daha fazlası gerekmediği için şu an bu Mac'in en yavaş hızında dönüyorlar.";
 "macOS steers the fans by itself; Lighthouse changes nothing. This is the speed it has chosen now." = "Fanları macOS kendisi yönetiyor, Lighthouse hiçbir şeyi değiştirmiyor. Gösterilen, şu an seçtiği hız.";
+"Processor and graphics are one chip in this Mac; on the map each has a half of it." = "Bu Mac'te işlemci ve grafik tek bir çiptir; haritada her birine çipin yarısı ayrıldı.";
+"Not on the map, because their exact place is not known: %@" = "Tam yeri bilinmediği için haritada olmayanlar: %@";

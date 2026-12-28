@@ -282,8 +282,11 @@ extension DemoData {
 
     static func populateHeat(_ app: AppModel) {
         let degrees: [HeatPart: Double] = [.processor: 84, .graphics: 62, .storage: 43, .board: 47, .power: 71, .thunderbolt: 39, .wireless: 41,
-                                         .heatsink: 56, .battery: 34, .speakers: 38, .bottom: 36]
-        app.heat.showDemo(parts: degrees.mapValues { HeatSensors.Reading(sensors: ["demo": $0]) },
+                                         .heatsink: 56, .battery: 34, .speakers: 38, .bottom: 36, .top: 35, .palm: 32, .memory: 51]
+        // the maps of Macs with an Intel processor ask for sensors by name
+        let sensors = (HeatModel.faces ?? []).flatMap(\.spots).reduce(into: [HeatPart: Set<String>]()) { $0[$1.part, default: ["demo"]].formUnion($1.sensors) }
+        app.heat.showDemo(parts: Dictionary(uniqueKeysWithValues: degrees.map { part, now in
+                              (part, HeatSensors.Reading(sensors: Dictionary(uniqueKeysWithValues: (sensors[part] ?? ["demo"]).map { ($0, now) }))) }),
                           fans: [FanReading(id: 0, now: 3300, slowest: 2317, fastest: 6800, byHand: false), FanReading(id: 1, now: 3470, slowest: 2317, fastest: 6800, byHand: false)], usual: 0.47)
     }
 

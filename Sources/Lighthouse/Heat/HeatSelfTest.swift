@@ -16,6 +16,8 @@ enum HeatSelfTest {
             }
             check("map \(model): no part is hidden", free)
         }
+        let some = Dictionary(uniqueKeysWithValues: [HeatPart.processor, .storage, .wireless].map { ($0, HeatSensors.Reading(sensors: ["x": 40])) })
+        check("a part without a place is named", HeatMaps.missing(some, on: HeatMaps.faces("Macmini9,1")!) == [.wireless])
         let drawing = HeatMaps.drawing(of: HeatPart.allCases)
         check("the drawing holds every part", drawing.spots.count == HeatPart.allCases.count && drawing.spots.allSatisfy { drawing.frame.contains($0.box) })
 

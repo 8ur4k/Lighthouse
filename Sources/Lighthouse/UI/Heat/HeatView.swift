@@ -5,6 +5,7 @@ import LighthouseKit
 struct HeatView: View {
     private var app: AppModel { AppModel.shared }
     private var heat: HeatModel { app.heat }
+    @ViewState private var named: HeatPart?
 
     var body: some View {
         ScrollView {
@@ -84,14 +85,24 @@ struct HeatView: View {
             VStack(alignment: .leading, spacing: 12) {
                 CardHeader(title: String(localized: "Heat Map"), symbol: "thermometer.medium", tint: .orange)
                 if let faces = HeatModel.faces {
-                    HeatMapView(faces: faces.filter { f in f.spots.contains { heat.parts[$0.part] != nil } }, parts: heat.parts)
+                    let missing = HeatMaps.missing(heat.parts, on: faces)
+                    HeatMapView(faces: faces.filter { f in f.spots.contains { heat.parts[$0.part] != nil } }, parts: heat.parts, named: $named)
+                    if HeatMaps.halved(faces), heat.parts[.graphics] != nil {
+                        note(String(localized: "Processor and graphics are one chip in this Mac; on the map each has a half of it."))
+                    }
+                    if !missing.isEmpty {
+                        note(String(localized: "Not on the map, because their exact place is not known: \(missing.map(\.title).formatted(.list(type: .and)))"))
+                    }
                 } else {
-                    HeatMapView(faces: [HeatMaps.drawing(of: HeatPart.allCases.filter { heat.parts[$0] != nil })], parts: heat.parts, labelled: true)
-                    Text("The inside of this model has not been measured yet, so the parts stand side by side, not in their real places.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HeatMapView(faces: [HeatMaps.drawing(of: HeatPart.allCases.filter { heat.parts[$0] != nil })], parts: heat.parts, labelled: true, named: $named)
+                    note(String(localized: "The inside of this model has not been measured yet, so the parts stand side by side, not in their real places."))
                 }
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Parts
@@ -111,7 +122,10 @@ struct HeatView: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 28), GridItem(.flexible())], spacing: 14) {
-                    ForEach(HeatPart.allCases.filter { heat.parts[$0] != nil }, id: \.self) { row($0, own: own, steered: steered) }
+                    ForEach(HeatPart.allCases.filter { heat.parts[$0] != nil }, id: \.self) { part in
+                        row(part, own: own, steered: steered).contentShape(Rectangle())
+                            .onHover { if $0 { named = part } else if named == part { named = nil } }
+                    }
                 }
             }
         }
