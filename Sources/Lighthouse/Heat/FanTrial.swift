@@ -1,7 +1,7 @@
 import Foundation
 import LighthouseKit
 
-/// `Lighthouse --fan-trial`: the real fans of this Mac to the middle and back, slowly, through the installed helper. When this
+/// `Lighthouse --fan-trial`: the real fans of this Mac to full speed and back to macOS, slowly, through the installed helper. When this
 /// ends for whatever reason, the helper gives them back to macOS.
 enum FanTrial {
     static func run() -> Never {
@@ -31,10 +31,8 @@ enum FanTrial {
             }
         }
         watch(1)
-        ask(.hand(0)); watch(2)
-        ask(.hand(0.5)); watch(9)
-        ask(.hand(0)); watch(9)
-        ask(.automatic); watch(6)
+        ask(.hand(1)); watch(11)
+        ask(.automatic); watch(14)
         print("largest change in 0.2 s: \(Int(largest)) rpm")
         exit(FanReading.all().contains(where: \.byHand) ? 1 : 0)
     }
