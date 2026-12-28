@@ -403,6 +403,7 @@ struct DetailRouter: View {
             case .devices: DevicesView()
             case .sound: SoundView()
             case .wheel: WheelView()
+            case .heat: HeatView()
             case .installs: InstallsView()
             case .lab: LabView()
             case .security: SecurityView()

@@ -3820,7 +3820,6 @@
 "This user account can't change Lighthouse in its folder. Update from an administrator account, or download the new version from GitHub." = "Bu kullanıcı hesabı Lighthouse'u bulunduğu klasörde değiştiremiyor. Yönetici hesabından güncelleyin ya da yeni sürümü GitHub'dan indirin.";
 "App Management (updates)" = "Uygulama Yönetimi (güncellemeler)";
 "So Lighthouse can install its own updates. macOS protects apps downloaded from the internet: in Settings, turn on Lighthouse under App Management." = "Lighthouse'un kendi güncellemelerini kurabilmesi için. macOS internetten indirilen uygulamaları korur: Ayarlar'da Uygulama Yönetimi altında Lighthouse'u açın.";
-"The service runs under Lighthouse's own name; the old service of a copy from before is removed while installing." = "Servis artık Lighthouse'un kendi adıyla çalışıyor; önceki bir kopyanın eski servisi kurulurken kaldırılır.";
 "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing." = "DPI Bypass servisi artık Lighthouse'un kendi adıyla çalışıyor; eskisi kurulurken kaldırılır.";
 "The new version could not be put in place of the old one, so the old one was started again." = "Yeni sürüm eskisinin yerine konamadı, bu yüzden eski sürüm yeniden açıldı.";
 "The update could not be installed. %@" = "Güncelleme kurulamadı. %@";
@@ -4424,3 +4423,39 @@
 "System Sound and Microphone" = "Sistem Sesi ve Mikrofonu";
 "The system sound and the system microphone always belong to the devices chosen in macOS: choose another output and the boost goes with it. The microphone's level is that of the input itself, so it ends at 100%; macOS lets no app raise it further." = "Sistem sesi ve sistem mikrofonu her zaman macOS'te seçili aygıtlara aittir: başka bir çıkış seçerseniz yükseltme onunla birlikte sürer. Mikrofonun seviyesi girişin kendi seviyesidir, bu yüzden %100'de biter; macOS hiçbir uygulamanın bunu aşmasına izin vermez.";
 "This microphone has no level that can be changed." = "Bu mikrofonun değiştirilebilen bir seviyesi yok.";
+
+/* Temperatures & Fans */
+"Sets the speed of the fans for Temperatures & Fans." = "Sıcaklık ve Fanlar için fanların hızını ayarlar.";
+"Temperatures & Fans" = "Sıcaklık ve Fanlar";
+"A heat map of the inside of this Mac, the temperature of every part, and the speed of the fans, by itself or by hand." = "Bu Mac'in içinin ısı haritası, her parçanın sıcaklığı ve fanların hızı; kendiliğinden ya da elle.";
+"How warm every part of this Mac is, and how fast its fans turn." = "Bu Mac'in her parçasının ne kadar sıcak olduğu ve fanlarının ne kadar hızlı döndüğü.";
+"This Mac does not tell any temperature." = "Bu Mac hiçbir sıcaklığı bildirmiyor.";
+"Fan Speed" = "Fan Hızı";
+"The red line shows what the heat asks for. 0% is the slowest speed this Mac allows. When Lighthouse quits, macOS steers the fans again." = "Kırmızı çizgi ısının istediği hızı gösterir. %0, bu Mac'in izin verdiği en yavaş hızdır. Lighthouse kapanınca fanları yeniden macOS yönetir.";
+"The fans follow the temperatures you set below." = "Fanlar aşağıda ayarladığınız sıcaklıklara uyar.";
+"macOS steers the fans itself." = "Fanları macOS kendisi yönetiyor.";
+"%lld rpm" = "%lld dev/dk";
+"Heat Map" = "Isı Haritası";
+"Temperatures" = "Sıcaklıklar";
+"The inside of this model has not been measured yet, so the parts stand side by side, not in their real places." = "Bu modelin içi henüz ölçülmedi; bu yüzden parçalar gerçek yerlerinde değil, yan yana duruyor.";
+"Turn Automatic off to set a temperature for each part: the fans turn faster when it gets warmer than that. It can be colder than usual, not warmer." = "Her parçaya bir sıcaklık belirlemek için Otomatik'i kapatın: parça bundan daha çok ısınınca fanlar hızlanır. Alışılmıştan daha serin olabilir, daha sıcak olamaz.";
+"Point at a part to see what it is and how warm it is." = "Ne olduğunu ve sıcaklığını görmek için bir parçanın üzerine gelin.";
+"Expected: up to %lld°" = "Beklenen: en çok %lld°";
+"macOS steers the fans again: they no longer answered." = "Fanlar yanıt vermediği için yeniden macOS yönetiyor.";
+"Update the helper service to set the fans" = "Fanları ayarlamak için yardımcı servisi güncelleyin";
+"Install the helper service to set the fans" = "Fanları ayarlamak için yardımcı servisi kurun";
+"macOS lets only an administrator set the fans, so your Mac password is asked once. Temperatures and speeds are shown without it." = "macOS fanları yalnızca bir yöneticinin ayarlamasına izin verir; bu yüzden Mac parolanız bir kez sorulur. Sıcaklıklar ve hızlar o olmadan da görünür.";
+"Processor" = "İşlemci";
+"Graphics" = "Grafik";
+"Heat Sink" = "Soğutucu";
+"Case Above the Keyboard" = "Klavyenin Üstündeki Kasa";
+"Underside" = "Alt Kasa";
+"Palm Rest" = "Avuç İçi Bölgesi";
+"Logic Board" = "Ana Kart";
+"Voltage Regulators" = "Voltaj Regülatörleri";
+"Thunderbolt Ports" = "Thunderbolt Kapıları";
+"Speakers" = "Hoparlörler";
+"Top" = "Üstten";
+"Seen from Below" = "Alttan Görünüm";
+"Seen from the Front" = "Önden Görünüm";
+"Drawing" = "Çizim";

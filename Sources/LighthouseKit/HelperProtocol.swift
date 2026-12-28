@@ -91,6 +91,8 @@ public enum HelperCmd {
     /// Helper build 5: Endpoint Security events through eslogger (see the helper's `ESWatcher`).
     public static let esWatch = "esWatch"
     public static let esSample = "esSample"
+    /// Helper build 7: the fans, args = `FanWish.json`; without them it only answers who steers.
+    public static let fans = "fans"
     public static let runDiagnostics = "diagnostics"
 }
 

@@ -12,6 +12,8 @@ enum SelfTest {
             if !ok { allOK = false }
         }
 
+        FanSelfTest.run { check($0, $1, $2) }
+
         // Protected paths
         check("protected: /System", Paths.isProtected("/System/Library/Kernels"))
         check("protected: home folder", Paths.isProtected("/Users/someone"))

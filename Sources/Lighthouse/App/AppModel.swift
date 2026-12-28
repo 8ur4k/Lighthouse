@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case overview, network, performance, storage, devices, sound, wheel, security, rules, activity, installs, lab, dpi, replay, connect, selfControl, assistant
+    case overview, network, performance, storage, devices, sound, wheel, heat, security, rules, activity, installs, lab, dpi, replay, connect, selfControl, assistant
     /// A script module (`AppModel.userModuleID` says which).
     case custom
     /// The Modules screen: add, remove and make modules (takes over the sidebar like the Assistant).
@@ -18,6 +18,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return String(localized: "Devices")
         case .sound: return String(localized: "Sound Mixer")
         case .wheel: return String(localized: "Mouse Wheel")
+        case .heat: return String(localized: "Temperatures & Fans")
         case .installs: return String(localized: "Install Detective")
         case .lab: return String(localized: "Analysis Lab")
         case .security: return String(localized: "Security")
@@ -41,6 +42,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return "cable.connector"
         case .sound: return "slider.vertical.3"
         case .wheel: return "computermouse.fill"
+        case .heat: return "fan.fill"
         case .installs: return "shippingbox.and.arrow.backward.fill"
         case .lab: return "testtube.2"
         case .security: return "lock.shield.fill"
@@ -64,6 +66,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .devices: return .cyan
         case .sound: return .pink
         case .wheel: return .green
+        case .heat: return .orange
         case .installs: return .brown
         case .lab: return .teal
         case .security: return .red
@@ -174,6 +177,7 @@ final class AppModel {
     let connect = ConnectClient()
     let mixer = AudioMixer()
     let wheel = WheelModel()
+    let heat = HeatModel()
     let installs = InstallDetective()
     let lab = LabModel()
     let selfControl = SelfMonitor()
@@ -251,6 +255,7 @@ final class AppModel {
                 try? await self.helper.setPolicy(self.effectivePolicy)
                 if self.helper.fsWatching || self.installs.isRecording { await self.helper.syncFS() }
             }
+            self.heat.connected()
             self.log(.system, String(localized: "Helper service connected"), detail: String(localized: "Advanced monitoring and control features are on."), dedupe: "helper-up")
         }
         helper.start()

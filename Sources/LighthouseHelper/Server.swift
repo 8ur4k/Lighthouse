@@ -13,6 +13,9 @@ final class HelperServer: @unchecked Sendable {
     let capture = CaptureEngine()
     let fs = FSWatcher()
     let es = ESWatcher()
+    let fans: FanKeeper
+    /// The connection that asked for the fans; without it macOS gets them back.
+    private var fanClient: ObjectIdentifier?
 
     private var server: UnixSocketServer?
     private let lock = NSLock()
@@ -41,6 +44,7 @@ final class HelperServer: @unchecked Sendable {
         self.socketPath = socketPath
         self.privileged = privileged
         self.leafHash = CodeSign.ownLeafCertificateHash()
+        self.fans = FanKeeper(mark: privileged ? WT.helperStateDir + "/fans-held" : nil)
     }
 
     // MARK: Lifecycle
@@ -62,6 +66,7 @@ final class HelperServer: @unchecked Sendable {
         if privileged {
             enforcer.start()
             capture.start()
+            fans.start()
         }
         let s = UnixSocketServer(path: socketPath, mode: 0o600, owner: allowedUID)
         s.onAccept = { [weak self] conn in self?.accept(conn) }
@@ -84,6 +89,7 @@ final class HelperServer: @unchecked Sendable {
         capture.stop()
         fs.stop()
         es.stop()
+        fans.shutdown()
         if privileged { enforcer.shutdown() }
         server?.stop()
         Log.write("helper stopped")
@@ -133,7 +139,18 @@ final class HelperServer: @unchecked Sendable {
         lock.lock()
         clients.removeValue(forKey: key)
         let empty = clients.isEmpty
+        let heldFans = fanClient == key
+        if heldFans { fanClient = nil }
         lock.unlock()
+        if heldFans {
+            work.async {
+                // the app may be back already with a wish of its own
+                self.lock.lock()
+                let free = self.fanClient == nil
+                self.lock.unlock()
+                if free { _ = try? self.fans.set(.automatic) }
+            }
+        }
         if empty {
             capture.setWatch([])
             fs.stop()
@@ -303,6 +320,21 @@ final class HelperServer: @unchecked Sendable {
                 }
                 self.es.stop()
                 return ["enabled": false]
+            }
+        case HelperCmd.fans:
+            // Without a wish: who steers them now.
+            respond(c, id, background: true) {
+                guard args["mode"] != nil else { return self.fans.current() }
+                try self.requireRoot()
+                guard let wish = FanWish(json: args) else { throw HelperFailure("The wish for the fans could not be read") }
+                let state = try self.fans.set(wish)
+                let key = ObjectIdentifier(c)
+                self.lock.lock()
+                let gone = self.clients[key] == nil
+                self.fanClient = wish == .automatic || gone ? nil : key
+                self.lock.unlock()
+                if gone { _ = try? self.fans.set(.automatic) }
+                return state
             }
         case HelperCmd.esSample:
             respond(c, id) { self.es.sample() }

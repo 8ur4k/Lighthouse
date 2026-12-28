@@ -111,6 +111,7 @@ extension AppModel {
         case .devices: if !selfControl.storedOff(.devices) { devices.start() }
         case .sound: if !selfControl.storedOff(.mixer) { mixer.start() }
         case .wheel: wheel.start()
+        case .heat: heat.start()
         case .security:
             if registry.started.contains(.security) {
                 if !selfControl.storedOff(.security) { security.resumeWatching() }
@@ -136,6 +137,7 @@ extension AppModel {
         case .devices: devices.stop()
         case .sound: mixer.stop()
         case .wheel: wheel.stop()
+        case .heat: heat.stop()
         case .security: security.pauseWatching(); scheduleSecurityAudit()
         case .rules: pushPolicy()
         case .installs: installs.suspend()

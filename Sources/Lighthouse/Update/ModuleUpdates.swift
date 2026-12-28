@@ -28,7 +28,7 @@ final class ModuleUpdates {
         /// The sections this module works for.
         var sections: [AppSection] {
             switch self {
-            case .helper: return [.network, .rules, .installs]
+            case .helper: return [.network, .rules, .installs, .heat]
             case .dpi: return [.dpi]
             case .replay: return [.replay]
             case .connect: return [.connect]
@@ -50,7 +50,7 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return String(localized: "The service runs under Lighthouse's own name; the old service of a copy from before is removed while installing.")
+                return String(localized: "Sets the speed of the fans for Temperatures & Fans.")
             case .dpi:
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:

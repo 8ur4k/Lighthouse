@@ -203,6 +203,7 @@ enum DemoData {
                 case .installs: app.installs.shownReport = t == "report" ? app.installs.reports.first?.id : nil
                 case .lab: app.lab.shownRun = t == "report" ? app.lab.runs.first?.id : nil
                 case .replay: app.replay.playing = t == "play" ? app.replay.recordings.first : nil
+                case .heat: app.heat.setHand(t == "hand" ? 0.15 : nil); app.heat.setOwn(t == "own")
                 case .selfControl:
                     if let v = SelfControlTab(rawValue: t) { app.selfControlTab = v }
                     // selfControl/features/replay,interface: those cards open.

@@ -9,7 +9,7 @@ import LighthouseReplayKit
 /// starts nothing, shows nothing (sidebar, Overview cards, AI tools, attention marks) and gives back what only it used:
 /// its services are removed and macOS permissions no other module needs are reset.
 enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
-    case network, performance, storage, devices, sound, wheel, security, rules, installs, lab, dpi, replay, connect
+    case network, performance, storage, devices, sound, wheel, heat, security, rules, installs, lab, dpi, replay, connect
     var id: String { rawValue }
 
     var section: AppSection {
@@ -20,6 +20,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .devices: return .devices
         case .sound: return .sound
         case .wheel: return .wheel
+        case .heat: return .heat
         case .security: return .security
         case .rules: return .rules
         case .installs: return .installs
@@ -47,6 +48,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .devices: return String(localized: "Bluetooth devices and their batteries, nearby device radar, USB, displays, camera and microphone use.")
         case .sound: return String(localized: "A volume for every app, drawn like Control Center, and microphone priority.")
         case .wheel: return String(localized: "One notch of the mouse wheel is always one whole step: no lost or skipped items in games, in the apps you choose.")
+        case .heat: return String(localized: "A heat map of the inside of this Mac, the temperature of every part, and the speed of the fans, by itself or by hand.")
         case .security: return String(localized: "Suspicious startup items, browser extensions, privacy permissions and security settings.")
         case .rules: return String(localized: "Internet blocks, speed limits, domain blocks and alert rules.")
         case .installs: return String(localized: "Records what an installer really puts on the Mac and removes it without leftovers.")
@@ -74,6 +76,7 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
         case .devices: return [ModuleNeed(.bluetooth)]
         case .sound: return [ModuleNeed(.systemAudio)]
         case .wheel: return [ModuleNeed(.accessibility)]
+        case .heat: return [ModuleNeed(.helper, optional: true)]   // only to set the fans
         case .security: return [ModuleNeed(.fullDiskAccess)]
         case .rules: return [ModuleNeed(.helper)]
         case .installs: return [ModuleNeed(.helper), ModuleNeed(.helperDiskAccess)]
@@ -85,7 +88,13 @@ enum LHModule: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     /// Order in the sidebar and the Modules window.
-    static var ordered: [LHModule] { allCases }
+    static var ordered: [LHModule] {
+        #if arch(x86_64)
+        return allCases.filter { $0 != .lab }   // Apple runs macOS in a virtual machine only on its own chips
+        #else
+        return allCases
+        #endif
+    }
 }
 
 struct ModuleNeed: Hashable {
@@ -195,7 +204,7 @@ final class ModuleRegistry {
             if let i = args.firstIndex(of: "--demo-modules"), i + 1 < args.count {
                 installed = Set(args[i + 1].split(separator: ",").compactMap { LHModule(rawValue: String($0)) })
             } else {
-                installed = Set(LHModule.allCases)
+                installed = Set(LHModule.ordered)
             }
             return
         }
@@ -205,8 +214,8 @@ final class ModuleRegistry {
             return
         }
         if existingUser {
-            var set = Set(LHModule.allCases)
-            set.subtract([.wheel, .connect])   // came after modules: nobody used them before
+            var set = Set(LHModule.ordered)
+            set.subtract([.wheel, .heat, .connect])   // came after modules: nobody used them before
             let fm = FileManager.default
             if !fm.fileExists(atPath: DPI.plistPath) && !fm.fileExists(atPath: DPI.installPath) { set.remove(.dpi) }
             if !fm.fileExists(atPath: Replay.plistURL.path) && !fm.fileExists(atPath: Replay.bundleURL.path) { set.remove(.replay) }

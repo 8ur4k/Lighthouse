@@ -18,7 +18,9 @@ let package = Package(
         .systemLibrary(name: "CPcap", path: "Sources/CPcap"),
 
         // Shared code: JSON values, IPC framing, nettop parsing, protocol definitions
-        .target(name: "LighthouseKit", path: "Sources/LighthouseKit"),
+        .target(name: "LighthouseKit", dependencies: ["CHeat"], path: "Sources/LighthouseKit"),
+        // Temperatures and fans: the system controller and the sensors macOS names itself (its functions are C only)
+        .target(name: "CHeat", path: "Sources/CHeat", linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]),
 
         // The SwiftUI application
         .executableTarget(
@@ -47,7 +49,7 @@ let package = Package(
         // Root launchd daemon: firewall (pf/dummynet), packet attribution, privileged actions
         .executableTarget(
             name: "LighthouseHelper",
-            dependencies: ["LighthouseKit", "CPcap"],
+            dependencies: ["LighthouseKit", "CPcap", "CHeat"],
             path: "Sources/LighthouseHelper",
             linkerSettings: [.linkedFramework("Security")]
         ),

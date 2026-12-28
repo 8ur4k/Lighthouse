@@ -8,11 +8,29 @@ BUILD="$(tr -d '[:space:]' < BUILD_NUMBER)"
 ROOT="$(pwd)"
 
 echo "▸ Building ($CONFIG) — version $VERSION ($BUILD)"
-for P in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseConnect LighthouseLab lighthouse-mcp; do
-  swift build --build-system native -c "$CONFIG" --product "$P" 2>&1 | grep -E "error:|warning: unre|Compiling|Build of" | grep -v "Swift 6 language mode" || true
-done
-BIN="$(swift build --build-system native -c "$CONFIG" --show-bin-path 2>/dev/null)"
-for f in Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseConnect LighthouseLab lighthouse-mcp; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
+ALL=(Lighthouse LighthouseHelper LighthouseDPI LighthouseReplay LighthouseConnect LighthouseLab lighthouse-mcp)
+build() {   # architecture, folder, products
+  local ARCH="$1" DIR="$2"; shift 2
+  for P in "$@"; do
+    swift build --build-system native --arch "$ARCH" --scratch-path "$DIR" -c "$CONFIG" --product "$P" 2>&1 | grep -E "error:|warning: unre|Compiling|Build of" | grep -v "Swift 6 language mode" || true
+  done
+}
+BIN=.build/arm64-apple-macosx/$CONFIG
+build arm64 .build "${ALL[@]}"
+for f in "${ALL[@]}"; do [ -x "$BIN/$f" ] || { echo "✗ $f did not build"; exit 1; }; done
+# Release builds also run on Macs with an Intel processor. The Lab does not: only Apple's own chips run macOS in a virtual machine.
+if [ "$CONFIG" = release ]; then
+  INTEL=.build/intel/x86_64-apple-macosx/release
+  BOTH=.build/universal
+  rm -rf "$BOTH"; mkdir -p "$BOTH"
+  build x86_64 .build/intel $(printf '%s\n' "${ALL[@]}" | grep -v LighthouseLab)
+  for f in "${ALL[@]}"; do
+    if [ "$f" = LighthouseLab ]; then cp "$BIN/$f" "$BOTH/$f"; continue; fi
+    [ -x "$INTEL/$f" ] || { echo "✗ $f did not build for Intel"; exit 1; }
+    lipo -create "$BIN/$f" "$INTEL/$f" -output "$BOTH/$f"
+  done
+  BIN="$BOTH"
+fi
 
 APP="$ROOT/dist/Lighthouse.app"
 rm -rf "$APP"

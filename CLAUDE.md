@@ -402,6 +402,20 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `Lighthouse --wheel-selftest`: arithmetic and matching; with Accessibility (granted to the terminal it runs from) also
   notches posted to its own small window through a real tap.
 
+## Temperatures & Fans notes
+- For every Mac of Apple, nothing else (his decision, 2026-12-28). Comes from PharOS (fans, heat map); its folder is only read.
+- `LighthouseKit/Heat.swift`: `HeatSensors` finds the sensors (system controller through `CHeat`, on the M1 the names macOS
+  gives), `FanLaw` the arithmetic of pharos-fans.c. A new chip: add its keys to `chips` (source: exelban/stats, MIT); until
+  then its Tp/Te/Tg keys are averaged. Reading needs no rights.
+- `LighthouseHelper/FanKeeper`: the only place that writes to the fans; the helper takes a wish (auto / hand + level / targets),
+  never a key. Fans go back to macOS when the app's connection ends, a fan or the sensors stop answering, and at the helper's
+  next start if it was killed (`fans-held`). M3 and M4 refuse until `Ftst` is 1 (known from others, not tried here).
+- `Heat/HeatMaps.swift`: places measured in Apple's repair manuals (support.apple.com, "Logic Board"). Never guess a place: a
+  Mac without a map gets `drawing(of:)`, which says so. Without a map now: MacBook Pro PROLED, 14" M3, 13" M2 and Intel 13",
+  Mac Studio, Mac Pro, Mac mini M2, M4 Pro, M5 Pro and M6. Look at one with `--demo --demo-mac <model>`.
+- `Lighthouse --heat-selftest`: maps and sensors, writes nothing. The fan part: `LighthouseHelper --selftest` (made-up fans).
+- Release builds are universal (arm64 + x86_64, `scripts/build.sh`); the Lab is arm64 only and hidden on Intel.
+
 ## Install Detective (1.5) notes
 - `Installs/InstallDetective`: auto triggers cost nothing (NSWorkspace mount / launch notifications, a vnode watch on
   /Applications and ~/Applications; disk images checked with DiskArbitration, model "Disk Image"). A recording turns on the
