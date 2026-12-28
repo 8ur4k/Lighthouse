@@ -162,6 +162,14 @@ final class HeatModel {
     /// The speed the fans have now, as a part of their way.
     var level: Double { fans.isEmpty ? 0 : fans.map(\.level).reduce(0, +) / Double(fans.count) }
 
+    /// The real speed as a part of the fastest one. The slowest speed a Mac allows is not 0: that is a fan standing still.
+    var turning: Double { fans.isEmpty ? 0 : fans.map { min(1, $0.now / $0.fastest) }.reduce(0, +) / Double(fans.count) }
+    /// The slowest speed on the same scale.
+    var slowest: Double { fans.isEmpty ? 0 : fans.map { $0.slowest / $0.fastest }.reduce(0, +) / Double(fans.count) }
+    /// From the way between slowest and fastest to that scale and back.
+    func shown(_ level: Double) -> Double { slowest + level * (1 - slowest) }
+    func level(shown: Double) -> Double { (shown - slowest) / max(0.01, 1 - slowest) }
+
     func setHand(_ level: Double?) {
         let level = level.map { (min(1, max(0, $0)) * 100).rounded() / 100 }
         guard level != hand else { return }

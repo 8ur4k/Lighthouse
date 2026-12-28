@@ -413,6 +413,7 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - Automatic writes nothing to the fans, ever (his rule, 2026-12-29); own temperatures and a speed by hand are not Automatic, and
   only one of the three is on. The red line is macOS's own speed, not ours: `F0Tg` tells it only while macOS steers, so
   `FanHabit` watches it (every 10 s, 1 s with the screen open) and remembers it by warmth. He may go below the line.
+  Percentages are of the fastest speed (his Mac mini idles at 1700 of 4499 = 38%); 0% of the way looked broken to him.
 - `Heat/HeatMaps.swift`: places measured in Apple's repair manuals (support.apple.com, "Logic Board"). Never guess a place: a
   Mac without a map gets `drawing(of:)`, which says so. Without a map now: MacBook Pro PROLED, 14" M3, 13" M2 and Intel 13",
   Mac Studio, Mac Pro, Mac mini M2, M4 Pro, M5 Pro and M6. Look at one with `--demo --demo-mac <model>`.
