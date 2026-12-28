@@ -4431,14 +4431,10 @@
 "How warm every part of this Mac is, and how fast its fans turn." = "Bu Mac'in her parçasının ne kadar sıcak olduğu ve fanlarının ne kadar hızlı döndüğü.";
 "This Mac does not tell any temperature." = "Bu Mac hiçbir sıcaklığı bildirmiyor.";
 "Fan Speed" = "Fan Hızı";
-"The red line shows what the heat asks for. 0% is the slowest speed this Mac allows. When Lighthouse quits, macOS steers the fans again." = "Kırmızı çizgi ısının istediği hızı gösterir. %0, bu Mac'in izin verdiği en yavaş hızdır. Lighthouse kapanınca fanları yeniden macOS yönetir.";
-"The fans follow the temperatures you set below." = "Fanlar aşağıda ayarladığınız sıcaklıklara uyar.";
-"macOS steers the fans itself." = "Fanları macOS kendisi yönetiyor.";
 "%lld rpm" = "%lld dev/dk";
 "Heat Map" = "Isı Haritası";
 "Temperatures" = "Sıcaklıklar";
 "The inside of this model has not been measured yet, so the parts stand side by side, not in their real places." = "Bu modelin içi henüz ölçülmedi; bu yüzden parçalar gerçek yerlerinde değil, yan yana duruyor.";
-"Turn Automatic off to set a temperature for each part: the fans turn faster when it gets warmer than that. It can be colder than usual, not warmer." = "Her parçaya bir sıcaklık belirlemek için Otomatik'i kapatın: parça bundan daha çok ısınınca fanlar hızlanır. Alışılmıştan daha serin olabilir, daha sıcak olamaz.";
 "Point at a part to see what it is and how warm it is." = "Ne olduğunu ve sıcaklığını görmek için bir parçanın üzerine gelin.";
 "Expected: up to %lld°" = "Beklenen: en çok %lld°";
 "macOS steers the fans again: they no longer answered." = "Fanlar yanıt vermediği için yeniden macOS yönetiyor.";
@@ -4459,3 +4455,9 @@
 "Seen from Below" = "Alttan Görünüm";
 "Seen from the Front" = "Önden Görünüm";
 "Drawing" = "Çizim";
+"The red line is the speed macOS usually chooses when this Mac is this warm. It is learned while macOS steers, because macOS does not tell it now. When Lighthouse quits, macOS steers the fans again." = "Kırmızı çizgi, bu Mac bu kadar sıcakken macOS'un genellikle seçtiği hızdır. macOS bunu şu an bildirmediği için, fanları kendisi yönetirken izlenerek öğrenilir. Lighthouse kapanınca fanları yeniden macOS yönetir.";
+"This Mac has not been this warm yet while macOS steered, so the red line only shows the nearest speed known. Switch to Automatic if you are not sure." = "macOS fanları yönetirken bu Mac henüz bu sıcaklıkta görülmedi; kırmızı çizgi yalnızca bilinen en yakın hızı gösteriyor. Emin değilseniz Otomatik'e geçin.";
+"Lighthouse steers the fans by the temperatures you set below." = "Fanları, aşağıda ayarladığınız sıcaklıklara göre Lighthouse yönetiyor.";
+"macOS steers the fans by itself. Lighthouse changes nothing." = "Fanları macOS kendisi yönetiyor. Lighthouse hiçbir şeyi değiştirmiyor.";
+"My Own Temperatures" = "Kendi Sıcaklıklarım";
+"With your own temperatures Lighthouse steers the fans instead of macOS: they turn faster when a part gets warmer than you set. It can be colder than usual, not warmer." = "Kendi sıcaklıklarınız açıkken fanları macOS yerine Lighthouse yönetir: bir parça ayarladığınızdan daha çok ısınınca fanlar hızlanır. Alışılmıştan daha serin olabilir, daha sıcak olamaz.";

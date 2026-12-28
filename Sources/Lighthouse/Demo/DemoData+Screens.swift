@@ -284,7 +284,7 @@ extension DemoData {
         let degrees: [HeatPart: Double] = [.processor: 84, .graphics: 62, .storage: 43, .board: 47, .power: 71, .thunderbolt: 39, .wireless: 41,
                                          .heatsink: 56, .battery: 34, .speakers: 38, .bottom: 36]
         app.heat.showDemo(parts: degrees.mapValues { HeatSensors.Reading(sensors: ["demo": $0]) },
-                          fans: [FanReading(id: 0, now: 3300, slowest: 2317, fastest: 6800, byHand: false), FanReading(id: 1, now: 3470, slowest: 2317, fastest: 6800, byHand: false)], needed: 0.47)
+                          fans: [FanReading(id: 0, now: 3300, slowest: 2317, fastest: 6800, byHand: false), FanReading(id: 1, now: 3470, slowest: 2317, fastest: 6800, byHand: false)], usual: 0.47)
     }
 
     // MARK: Mouse wheel

@@ -6,19 +6,21 @@ enum FanSelfTest {
     private final class Mac {
         var speed = [1700.0, 1700], held = [false, false], degrees = 50.0, refusals = 0, paused = false, canPause = true, answers = true
         var sensor = true
-        var largest = 0.0
+        var largest = 0.0, writes = 0
         func hardware() -> FanKeeper.Hardware {
             FanKeeper.Hardware(
                 fans: { (0..<2).map { FanReading(id: $0, now: self.speed[$0], slowest: 1700, fastest: 4500, byHand: self.held[$0]) } },
                 heat: { self.sensor ? [.processor: self.degrees, .storage: 40] : [:] },
                 pressed: { 0 },
                 turn: { fan, speed in
+                    self.writes += 1
                     guard self.answers, self.held[fan] else { return 0x82 }
                     self.largest = max(self.largest, abs(speed - self.speed[fan]))
                     self.speed[fan] = speed
                     return 0
                 },
                 hold: { fan, on in
+                    self.writes += 1
                     if on, self.refusals > 0 {
                         if self.paused { self.refusals -= 1 }
                         return 0x82
@@ -26,7 +28,7 @@ enum FanSelfTest {
                     self.held[fan] = on
                     return 0
                 },
-                pause: { on in guard self.canPause else { return false }; self.paused = on; return true },
+                pause: { on in self.writes += 1; guard self.canPause else { return false }; self.paused = on; return true },
                 rest: { _ in })
         }
     }
@@ -40,6 +42,12 @@ enum FanSelfTest {
             let end = now + seconds
             while now < end { now += k.tick(at: now) ?? 0.1 }
         }
+
+        // Automatic is macOS alone: at the start, when asked for and as time goes by, however hot it is.
+        let untouched = Mac(), idle = FanKeeper(mark: mark) { untouched.hardware() }
+        untouched.degrees = 100
+        idle.start(); _ = try? idle.set(.automatic); run(idle, 60); idle.shutdown()
+        check("fans: Automatic writes nothing", untouched.writes == 0 && untouched.held == [false, false], "\(untouched.writes)")
 
         let mac = Mac(), k = make(mac)
         try? k.change(.hand(1), at: now)

@@ -150,13 +150,17 @@ public struct FanReading: Sendable, Equatable, Identifiable {
     public var fastest: Double
     /// Somebody else than macOS decides about it.
     public var byHand: Bool
+    /// The speed it is told to have; macOS's own choice as long as nobody else decides.
+    public var asked: Double
 
-    public init(id: Int, now: Double, slowest: Double, fastest: Double, byHand: Bool) {
-        self.id = id; self.now = now; self.slowest = slowest; self.fastest = fastest; self.byHand = byHand
+    public init(id: Int, now: Double, slowest: Double, fastest: Double, byHand: Bool, asked: Double? = nil) {
+        self.id = id; self.now = now; self.slowest = slowest; self.fastest = fastest; self.byHand = byHand; self.asked = asked ?? now
     }
 
     /// The part of the way from the slowest speed to the fastest.
-    public var level: Double { min(1, max(0, (now - slowest) / (fastest - slowest))) }
+    public var level: Double { part(now) }
+    public var askedLevel: Double { part(asked) }
+    private func part(_ speed: Double) -> Double { min(1, max(0, (speed - slowest) / (fastest - slowest))) }
 
     static func number(_ key: String) -> Double? {
         var v = 0.0
@@ -169,7 +173,7 @@ public struct FanReading: Sendable, Equatable, Identifiable {
     public static func all() -> [FanReading] {
         (0..<Int(number("FNum") ?? 0)).compactMap { i in
             guard let now = number("F\(i)Ac"), let least = number("F\(i)Mn"), let most = number("F\(i)Mx"), most > least else { return nil }
-            return FanReading(id: i, now: now, slowest: least, fastest: most, byHand: modeKey(i).flatMap(number) == 1)
+            return FanReading(id: i, now: now, slowest: least, fastest: most, byHand: modeKey(i).flatMap(number) == 1, asked: number("F\(i)Tg"))
         }
     }
 }

@@ -410,6 +410,9 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
 - `LighthouseHelper/FanKeeper`: the only place that writes to the fans; the helper takes a wish (auto / hand + level / targets),
   never a key. Fans go back to macOS when the app's connection ends, a fan or the sensors stop answering, and at the helper's
   next start if it was killed (`fans-held`). M3 and M4 refuse until `Ftst` is 1 (known from others, not tried here).
+- Automatic writes nothing to the fans, ever (his rule, 2026-12-29); own temperatures and a speed by hand are not Automatic, and
+  only one of the three is on. The red line is macOS's own speed, not ours: `F0Tg` tells it only while macOS steers, so
+  `FanHabit` watches it (every 10 s, 1 s with the screen open) and remembers it by warmth. He may go below the line.
 - `Heat/HeatMaps.swift`: places measured in Apple's repair manuals (support.apple.com, "Logic Board"). Never guess a place: a
   Mac without a map gets `drawing(of:)`, which says so. Without a map now: MacBook Pro PROLED, 14" M3, 13" M2 and Intel 13",
   Mac Studio, Mac Pro, Mac mini M2, M4 Pro, M5 Pro and M6. Look at one with `--demo --demo-mac <model>`.

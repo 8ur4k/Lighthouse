@@ -34,15 +34,15 @@ struct HeatView: View {
     // MARK: Fans
 
     private var fanCard: some View {
-        let hand = heat.hand, value = hand ?? heat.level, low = hand.map { $0 < heat.needed } ?? false
+        let hand = heat.hand, value = hand ?? heat.level, low = hand.map { $0 < heat.usual ?? 0 } ?? false
         return Card {
             VStack(alignment: .leading, spacing: 12) {
                 CardHeader(title: String(localized: "Fan Speed"), symbol: "fan.fill", tint: .cyan, subtitle: revolutions) {
-                    Toggle("Automatic", isOn: Binding(get: { hand == nil }, set: { heat.setHand($0 ? nil : heat.level) }))
+                    Toggle("Automatic", isOn: Binding(get: { heat.automatic }, set: { if $0 { heat.setAutomatic() } else { heat.setHand(heat.level) } }))
                         .toggleStyle(.switch).controlSize(.small).disabled(!heat.canSteer)
                 }
                 HStack(spacing: 12) {
-                    FanSlider(value: value, needed: hand == nil ? nil : heat.needed) { heat.setHand($0) }
+                    FanSlider(value: value, usual: hand == nil ? nil : heat.usual) { heat.setHand($0) }
                         .disabled(hand == nil || !heat.canSteer)
                         .opacity(hand == nil ? 0.6 : 1)
                         .accessibilityElement().accessibilityLabel(Text("Fan Speed")).accessibilityValue(Text(percent(value)))
@@ -56,8 +56,12 @@ struct HeatView: View {
     }
 
     private var hint: String {
-        if heat.hand != nil { return String(localized: "The red line shows what the heat asks for. 0% is the slowest speed this Mac allows. When Lighthouse quits, macOS steers the fans again.") }
-        return heat.settings.own ? String(localized: "The fans follow the temperatures you set below.") : String(localized: "macOS steers the fans itself.")
+        if heat.hand != nil {
+            return heat.usualSure
+                ? String(localized: "The red line is the speed macOS usually chooses when this Mac is this warm. It is learned while macOS steers, because macOS does not tell it now. When Lighthouse quits, macOS steers the fans again.")
+                : String(localized: "This Mac has not been this warm yet while macOS steered, so the red line only shows the nearest speed known. Switch to Automatic if you are not sure.")
+        }
+        return heat.settings.own ? String(localized: "Lighthouse steers the fans by the temperatures you set below.") : String(localized: "macOS steers the fans by itself. Lighthouse changes nothing.")
     }
 
     private var revolutions: String {
@@ -91,12 +95,12 @@ struct HeatView: View {
             VStack(alignment: .leading, spacing: 14) {
                 CardHeader(title: String(localized: "Temperatures"), symbol: "list.bullet", tint: .green) {
                     if steered {
-                        Toggle("Automatic", isOn: Binding(get: { !own }, set: { heat.setOwn(!$0) }))
+                        Toggle("My Own Temperatures", isOn: Binding(get: { own }, set: { heat.setOwn($0) }))
                             .toggleStyle(.switch).controlSize(.small).disabled(!heat.canSteer)
                     }
                 }
                 if steered {
-                    Text("Turn Automatic off to set a temperature for each part: the fans turn faster when it gets warmer than that. It can be colder than usual, not warmer.")
+                    Text("With your own temperatures Lighthouse steers the fans instead of macOS: they turn faster when a part gets warmer than you set. It can be colder than usual, not warmer.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 28), GridItem(.flexible())], spacing: 14) {
@@ -127,10 +131,10 @@ struct HeatView: View {
     }
 }
 
-/// A slider with a red line at what the heat asks for, and red all the way up to it while the handle is below.
+/// A slider with a red line at the speed macOS would choose, and red all the way up to it while the handle is below.
 struct FanSlider: View {
     var value: Double
-    var needed: Double?
+    var usual: Double?
     var onChange: (Double) -> Void
     @Environment(\.isEnabled) private var enabled
     private static let knob: CGFloat = 18
@@ -142,9 +146,9 @@ struct FanSlider: View {
             ZStack(alignment: .topLeading) {
                 Capsule().fill(Color.primary.opacity(0.14)).frame(height: 6).offset(y: middle - 3)
                 Capsule().fill(Color.cyan.gradient).frame(width: x(value), height: 6).offset(y: middle - 3)
-                if let needed {
-                    if needed > value { Rectangle().fill(Color.red).frame(width: x(needed) - x(value), height: 6).offset(x: x(value), y: middle - 3) }
-                    Capsule().fill(Color.red).frame(width: 3, height: Self.knob).offset(x: x(needed) - 1.5, y: middle - r)
+                if let usual {
+                    if usual > value { Rectangle().fill(Color.red).frame(width: x(usual) - x(value), height: 6).offset(x: x(value), y: middle - 3) }
+                    Capsule().fill(Color.red).frame(width: 3, height: Self.knob).offset(x: x(usual) - 1.5, y: middle - r)
                 }
                 Circle().fill(.white).shadow(color: .black.opacity(0.3), radius: 1.5, y: 0.5).frame(width: Self.knob, height: Self.knob).offset(x: x(value) - r, y: middle - r)
             }

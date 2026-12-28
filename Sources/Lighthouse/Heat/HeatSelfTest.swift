@@ -19,6 +19,15 @@ enum HeatSelfTest {
         let drawing = HeatMaps.drawing(of: HeatPart.allCases)
         check("the drawing holds every part", drawing.spots.count == HeatPart.allCases.count && drawing.spots.allSatisfy { drawing.frame.contains($0.box) })
 
+        var habit = FanHabit()
+        check("macOS's speed: nothing known yet", habit.level(50) == nil)
+        habit.learn(52, 0); habit.learn(91, 0.8)
+        check("macOS's speed: as seen", habit.level(54)! == (0, true) && habit.level(90)! == (0.8, true))
+        check("macOS's speed: between two", habit.level(70)!.sure && abs(habit.level(70)!.level - 0.4) < 0.01)
+        check("macOS's speed: warmer than seen is not sure", habit.level(99)! == (0.8, false))
+        for _ in 0..<30 { habit.learn(52, 0.2) }
+        check("macOS's speed: follows a change", abs(habit.level(52)!.level - 0.2) < 0.01)
+
         let parts = HeatSensors().read()
         print("\(HeatModel.model), \(HeatSensors.text("machdep.cpu.brand_string")), map: \(HeatMaps.faces(HeatModel.model) != nil ? "yes" : "no")")
         for part in HeatPart.allCases { if let r = parts[part] { print("  \(part.rawValue): \(Int(r.now))°  \(r.sensors.count) sensors") } }
