@@ -4425,7 +4425,7 @@
 "This microphone has no level that can be changed." = "Bu mikrofonun değiştirilebilen bir seviyesi yok.";
 
 /* Temperatures & Fans */
-"Sets the speed of the fans for Temperatures & Fans." = "Sıcaklık ve Fanlar için fanların hızını ayarlar.";
+"Sets the speed of the fans for Temperatures & Fans, and changes it gently in both directions." = "Sıcaklık ve Fanlar için fanların hızını ayarlar; hızlanırken de yavaşlarken de yumuşak geçer.";
 "Temperatures & Fans" = "Sıcaklık ve Fanlar";
 "A heat map of the inside of this Mac, the temperature of every part, and the speed of the fans, by itself or by hand." = "Bu Mac'in içinin ısı haritası, her parçanın sıcaklığı ve fanların hızı; kendiliğinden ya da elle.";
 "How warm every part of this Mac is, and how fast its fans turn." = "Bu Mac'in her parçasının ne kadar sıcak olduğu ve fanlarının ne kadar hızlı döndüğü.";

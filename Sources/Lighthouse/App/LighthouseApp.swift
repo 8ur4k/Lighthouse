@@ -136,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             exit(ok ? 0 : 1)
         }
         if args.contains("--heat-selftest") { exit(HeatSelfTest.run() ? 0 : 1) }   // maps and sensors; writes nothing
+        if args.contains("--fan-trial") { FanTrial.run() }   // turns the REAL fans to half speed and back, through the installed helper
         if args.contains("--wheel-selftest") {   // wheel events and app matching; with Accessibility also through a real tap
             let ok = MainActor.assumeIsolated { WheelSelfTest.run() }
             exit(ok ? 0 : 1)

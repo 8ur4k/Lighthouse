@@ -52,13 +52,19 @@ enum FanSelfTest {
         let mac = Mac(), k = make(mac)
         try? k.change(.hand(1), at: now)
         check("fans: held, with a mark for a killed helper", mac.held == [true, true] && fm.fileExists(atPath: mark), "\(mac.held)")
-        run(k, 2)
+        run(k, 3)
         check("fans: by hand on the way", mac.speed[0] > 2600 && mac.speed[0] < 3400, "\(mac.speed)")
-        run(k, 4)
+        run(k, 6)
         check("fans: by hand at full speed", mac.speed == [4500, 4500], "\(mac.speed)")
-        check("fans: small steps", mac.largest <= 71, "\(mac.largest)")
-        try? k.change(.hand(0), at: now); run(k, 6)
+        check("fans: small steps", mac.largest <= 43, "\(mac.largest)")
+        try? k.change(.hand(0), at: now); run(k, 9)
         check("fans: by hand at the slowest", mac.speed == [1700, 1700], "\(mac.speed)")
+
+        try? k.change(.hand(1), at: now); run(k, 9); mac.largest = 0
+        try? k.change(.automatic, at: now); run(k, 3)
+        check("fans: back to macOS slowly", mac.held == [true, true] && mac.speed[0] > 2600 && mac.speed[0] < 3800 && k.current() == FanWish.automatic.json, "\(mac.speed)")
+        run(k, 6)
+        check("fans: back to macOS without a jump", mac.held == [false, false] && mac.speed == [1700, 1700] && mac.largest <= 43 && !fm.fileExists(atPath: mark), "\(mac.speed) \(mac.largest)")
 
         try? k.change(.targets([:]), at: now); run(k, 60)
         check("fans: cool, so slowest", mac.speed == [1700, 1700], "\(mac.speed)")
@@ -84,7 +90,7 @@ enum FanSelfTest {
         let l = make(locked)
         try? l.change(.hand(0.5), at: now)
         check("fans: macOS's steering paused where it refuses", locked.held == [true, true] && locked.paused, "\(locked.held)")
-        try? l.change(.automatic, at: now)
+        try? l.change(.automatic, at: now); run(l, 9)
         check("fans: and goes on afterwards", locked.held == [false, false] && !locked.paused, "\(locked.held)")
 
         let closed = Mac(); closed.refusals = .max; closed.canPause = false

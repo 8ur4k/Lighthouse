@@ -50,7 +50,7 @@ final class ModuleUpdates {
         var notes: String {
             switch self {
             case .helper:
-                return String(localized: "Sets the speed of the fans for Temperatures & Fans.")
+                return String(localized: "Sets the speed of the fans for Temperatures & Fans, and changes it gently in both directions.")
             case .dpi:
                 return String(localized: "The DPI Bypass service runs under Lighthouse's own name; the old one is removed while installing.")
             case .replay:

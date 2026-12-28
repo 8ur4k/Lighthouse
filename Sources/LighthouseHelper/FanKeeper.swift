@@ -4,7 +4,8 @@ import LighthouseKit
 
 /// Holds the fans as long as the app asks for it. macOS steers them otherwise, and gets them back when the app asks, when
 /// the app is gone, when the helper ends or was killed, and when a sensor or a fan no longer answers.
-/// Speeds move in small steps, never at once; the arithmetic is `FanLaw`, the same as in PharOS.
+/// Speeds move in small steps, never at once, also on the way back to macOS: first to the speed macOS had chosen when it was
+/// asked to let go, then it steers again. Only when something is wrong are they given back at once. The arithmetic is `FanLaw`, the same as in PharOS.
 final class FanKeeper: @unchecked Sendable {
     /// What it reads and writes; the self test puts a made-up Mac here.
     struct Hardware {
@@ -33,7 +34,7 @@ final class FanKeeper: @unchecked Sendable {
     }
 
     /// Parts of the whole way in a second.
-    static let faster = 0.03, slower = 0.02, byHand = 0.25
+    static let faster = 0.03, slower = 0.02, byHand = 0.15
     static let step = 0.1
 
     private let queue = DispatchQueue(label: "wt.helper.fans", qos: .userInitiated)
@@ -45,6 +46,8 @@ final class FanKeeper: @unchecked Sendable {
     private(set) var wish = FanWish.automatic
     private var fans: [FanReading] = []
     private var paused = false
+    /// The level macOS had when the fans were taken, and whether they are on their way back to it.
+    private var home = 0.0, returning = false
     private var law = FanLaw()
     private var level = 0.0, wanted = 0.0
     private var last = 0.0, looked = 0.0
@@ -82,15 +85,16 @@ final class FanKeeper: @unchecked Sendable {
 
     static func clock() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 
-    private func state() -> JSONValue { wish.json }
+    private func state() -> JSONValue { returning ? FanWish.automatic.json : wish.json }
 
     // MARK: Steering
 
     func change(_ new: FanWish, at now: Double) throws {
         guard new != .automatic else {
-            if wish != .automatic { release("asked") }
+            if wish != .automatic { returning = true; wish = .hand(home) }
             return
         }
+        returning = false
         if wish == .automatic { try take(at: now) }
         // the heat is followed anew once nobody has looked at it for a while
         if case .targets = new { if case .targets = wish {} else { law = FanLaw(); looked = now - 1; wanted = level } }
@@ -102,6 +106,7 @@ final class FanKeeper: @unchecked Sendable {
         guard !fans.isEmpty else { throw HelperFailure("This Mac has no fan") }
         if let mark { FileManager.default.createFile(atPath: mark, contents: nil) }
         level = fans.map(\.level).max() ?? 0   // it goes on from where they are
+        home = fans.map(\.askedLevel).max() ?? 0
         told = [:]; lost = 0; last = now
         for fan in fans {
             var answer = hold(fan)
@@ -127,6 +132,7 @@ final class FanKeeper: @unchecked Sendable {
 
     private func release(_ why: String) {
         wish = .automatic
+        returning = false
         timer?.cancel(); timer = nil
         var done = true
         for fan in fans where hardware.hold(fan.id, false) != 0 { done = false }
@@ -175,6 +181,7 @@ final class FanKeeper: @unchecked Sendable {
             guard hardware.turn(fan.id, speed) == 0 else { release("a fan does not answer"); return nil }
             told[fan.id] = speed
         }
+        if returning, level == goal { release("asked"); return nil }
         return level != goal ? Self.step : max(Self.step, looked + 1 - now)
     }
 

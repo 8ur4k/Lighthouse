@@ -418,6 +418,8 @@ The owner is non‑technical and writes in Turkish; answer in Turkish.
   Mac without a map gets `drawing(of:)`, which says so. Without a map now: MacBook Pro PROLED, 14" M3, 13" M2 and Intel 13",
   Mac Studio, Mac Pro, Mac mini M2, M4 Pro, M5 Pro and M6. Look at one with `--demo --demo-mac <model>`.
 - `Lighthouse --heat-selftest`: maps and sensors, writes nothing. The fan part: `LighthouseHelper --selftest` (made-up fans).
+- `Lighthouse --fan-trial` (signed copy only, the helper checks it): REAL fans to the middle and back in small steps, prints the
+  speeds. Ask him first. Helper build 8 returns to macOS slowly too; at once only when something fails or the helper ends.
 - Release builds are universal (arm64 + x86_64, `scripts/build.sh`); the Lab is arm64 only and hidden on Intel.
 
 ## Install Detective (1.5) notes
