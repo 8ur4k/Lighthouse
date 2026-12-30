@@ -4394,7 +4394,7 @@
 "Accept only if the other computer shows the same code." = "Yalnızca diğer bilgisayar aynı kodu gösteriyorsa kabul et.";
 "%@ Speakers" = "%@ Hoparlörü";
 "%@ Microphone" = "%@ Mikrofonu";
-"Connected computers can use each other's speakers and microphones, and PharOS also the camera of this Mac." = "Bağlı bilgisayarlar birbirlerinin hoparlörünü ve mikrofonunu, PharOS ayrıca bu Mac'in kamerasını kullanabilir.";
+"No second pointer stays behind on this Mac while its mouse is on another computer." = "Bu Mac'in faresi başka bir bilgisayardayken burada ikinci bir imleç kalmaz.";
 "While they are connected, the speakers and microphones of the other computers appear in the sound settings of this Mac." = "Bağlı oldukları sürece diğer bilgisayarların hoparlörleri ve mikrofonları bu Mac'in ses ayarlarında görünür.";
 "Set Up…" = "Kur…";
 "Use the Main Computer's Sound" = "Ana Bilgisayarın Sesini Kullan";

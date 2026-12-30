@@ -165,6 +165,7 @@ final class Edges: @unchecked Sendable {
         CGEvent.tapEnable(tap: taking!, enable: true)
         CGAssociateMouseAndMouseCursorPosition(0)
         CGDisplayHideCursor(CGMainDisplayID())
+        looked = .now()
         pressed = []
         // What is held goes along.
         let held = CGEventSource.flagsState(.hidSystemState).rawValue
@@ -206,6 +207,22 @@ final class Edges: @unchecked Sendable {
         }
     }
     func show() { there { [self] in appear() } }
+
+    /// The screen has changed by itself; macOS may draw the pointer only a moment later.
+    func check() {
+        for wait in [0.05, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in there { [self] in keepHidden() } } }
+    }
+    private var looked = DispatchTime.now()
+    /// macOS draws a hidden pointer again when another app comes to the front or a menu bar slides in, although nobody has
+    /// asked for it: a second pointer that does nothing. Only hiding it anew helps; showing it first keeps the count right.
+    private func keepHidden() {
+        guard DispatchTime.now() > looked + 0.05 else { return }
+        looked = .now()
+        guard isHidden || lock.withLock({ isAway }), Self.isDrawn?() != 0 else { return }
+        CGDisplayShowCursor(CGMainDisplayID())
+        CGDisplayHideCursor(CGMainDisplayID())
+        if !isHidden { CGAssociateMouseAndMouseCursorPosition(0) }
+    }
     private func appear() {
         guard isHidden else { return }
         isHidden = false
@@ -236,6 +253,7 @@ final class Edges: @unchecked Sendable {
         guard event.getIntegerValueField(.eventSourceUserData) != Hands.mark else { return false }
         let c = center
         hold(type)
+        keepHidden()
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let x = event.getDoubleValueField(.mouseEventDeltaX), y = event.getDoubleValueField(.mouseEventDeltaY)
@@ -295,6 +313,11 @@ final class Edges: @unchecked Sendable {
         guard let lib = dlopen(nil, RTLD_NOW), let f = dlsym(lib, "CGSetLocalEventsSuppressionInterval") else { return }
         _ = unsafeBitCast(f, to: Set.self)(0)
     }
+
+    /// Whether the pointer is really on the screen, whoever hides it. Deprecated without anything in its place, so Swift does
+    /// not know it any more.
+    private static let isDrawn: (@convention(c) () -> Int32)? = dlopen(nil, RTLD_NOW).flatMap { dlsym($0, "CGCursorIsVisible") }
+        .map { unsafeBitCast($0, to: (@convention(c) () -> Int32).self) }
 
     /// Only the app in front may hide the pointer, unless the window server is told otherwise.
     private static func showCursorAlsoFromHere() {

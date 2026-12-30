@@ -81,6 +81,9 @@ final class Agent: NSObject, NSMenuDelegate {
         measure()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [unowned self] _ in measure() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [center] _ in center.queue.async { center.search() } }
+        for change in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: change, object: nil, queue: .main) { [edges] _ in edges.check() }
+        }
         // macOS says so when a permission in Accessibility changes, for whichever app.
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.accessibility.api"), object: nil, queue: .main) { [unowned self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in allowed() }
